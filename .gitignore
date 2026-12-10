@@ -1,0 +1,22 @@
+# Bí mật (SEC-01)
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+
+# .NET / backend
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Hệ điều hành, editor
+.DS_Store
+Thumbs.db
+.idea/
