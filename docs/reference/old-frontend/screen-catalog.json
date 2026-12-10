@@ -1,0 +1,538 @@
+[
+  {
+    "id": "S01",
+    "title": "Chào mừng",
+    "kind": "Page",
+    "roles": "G",
+    "route": "/",
+    "priority": "Theo BR-11"
+  },
+  {
+    "id": "S02",
+    "title": "Đăng nhập",
+    "kind": "Page",
+    "roles": "G",
+    "route": "/login",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S03",
+    "title": "Tạo tài khoản",
+    "kind": "Page",
+    "roles": "G",
+    "route": "/register",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S04",
+    "title": "Khôi phục mật khẩu",
+    "kind": "Page",
+    "roles": "G",
+    "route": "/reset-password",
+    "priority": "Must"
+  },
+  {
+    "id": "S05",
+    "title": "Thiết lập học tập",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/onboarding",
+    "priority": "Must"
+  },
+  {
+    "id": "S06",
+    "title": "Hôm nay của bạn",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/dashboard",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S07",
+    "title": "Bảng chữ Kana",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/kana",
+    "priority": "Must"
+  },
+  {
+    "id": "S08",
+    "title": "Tra cứu",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/dictionary",
+    "priority": "Must"
+  },
+  {
+    "id": "S09",
+    "title": "Chi tiết Kana / Kanji",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/characters/:id",
+    "priority": "Must / Could"
+  },
+  {
+    "id": "S10",
+    "title": "Chi tiết từ vựng",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/words/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S11",
+    "title": "Chặng học theo chủ đề",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/topics",
+    "priority": "Must"
+  },
+  {
+    "id": "S12",
+    "title": "Luyện viết",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/writing/:id",
+    "priority": "Must / Should / Could"
+  },
+  {
+    "id": "S13",
+    "title": "Ôn tập hôm nay",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/review",
+    "priority": "Must"
+  },
+  {
+    "id": "S14",
+    "title": "Thiết lập Quiz",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/quiz",
+    "priority": "Must"
+  },
+  {
+    "id": "S15",
+    "title": "Phiên Quiz",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/quiz/session",
+    "priority": "Must"
+  },
+  {
+    "id": "S16",
+    "title": "Kết quả Quiz",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/quiz/result",
+    "priority": "Must"
+  },
+  {
+    "id": "S17",
+    "title": "Thư viện ngữ pháp",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/grammar",
+    "priority": "Must"
+  },
+  {
+    "id": "S18",
+    "title": "Học và ôn ngữ pháp",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/grammar/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S19",
+    "title": "Kho đề JLPT",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/exams",
+    "priority": "Must"
+  },
+  {
+    "id": "S20",
+    "title": "Thông tin đề thi",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/exams/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S21",
+    "title": "Làm đề JLPT",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/exam/session",
+    "priority": "Must"
+  },
+  {
+    "id": "S22",
+    "title": "Điểm và đáp án",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/exam/result",
+    "priority": "Must"
+  },
+  {
+    "id": "S23",
+    "title": "Lịch sử làm đề",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/exam/history",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S24",
+    "title": "Tiến độ học tập",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/progress",
+    "priority": "Must / Should / Could"
+  },
+  {
+    "id": "S25",
+    "title": "Hồ sơ và cài đặt",
+    "kind": "Page",
+    "roles": "L, T, CM, A",
+    "route": "/settings",
+    "priority": "Must / Should / Could"
+  },
+  {
+    "id": "S26",
+    "title": "Thông báo",
+    "kind": "Page",
+    "roles": "L, T, CM, A",
+    "route": "/notifications",
+    "priority": "Must"
+  },
+  {
+    "id": "S27",
+    "title": "Bảng giáo viên",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/teachers",
+    "priority": "Should"
+  },
+  {
+    "id": "S28",
+    "title": "Hồ sơ giáo viên",
+    "kind": "Page",
+    "roles": "G, L, T",
+    "route": "/teachers/:id",
+    "priority": "Should"
+  },
+  {
+    "id": "S29",
+    "title": "Đăng ký giáo viên",
+    "kind": "Page",
+    "roles": "L",
+    "route": "/teacher-application",
+    "priority": "Must"
+  },
+  {
+    "id": "S30",
+    "title": "Lớp đang tham gia",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/classes",
+    "priority": "Must"
+  },
+  {
+    "id": "S31",
+    "title": "Lớp học của học viên",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/classes/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S32",
+    "title": "Chi tiết bài giao",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/assignments/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S33",
+    "title": "Bảng điều khiển giáo viên",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher",
+    "priority": "Should"
+  },
+  {
+    "id": "S34",
+    "title": "Tạo bài giao",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/assignments/new",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S35",
+    "title": "Bảng điểm lớp",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/gradebook",
+    "priority": "Must"
+  },
+  {
+    "id": "S36",
+    "title": "Bảng điều khiển nội dung",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content",
+    "priority": "Should"
+  },
+  {
+    "id": "S37",
+    "title": "Dữ liệu từ điển",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/dictionary",
+    "priority": "Must / Could"
+  },
+  {
+    "id": "S38",
+    "title": "Biên tập mục từ",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/dictionary/:id",
+    "priority": "Must / Could"
+  },
+  {
+    "id": "S39",
+    "title": "Quản lý chủ đề",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/topics",
+    "priority": "Must"
+  },
+  {
+    "id": "S40",
+    "title": "Ngân hàng câu hỏi",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/questions",
+    "priority": "Must"
+  },
+  {
+    "id": "S41",
+    "title": "Biên tập câu / nhóm",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/questions/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S42",
+    "title": "Quản lý đề thi",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/exams",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S43",
+    "title": "Biên tập đề thi",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/exams/:id",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S44",
+    "title": "Quản lý ngữ pháp",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/grammar",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S45",
+    "title": "Biên tập phiên bản ngữ pháp",
+    "kind": "Page",
+    "roles": "CM",
+    "route": "/content/grammar/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S46",
+    "title": "Báo lỗi và góp ý",
+    "kind": "Page",
+    "roles": "CM, A",
+    "route": "/reports",
+    "priority": "Must / Could"
+  },
+  {
+    "id": "S47",
+    "title": "Tổng quan quản trị",
+    "kind": "Page",
+    "roles": "A",
+    "route": "/admin",
+    "priority": "Must"
+  },
+  {
+    "id": "S48",
+    "title": "Quản lý tài khoản",
+    "kind": "Page",
+    "roles": "A",
+    "route": "/admin/accounts",
+    "priority": "Must"
+  },
+  {
+    "id": "S49",
+    "title": "Đơn và trạng thái giáo viên",
+    "kind": "Page",
+    "roles": "A",
+    "route": "/admin/teachers",
+    "priority": "Must"
+  },
+  {
+    "id": "S50",
+    "title": "Hàng chờ hậu kiểm",
+    "kind": "Page",
+    "roles": "A",
+    "route": "/admin/moderation",
+    "priority": "Must"
+  },
+  {
+    "id": "S51",
+    "title": "Nhật ký quản trị",
+    "kind": "Page",
+    "roles": "A",
+    "route": "/admin/audit",
+    "priority": "Should"
+  },
+  {
+    "id": "S52",
+    "title": "Phát âm tiếng Nhật",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/pronunciation",
+    "priority": "Should / Could"
+  },
+  {
+    "id": "S53",
+    "title": "Nguồn dữ liệu và giấy phép",
+    "kind": "Page",
+    "roles": "G, L, T, CM, A",
+    "route": "/credits",
+    "priority": "Must"
+  },
+  {
+    "id": "S54",
+    "title": "Tài nguyên tham khảo",
+    "kind": "Page",
+    "roles": "L, T, CM",
+    "route": "/resources",
+    "priority": "Could"
+  },
+  {
+    "id": "S55",
+    "title": "Trò chơi Kana",
+    "kind": "Page",
+    "roles": "L, T",
+    "route": "/kana-game",
+    "priority": "Could"
+  },
+  {
+    "id": "S56",
+    "title": "Đấu nhóm",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/team-game",
+    "priority": "Could"
+  },
+  {
+    "id": "S57",
+    "title": "Báo lỗi nội dung",
+    "kind": "Modal",
+    "roles": "L, T",
+    "route": ":source?dialog=report",
+    "priority": "Must"
+  },
+  {
+    "id": "S58",
+    "title": "Gửi góp ý",
+    "kind": "Modal",
+    "roles": "L, T, CM, A",
+    "route": ":source?dialog=feedback",
+    "priority": "Could"
+  },
+  {
+    "id": "S59",
+    "title": "Tham gia lớp",
+    "kind": "Dialog",
+    "roles": "L, T",
+    "route": "/classes?dialog=join",
+    "priority": "Must"
+  },
+  {
+    "id": "S60",
+    "title": "Tạo / sửa lớp",
+    "kind": "Modal",
+    "roles": "T",
+    "route": ":source?dialog=class",
+    "priority": "Must"
+  },
+  {
+    "id": "S61",
+    "title": "Xác nhận thao tác",
+    "kind": "Dialog",
+    "roles": "L, T, CM, A",
+    "route": ":source?dialog=confirm",
+    "priority": "Must / Should"
+  },
+  {
+    "id": "S62",
+    "title": "Nhập dữ liệu và báo cáo",
+    "kind": "Modal",
+    "roles": "CM",
+    "route": "/content/dictionary?dialog=import",
+    "priority": "Must"
+  },
+  {
+    "id": "S63",
+    "title": "Tạo tài khoản nội bộ",
+    "kind": "Modal",
+    "roles": "A",
+    "route": "/admin/accounts?dialog=account",
+    "priority": "Must"
+  },
+  {
+    "id": "S64",
+    "title": "Quên mật khẩu",
+    "kind": "Page",
+    "roles": "G",
+    "route": "/forgot-password",
+    "priority": "Must"
+  },
+  {
+    "id": "S65",
+    "title": "Lớp đang giảng dạy",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/classes",
+    "priority": "Must"
+  },
+  {
+    "id": "S66",
+    "title": "Quản lý lớp giảng dạy",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/classes/:id",
+    "priority": "Must"
+  },
+  {
+    "id": "S67",
+    "title": "Chi tiết bài giao của giáo viên",
+    "kind": "Page",
+    "roles": "T",
+    "route": "/teacher/assignments/:id",
+    "priority": "Must"
+  }
+]

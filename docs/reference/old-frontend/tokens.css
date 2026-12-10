@@ -1,0 +1,48 @@
+:root {
+  --canvas: #f7f6f0;
+  --surface: #ffffff;
+  --primary: #355e45;
+  --sage: #e8eee3;
+  --text: #273b30;
+  --muted: #667268;
+  --border: #dde2d8;
+  --border-control: #cbd4c8;
+  --sakura: #f3e3e0;
+  --success-bg: #e8f1e9;
+  --success: #2e583d;
+  --warning-bg: #faf0d9;
+  --danger: #a33e34;
+  --warning: #80601f;
+  --font-ui: Geist, sans-serif;
+  --font-jp: "Noto Sans JP", sans-serif;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --s8: 32px;
+  --s12: 48px;
+  --s16: 64px;
+  --r-button: 12px;
+  --r-input: 10px;
+  --r-card: 20px;
+  --shadow: 0 6px 24px rgba(39, 59, 48, 0.035);
+  --shadow-dialog: 0 16px 56px rgba(39, 59, 48, 0.16);
+  --duration: 200ms;
+}
+[data-theme="guest"] {
+  --primary: #4b5940;
+  --sage: #ecefe5;
+}
+[data-theme="teacher"] {
+  --primary: #285479;
+  --sage: #e7eff6;
+}
+[data-theme="content"] {
+  --primary: #634570;
+  --sage: #f1eaf4;
+}
+[data-theme="admin"] {
+  --primary: #773e52;
+  --sage: #f5e9ed;
+}

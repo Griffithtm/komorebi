@@ -1,0 +1,31 @@
+name: db
+on:
+  pull_request:
+    paths: ["db/**"]
+  push:
+    branches: [main]
+    paths: ["db/**"]
+jobs:
+  schema-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chạy migration theo thứ tự
+        run: for f in db/migration/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
+      - name: Tạo tài khoản ứng dụng
+        run: psql -v ON_ERROR_STOP=1 -f db/roles.sql
+      - name: Chạy ca test ràng buộc
+        run: psql -v ON_ERROR_STOP=1 -f db/test_schema.sql
