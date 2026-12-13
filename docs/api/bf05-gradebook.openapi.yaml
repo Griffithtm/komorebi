@@ -1,0 +1,136 @@
+openapi: 3.0.3
+info:
+  title: Komorebi BF-05 Gradebook API
+  version: 0.1.0
+  description: Giáo viên xem bài làm, tiến độ khái quát và ghi nhận xét trong lớp mình theo FR-709, BR-10, BR-31 và BR-33.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/classes/{class_id}/assignments/{assignment_id}/gradebook:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      operationId: readTeacherGradebook
+      summary: Teacher xem bảng điểm của một bài giao trong lớp mình.
+      description: Trả trạng thái, cờ trễ, điểm Thi thử đã liên kết và nhận xét. Giữ bài làm cũ khi thành viên rời lớp hoặc xóa tài khoản. Chỉ thành viên hiện tại có tài khoản ACTIVE xuất hiện với tiến độ học hiện thời.
+      responses:
+        '200':
+          description: Bảng điểm, kể cả khi danh sách bài làm rỗng.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gradebook'
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{class_id}/assignments/{assignment_id}/gradebook/{learner_id}:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+      - $ref: '#/components/parameters/AssignmentId'
+      - name: learner_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    patch:
+      operationId: updateSubmissionComment
+      summary: Teacher lưu hoặc xóa nhận xét của một bài làm trong lớp mình.
+      parameters:
+        - name: X-Komorebi-Request
+          in: header
+          required: true
+          schema: { type: string, enum: ['1'] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  nullable: true
+                  description: Gửi null để xóa nhận xét cùng thời điểm nhận xét.
+      responses:
+        '200':
+          description: Nhận xét hiện tại của bài làm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionComment'
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    ClassId:
+      name: class_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    AssignmentId:
+      name: assignment_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    Error:
+      description: Yêu cầu không hợp lệ, thiếu quyền, không tìm thấy dữ liệu hoặc dịch vụ gián đoạn.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+    Gradebook:
+      type: object
+      required: [assignment_id, class_id, title, due_at, items]
+      properties:
+        assignment_id: { $ref: '#/components/schemas/Id' }
+        class_id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        due_at: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/GradeEntry' }
+    SubmissionComment:
+      type: object
+      required: [comment, commented_at]
+      properties:
+        comment: { type: string, nullable: true }
+        commented_at: { type: string, format: date-time, nullable: true }
+    GradeEntry:
+      type: object
+      required: [learner_id, learner_name, membership_status, submission_status, is_late, started_at, submitted_at, exam_score, progress, feedback]
+      properties:
+        learner_id: { $ref: '#/components/schemas/Id' }
+        learner_name: { type: string }
+        membership_status: { type: string, enum: [ACTIVE, LEFT, REMOVED] }
+        submission_status: { type: string, enum: [NOT_STARTED, IN_PROGRESS, SUBMITTED, MISSED] }
+        is_late: { type: boolean }
+        started_at: { type: string, format: date-time, nullable: true }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        exam_score: { type: integer, minimum: 0, maximum: 180, nullable: true }
+        progress:
+          type: object
+          nullable: true
+          required: [current_streak, n5_percent, n4_percent]
+          properties:
+            current_streak: { type: integer, minimum: 0 }
+            n5_percent: { type: integer, minimum: 0, maximum: 100, nullable: true }
+            n4_percent: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        feedback: { $ref: '#/components/schemas/SubmissionComment' }

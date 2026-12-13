@@ -1,0 +1,60 @@
+import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
+import { AudioCue } from '../components/AudioCue.jsx'
+import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
+import styles from '../Practice.module.css'
+
+function QuizSettings({ model, href, vocabulary, level }) {
+  return <section className={styles.panel}>
+    <form className={styles.form} onSubmit={model.start}>
+      <div className={styles.grid}>
+        {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
+          : <Select name="script" label="Bảng chữ"><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
+        <Select name="mode" label="Kiểu câu">{vocabulary
+          ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
+          : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>
+        <Select name="count" label="Số câu"><option>5</option><option>10</option><option>20</option></Select>
+      </div>
+      <div><Button disabled={model.pending} type="submit">Bắt đầu quiz</Button></div>
+    </form>
+    <a href={href('practice', 'quiz') + (vocabulary ? '' : '?type=vocabulary')}>
+      {vocabulary ? 'Mở quiz Kana' : 'Mở quiz kanji và từ vựng'}</a>
+  </section>
+}
+
+function Question({ model, vocabulary }) {
+  const { question, index, questions, grade } = model
+  return <section className={styles.panel}>
+    <Badge>Câu {index + 1}/{questions.length}</Badge>
+    {question.prompt ? <h2 lang={model.mode === 'MEANING_WORD' ? 'vi' : 'ja'}>{question.prompt}</h2>
+      : <AudioCue key={index} item={{ kind: vocabulary ? 'word' : 'kana', glyph: question.audio_glyph,
+        speechText: question.audio_reading }} />}
+    <div className={styles.answer}>{question.options.map((option, i) => (
+      <Button key={option} variant="secondary" lang={question.audio_glyph || ['WORD_READING', 'MEANING_WORD'].includes(model.mode) ? 'ja' : undefined}
+        disabled={model.pending || grade != null} onClick={() => model.answer(i)}>{option}</Button>
+    ))}</div>
+    {grade && <>
+      <p role="status">{grade.passed ? 'Đúng' : 'Sai'}. Đáp án <strong>{question.options[grade.correct_index]}</strong>.</p>
+      <div><Button onClick={model.next}>{index + 1 === questions.length ? 'Xem kết quả' : 'Câu tiếp theo'}</Button></div>
+    </>}
+    <div><Button variant="text" disabled={model.pending} onClick={model.reset}>Thoát lượt quiz</Button></div>
+  </section>
+}
+
+export function KanaQuizPage({ href }) {
+  const query = new URLSearchParams(globalThis.location.search)
+  const vocabulary = query.get('type') === 'vocabulary'
+  const model = useKanaQuiz(vocabulary ? 'vocabulary' : 'kana')
+  return <div className={styles.flow}>
+    <h1>{vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana'}</h1>
+    {model.error?.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để lưu lượt luyện"
+      action={<a href={href('account', 'login', 'guest')}>Đăng nhập</a>} />}
+    {model.error && model.error.status !== 401 && <p role="alert">{model.error.message}</p>}
+    {model.question ? <Question model={model} vocabulary={vocabulary} /> : model.questions ? <section className={styles.panel}>
+      <h2>Kết quả</h2><p>Đúng {model.score}/{model.questions.length} câu · +{model.xp} XP</p>
+      <div className={styles.row}>
+        <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
+      </div>
+    </section> : <QuizSettings model={model} href={href} vocabulary={vocabulary}
+      level={query.get('level') === 'N4' ? 'N4' : 'N5'} />}
+  </div>
+}

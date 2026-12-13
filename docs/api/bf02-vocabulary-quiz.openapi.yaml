@@ -1,0 +1,98 @@
+openapi: 3.0.3
+info:
+  title: Komorebi - Quiz Kanji và từ vựng
+  version: 1.0.0
+  description: FR-402, FR-405, BR-13, BR-15, BR-17 và BR-35. Phương án nhiễu cùng cấp và loại cách đọc hoặc nghĩa hợp lệ khác.
+servers:
+  - url: /
+security:
+  - Session: []
+paths:
+  /api/v1/study/vocabulary-quiz:
+    post:
+      operationId: startVocabularyQuiz
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level, mode, count]
+              properties:
+                level: { type: string, enum: [N5, N4] }
+                mode: { type: string, enum: [KANJI_MEANING, WORD_READING, WORD_MEANING, MEANING_WORD, LISTEN_WORD] }
+                count: { type: integer, enum: [5, 10, 20] }
+      responses:
+        '200':
+          description: Câu hỏi và bốn phương án mỗi câu, gửi đáp án qua endpoint chấm.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [questions]
+                properties:
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [token, prompt, audio_glyph, audio_reading, options]
+                      properties:
+                        token: { type: string }
+                        prompt: { type: string, nullable: true }
+                        audio_glyph: { type: string, nullable: true }
+                        audio_reading: { type: string, nullable: true }
+                        options: { type: array, items: { type: string }, minItems: 4, maxItems: 4 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/study/vocabulary-quiz/answer:
+    post:
+      operationId: submitVocabularyQuizAnswer
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, option_index]
+              properties:
+                token: { type: string, maxLength: 2048 }
+                option_index: { type: integer, minimum: 0, maximum: 3 }
+      responses:
+        '200':
+          description: Điểm của lần nộp đầu tiên. Gửi lặp không tạo thêm lượt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, correct_index, xp_awarded]
+                properties:
+                  passed: { type: boolean }
+                  correct_index: { type: integer, minimum: 0, maximum: 3 }
+                  xp_awarded: { type: integer, enum: [0, 10] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    RequestMarker: { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+  responses:
+    Error:
+      description: Lỗi xác thực, đầu vào, dữ liệu hoặc dịch vụ.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }

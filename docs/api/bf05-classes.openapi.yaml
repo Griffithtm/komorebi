@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Komorebi BF-05 Classroom API
+  version: 0.2.0
+  description: Danh bạ công khai, lớp học và thành viên theo FR-703, FR-704, FR-705, BR-29, BR-30, BR-33.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/classes/teachers:
+    get:
+      operationId: listPublicTeachers
+      summary: Khách và người đã đăng nhập xem danh bạ giáo viên công khai.
+      description: >
+        Chỉ đọc hồ sơ APPROVED của tài khoản ACTIVE từ v_teacher, sắp xếp theo họ tên, khu vực
+        và chuyên môn. Trường tùy chọn chỉ có nội dung khi được giáo viên cho phép công khai.
+        Các bộ lọc kết hợp đồng thời và tìm chuỗi con theo nghĩa đen, không phân biệt hoa thường.
+        Bỏ qua khoảng trắng ở đầu/cuối. Tham số rỗng tương đương bỏ lọc. Tham số lặp hoặc
+        chứa ký tự điều khiển trả mã lỗi INVALID_TEACHER_FILTER.
+      security: []
+      parameters:
+        - name: region
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: specialty
+          in: query
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: Danh sách hồ sơ công khai; mảng rỗng nếu không có kết quả.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicTeacher' }
+        '400': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/teaching:
+    get:
+      operationId: listTeachingClasses
+      summary: Giáo viên xem các lớp do mình sở hữu.
+      responses:
+        '200':
+          description: Danh sách lớp kèm mã tham gia.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeacherClasses' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: createClassroom
+      summary: Giáo viên tạo lớp và nhận mã tham gia.
+      requestBody: { $ref: '#/components/requestBodies/ClassroomDetails' }
+      responses:
+        '201': { $ref: '#/components/responses/TeacherClass' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    patch:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: updateClassroom
+      summary: Giáo viên sửa tên và mô tả lớp mình.
+      requestBody: { $ref: '#/components/requestBodies/ClassroomDetails' }
+      responses:
+        '200': { $ref: '#/components/responses/TeacherClass' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/join-code:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    post:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: rotateClassroomJoinCode
+      summary: Giáo viên đổi mã tham gia của lớp mình; mã cũ hết hiệu lực.
+      responses:
+        '200': { $ref: '#/components/responses/TeacherClass' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    post:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: archiveClassroom
+      summary: Lưu trữ lớp, đóng bài giao mở và kết thúc các lượt chưa nộp.
+      description: Các lượt Thi thử đã hết giờ được ghi nhận trước lúc đóng bài giao.
+      responses:
+        '200': { $ref: '#/components/responses/TeacherClass' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    post:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: restoreClassroom
+      summary: Mở lại lớp của giáo viên; giữ trạng thái các bài đã đóng.
+      responses:
+        '200': { $ref: '#/components/responses/TeacherClass' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/my:
+    get:
+      operationId: listJoinedClasses
+      summary: Người học xem các lớp mình còn là thành viên.
+      responses:
+        '200':
+          description: Danh sách lớp, không có mã tham gia.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearnerClasses' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/join:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: joinClassroom
+      summary: Người học tham gia lớp bằng mã sau khi xác nhận đã đọc thông báo dữ liệu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [join_code, consent]
+              properties:
+                join_code: { $ref: '#/components/schemas/JoinCode' }
+                consent: { type: boolean, enum: [true] }
+      responses:
+        '200':
+          description: Lớp đã tham gia. Gọi lại khi đang là thành viên trả cùng lớp.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Classroom' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/membership:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    delete:
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      operationId: leaveClassroom
+      summary: Người học rời lớp, kết quả cũ được giữ.
+      responses:
+        '204': { description: Đã rời lớp. }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    RequestMarker:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
+    ClassroomId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  requestBodies:
+    ClassroomDetails:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 100 }
+              description: { type: string, nullable: true, maxLength: 500 }
+  responses:
+    TeacherClass:
+      description: Chi tiết lớp và mã tham gia, chỉ trả cho giáo viên sở hữu lớp.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TeacherClassroom' }
+    Error:
+      description: Từ chối yêu cầu hoặc kho dữ liệu tạm thời không khả dụng.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    PublicTeacher:
+      type: object
+      required: [full_name, region, specialty, experience, certificate, contact_channel]
+      additionalProperties: false
+      properties:
+        full_name: { type: string }
+        region: { type: string }
+        specialty: { type: string }
+        experience: { type: string, nullable: true }
+        certificate: { type: string, nullable: true }
+        contact_channel: { type: string, nullable: true }
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '123' }
+    JoinCode: { type: string, pattern: '^[A-Z0-9]{6}$', example: KOM123 }
+    Classroom:
+      type: object
+      required: [id, name, description, status, member_count]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        member_count: { type: integer, minimum: 0 }
+    TeacherClassroom:
+      allOf:
+        - $ref: '#/components/schemas/Classroom'
+        - type: object
+          required: [join_code]
+          properties:
+            join_code: { $ref: '#/components/schemas/JoinCode' }
+    LearnerClasses:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Classroom' }
+    TeacherClasses:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TeacherClassroom' }
+    Error:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code:
+          type: string
+          description: Mã ổn định, ví dụ INVALID_CLASS_INPUT, CLASS_NOT_FOUND, CLASS_ARCHIVED, CLASS_FULL hoặc CLASS_MEMBERSHIP_BLOCKED.
+        message: { type: string }
+        request_id: { type: string }

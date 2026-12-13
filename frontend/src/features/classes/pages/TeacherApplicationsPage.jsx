@@ -1,0 +1,126 @@
+import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
+import { applicationStatus, formatDeadline } from '../model/classView.js'
+import { useOwnTeacherApplication, useTeacherApplicationReview } from '../model/useTeacherApplications.js'
+import styles from './ClassesFlowPage.module.css'
+
+function RequestError({ error, retry, href }) {
+  if (error.status === 401) return <AsyncState state="forbidden" title="Vui lòng đăng nhập"
+    action={<a className={styles.link} href={href('account', 'login', 'guest')}>Đăng nhập</a>} />
+  if (error.status === 403) return <AsyncState state="forbidden" description={error.message} />
+  return <AsyncState state="error" title="Không tải được đơn giáo viên" description={error.message}
+    action={<Button onClick={retry}>Thử lại</Button>} />
+}
+
+function ApplicationDetails({ application }) {
+  const {
+    full_name: name, submitted_at: submittedAt, decided_at: decidedAt, decision_reason: reason,
+    experience, certificate, specialty, region, contact_channel: contact, status,
+  } = application
+  return <>
+    <h2>{name}</h2><Badge>{applicationStatus[status]}</Badge>
+    <dl className={styles.definition}>
+      <div><dt>Thời điểm nộp</dt><dd>{formatDeadline(submittedAt)}</dd></div>
+      <div><dt>Chuyên môn</dt><dd>{specialty}</dd></div>
+      <div><dt>Khu vực</dt><dd>{region}</dd></div>
+      <div><dt>Kinh nghiệm{application.is_experience_public ? '' : ' · riêng tư'}</dt><dd>{experience}</dd></div>
+      {certificate && <div><dt>Chứng chỉ{application.is_certificate_public ? '' : ' · riêng tư'}</dt><dd>{certificate}</dd></div>}
+      <div><dt>Kênh liên hệ{application.is_contact_public ? '' : ' · riêng tư'}</dt><dd>{contact}</dd></div>
+      {decidedAt && <div><dt>Thời điểm xét đơn</dt><dd>{formatDeadline(decidedAt)}</dd></div>}
+      {reason && <div><dt>Lý do</dt><dd>{reason}</dd></div>}
+    </dl>
+  </>
+}
+
+function ApplicationForm({ previous, submit, busy }) {
+  return <form className={styles.panel} onSubmit={submit}>
+    <h2>Nộp đơn giáo viên</h2>
+    <div className={styles.form}>
+      <TextField name="region" label="Khu vực" maxLength={100} defaultValue={previous?.region} required />
+      <TextField name="specialty" label="Chuyên môn" maxLength={200} defaultValue={previous?.specialty} required />
+      <label className={styles.longField}>Kinh nghiệm
+        <textarea name="experience" rows={5} maxLength={2000} defaultValue={previous?.experience} required />
+      </label>
+      <TextField name="certificate" label="Chứng chỉ (tùy chọn)" maxLength={200} defaultValue={previous?.certificate ?? ''} />
+      <TextField name="contact_channel" label="Kênh liên hệ" maxLength={300} defaultValue={previous?.contact_channel} required />
+      <fieldset className={styles.publicFields}>
+        <legend>Thông tin công khai sau khi đơn được duyệt</legend>
+        <p>Danh bạ hiển thị tên tài khoản, khu vực và chuyên môn. Bạn có thể công khai thêm các mục sau.</p>
+        <label className={styles.consent}><input type="checkbox" name="is_experience_public" defaultChecked={previous?.is_experience_public} />Kinh nghiệm</label>
+        <label className={styles.consent}><input type="checkbox" name="is_certificate_public" defaultChecked={previous?.is_certificate_public} />Chứng chỉ</label>
+        <label className={styles.consent}><input type="checkbox" name="is_contact_public" defaultChecked={previous?.is_contact_public} />Kênh liên hệ</label>
+      </fieldset>
+      <Button type="submit" disabled={busy}>{busy ? 'Đang nộp…' : 'Nộp đơn'}</Button>
+    </div>
+  </form>
+}
+
+function MutationFeedback({ mutation }) {
+  return <>
+    {mutation.error && <p className={styles.error} role="alert">{mutation.error.message}</p>}
+    {mutation.notice && <p className={styles.status} role="status">{mutation.notice}</p>}
+  </>
+}
+
+export function OwnTeacherApplicationPage({ href }) {
+  const { data: latest, loading, error, refresh, submit, withdraw, mutation } = useOwnTeacherApplication()
+  if (loading) return <AsyncState state="loading" title="Đang tải đơn giáo viên…" />
+  if (error) return <RequestError error={error} retry={refresh} href={href} />
+  const canSubmit = !latest || latest.status === 'REJECTED' || latest.status === 'WITHDRAWN'
+
+  return <>
+    <MutationFeedback mutation={mutation} />
+    {latest && <section className={styles.panel}>
+      <ApplicationDetails application={latest} />
+      {latest.status === 'PENDING' && <div className={styles.actions}>
+        <Button disabled={mutation.busy} variant="secondary" onClick={refresh}>Kiểm tra trạng thái</Button>
+        <Button disabled={mutation.busy} variant="danger" onClick={withdraw}>Rút đơn đang chờ</Button>
+      </div>}
+      {latest.status === 'APPROVED' && <a className={styles.link} href={href('classes', 'dashboard', 'teacher')}>Đến trang giảng dạy</a>}
+    </section>}
+    {canSubmit && <ApplicationForm key={latest?.id} previous={latest} submit={submit} busy={mutation.busy} />}
+  </>
+}
+
+export function TeacherApplicationReviewPage({ href }) {
+  const { id, select, pending, detail, mutation, decide } = useTeacherApplicationReview()
+  const selected = detail.data
+
+  return <div className={styles.stack}>
+    <header className={styles.header}><h1>Xét đơn giáo viên</h1></header>
+    <MutationFeedback mutation={mutation} />
+    {pending.loading && <AsyncState state="loading" title="Đang tải danh sách đơn…" />}
+    {pending.error && <RequestError error={pending.error} retry={pending.refresh} href={href} />}
+    {pending.data?.length === 0 && <AsyncState state="empty" title="Không có đơn chờ xét" />}
+    {pending.data?.length > 0 && <div className={styles.panels}>
+      <section className={styles.panel}>
+        <h2>Đơn chờ xét</h2>
+        {pending.data.map(({ id: applicationId, full_name: name, submitted_at: submittedAt }) => (
+          <article key={applicationId} className={styles.entry}>
+            <Button variant="secondary" aria-pressed={id === applicationId} disabled={mutation.busy}
+              onClick={() => select(applicationId)}>{name}</Button>
+            <p>{formatDeadline(submittedAt)}</p>
+          </article>
+        ))}
+      </section>
+      {id && <section className={styles.panel}>
+        {detail.loading && <AsyncState state="loading" title="Đang tải chi tiết đơn…" />}
+        {detail.error && <RequestError error={detail.error} retry={detail.refresh} href={href} />}
+        {selected && <>
+          <ApplicationDetails application={selected} />
+          {selected.previous_rejection_reason && <p>Lý do từ chối lần trước: {selected.previous_rejection_reason}</p>}
+          {selected.status === 'PENDING' && <form className={styles.form} onSubmit={decide} key={selected.id}>
+            <Select name="decision" label="Quyết định" defaultValue="" required>
+              <option value="" disabled>Chọn quyết định</option>
+              <option value="APPROVED">Duyệt đơn</option>
+              <option value="REJECTED">Từ chối</option>
+            </Select>
+            <label className={styles.longField}>Lý do (bắt buộc khi từ chối)
+              <textarea name="reason" rows={4} maxLength={1000} />
+            </label>
+            <Button type="submit" disabled={mutation.busy}>{mutation.busy ? 'Đang cập nhật…' : 'Xác nhận quyết định'}</Button>
+          </form>}
+        </>}
+      </section>}
+    </div>}
+  </div>
+}

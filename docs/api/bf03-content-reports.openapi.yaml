@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Báo lỗi Kanji và từ vựng
+  version: 1.0.0
+  description: Gửi, xem lại và xử lý báo lỗi mục từ theo FR-208, BR-20, BR-21. Báo lỗi giữ nguyên trạng thái hiển thị của mục từ.
+servers:
+  - url: http://localhost:5182
+tags:
+  - name: Dictionary reports
+security:
+  - session: []
+paths:
+  /api/v1/dictionary/reports:
+    get:
+      tags: [Dictionary reports]
+      operationId: listMyDictionaryReports
+      summary: Xem 50 báo lỗi Kanji và từ vựng gần nhất do tài khoản hiện tại gửi
+      responses:
+        '200':
+          description: Các báo lỗi của chính tài khoản hiện tại, sắp theo ngày gửi và ID giảm dần.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Dictionary reports]
+      operationId: submitDictionaryReport
+      summary: Gửi báo lỗi cho một mục Kanji hoặc từ vựng
+      description: Learner hoặc Teacher có tài khoản hoạt động được gửi tối đa một báo lỗi OPEN cho cùng một mục từ.
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, description]
+              properties:
+                item_id: { $ref: '#/components/schemas/Id' }
+                description: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '201':
+          description: Đã ghi báo lỗi ở trạng thái OPEN.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400':
+          description: INVALID_REPORT_INPUT, INVALID_INPUT hoặc INVALID_REQUEST_ORIGIN.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND. Không tìm thấy mục Kanji hoặc từ vựng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: DICTIONARY_REPORT_ALREADY_OPEN. Tài khoản hiện tại đã có báo lỗi OPEN cho mục này.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { description: Nội dung gửi cần dùng application/json. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dictionary/reports/review:
+    get:
+      tags: [Dictionary reports]
+      operationId: listOpenDictionaryReports
+      summary: Content Manager xem tối đa 50 báo lỗi OPEN theo thứ tự cũ nhất trước
+      responses:
+        '200':
+          description: Hàng chờ báo lỗi Kanji và từ vựng.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dictionary/reports/review/{report_id}:
+    parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      tags: [Dictionary reports]
+      operationId: getDictionaryReportForReview
+      summary: Content Manager xem chi tiết báo lỗi Kanji hoặc từ vựng
+      responses:
+        '200': { $ref: '#/components/responses/ReportResult' }
+        '400': { $ref: '#/components/responses/InvalidReview' }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReportNotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Dictionary reports]
+      operationId: handleDictionaryReport
+      summary: Content Manager sửa nghĩa chính và xử lý hoặc bác bỏ báo lỗi còn OPEN
+      description: >
+        Với RESOLVED, cập nhật nghĩa tiếng Việt chính và ghi lịch sử sửa, sau đó đóng báo lỗi và thông báo người gửi trong cùng giao dịch.
+        Với DISMISSED, chỉ ghi kết quả và gửi thông báo. Cả hai kết quả đều cần ghi chú.
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, handler_note]
+              properties:
+                status: { type: string, enum: [RESOLVED, DISMISSED] }
+                handler_note: { type: string, minLength: 1, maxLength: 1000 }
+                corrected_meaning_vi:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 200
+                  description: Bắt buộc với RESOLVED, bỏ hoặc để null với DISMISSED.
+      responses:
+        '200': { $ref: '#/components/responses/ReportResult' }
+        '400': { $ref: '#/components/responses/InvalidReview' }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReportNotFound' }
+        '409':
+          description: DICTIONARY_REPORT_ALREADY_HANDLED hoặc DICTIONARY_REPORT_MEANING_CONFLICT.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { description: Nội dung gửi cần dùng application/json. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: komorebi_session
+  parameters:
+    RequestOrigin:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '209' }
+    Report:
+      type: object
+      required: [id, item_id, item_kind, item_text, description, status, created_at, handler_note]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        item_id: { $ref: '#/components/schemas/Id' }
+        item_kind: { type: string, enum: [KANJI, WORD] }
+        item_text: { type: string, example: 学校 }
+        description: { type: string }
+        status: { type: string, enum: [OPEN, RESOLVED, DISMISSED] }
+        created_at: { type: string, format: date-time }
+        handler_note: { type: string, nullable: true }
+    Error:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+  responses:
+    ReportResult:
+      description: Chi tiết và trạng thái hiện tại của báo lỗi.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Report' }
+    InvalidReview:
+      description: INVALID_REPORT_REVIEW_INPUT, INVALID_INPUT hoặc INVALID_REQUEST_ORIGIN.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ReportNotFound:
+      description: DICTIONARY_REPORT_NOT_FOUND. Không có báo lỗi Kanji hoặc từ vựng với mã này.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SessionRequired:
+      description: AUTHENTICATION_REQUIRED. Phiên đăng nhập không hợp lệ hoặc đã hết hạn.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: FORBIDDEN. Tài khoản chưa có quyền gửi và xem báo lỗi.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: DICTIONARY_REPORT_UNAVAILABLE hoặc DATABASE_UNAVAILABLE. Dữ liệu tạm thời không khả dụng.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

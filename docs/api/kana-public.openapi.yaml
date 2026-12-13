@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Bảng Kana công khai
+  version: 1.0.0
+  description: API chỉ đọc cho phần công khai của FR-201. Không trả mức thuộc hoặc dữ liệu tài khoản.
+servers:
+  - url: http://localhost:5182
+    description: Backend local qua profile Komorebi.Api
+tags:
+  - name: Kana
+paths:
+  /api/v1/kana:
+    get:
+      tags: [Kana]
+      operationId: listPublicKana
+      summary: Xem bảng Kana theo bảng chữ và nhóm âm
+      description: >
+        Mỗi bộ lọc xuất hiện đúng một lần, phân biệt chữ hoa và chữ thường.
+        Kết quả sắp theo hàng, cột rồi ID tăng dần. Nhóm rỗng trả items rỗng.
+        Bộ lọc khác được bỏ qua. Endpoint công khai, không cần đăng nhập.
+      security: []
+      parameters:
+        - in: query
+          name: script
+          required: true
+          schema:
+            $ref: '#/components/schemas/KanaScript'
+        - in: query
+          name: group
+          required: true
+          schema:
+            $ref: '#/components/schemas/KanaGroup'
+      responses:
+        '200':
+          description: Danh sách Kana đã lọc.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicKanaItem'
+        '400':
+          description: Thiếu bộ lọc, lặp bộ lọc hoặc giá trị sai.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error_code: INVALID_KANA_FILTER
+                message: Chọn một bảng chữ và một nhóm âm Kana hợp lệ.
+                request_id: 0HNEXAMPLE:00000001
+        '503':
+          description: PostgreSQL chưa được cấu hình hoặc không đọc được dữ liệu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error_code: KANA_UNAVAILABLE
+                message: Chưa thể tải bảng Kana. Vui lòng thử lại sau.
+                request_id: 0HNEXAMPLE:00000002
+components:
+  schemas:
+    KanaScript:
+      type: string
+      enum: [HIRAGANA, KATAKANA]
+    KanaGroup:
+      type: string
+      enum: [BASIC, VOICED, COMBO]
+    PublicKanaItem:
+      type: object
+      required: [id, glyph, script, group, romaji, row_no, col_no, stroke_svg_key, audio_key]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          example: '1'
+        glyph:
+          type: string
+          example: あ
+        script:
+          $ref: '#/components/schemas/KanaScript'
+        group:
+          $ref: '#/components/schemas/KanaGroup'
+        romaji:
+          type: string
+          example: a
+        row_no:
+          type: integer
+          minimum: 1
+          example: 1
+        col_no:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 1
+        stroke_svg_key:
+          type: string
+          nullable: true
+          description: Khóa tài nguyên nét chữ; null cho âm ghép.
+          example: kanjivg/03042.svg
+        audio_key:
+          type: string
+          nullable: true
+          description: Khóa tài nguyên âm thanh nếu đã lưu trong cơ sở dữ liệu.
+    ApiError:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code:
+          type: string
+          enum: [INVALID_KANA_FILTER, KANA_UNAVAILABLE]
+        message:
+          type: string
+          minLength: 1
+        request_id:
+          type: string
+          minLength: 1

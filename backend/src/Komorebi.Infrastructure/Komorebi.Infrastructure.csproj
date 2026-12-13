@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <PackageReference Include="Npgsql" Version="8.0.9" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.33" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Komorebi.Application/Komorebi.Application.csproj" />
+    <ProjectReference Include="../Komorebi.Domain/Komorebi.Domain.csproj" />
+  </ItemGroup>
+</Project>

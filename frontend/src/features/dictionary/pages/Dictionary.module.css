@@ -1,0 +1,132 @@
+.flow {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.panel h2,
+.panel h3,
+.panel p {
+  margin: 0;
+}
+
+.panel h2 {
+  font: var(--text-section);
+}
+
+.panel h3 {
+  font: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.55fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.inlineForm {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.listItem {
+  display: grid;
+  gap: var(--space-1);
+  border-block-end: var(--border-width) solid var(--color-border);
+  padding-block: var(--space-3);
+}
+
+.linkButton {
+  text-align: start;
+  min-height: var(--control-minimum);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  font: var(--text-body);
+}
+
+.linkButton[aria-current='true'] {
+  background: var(--color-primary-soft);
+  font-weight: var(--weight-semibold);
+}
+
+.glyph {
+  font-size: var(--text-glyph-size);
+  line-height: 1.3;
+}
+
+.strokePanel {
+  width: min(100%, var(--space-16) * 2);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: var(--radius-control);
+}
+
+.strokeBase {
+  color: var(--color-border-control);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font: var(--text-small);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.notice {
+  margin: 0;
+  color: var(--color-primary);
+  font: var(--text-small);
+}
+
+.notice:empty {
+  display: none;
+}
+
+@media (width < 850px) {
+  .columns,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel {
+    padding: var(--space-4);
+  }
+}

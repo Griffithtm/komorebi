@@ -1,0 +1,22 @@
+.dialog {
+  inline-size: min(var(--layout-dialog), calc(100% - var(--space-8)));
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+}
+
+.dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.title {
+  margin: 0;
+  font: var(--text-section);
+}
+
+.description {
+  margin-block: var(--space-2) var(--space-4);
+}

@@ -1,0 +1,253 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Lượt làm đề JLPT
+  version: 1.0.0
+  description: Lượt Luyện và Thi thử của người học theo FR-607 đến FR-609, BR-24, BR-25, BR-26 và BR-31. Thi thử tính cho bài giao cùng đề nếu người học còn trong lớp, bài giao còn mở và lượt bắt đầu sau khi giao. Đề HIDDEN chỉ mở lượt mới ở chế độ Thi thử cho học viên đang có bài giao OPEN của đề đó. API xử lý các hạn đã qua trước khi đọc hoặc sửa và ghi mốc hết giờ theo hạn của phần.
+servers:
+  - url: http://localhost:5182
+security:
+  - learnerSession: []
+paths:
+  /api/v1/exam-attempts:
+    get:
+      operationId: listMyExamAttempts
+      summary: Xem 50 lượt gần nhất và điểm cao nhất của đề
+      responses:
+        '200':
+          description: Lịch sử của người đăng nhập; lượt bỏ không có kết quả.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/Attempt' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: startExamAttempt
+      summary: Bắt đầu hoặc tiếp tục lượt đang làm cho cùng đề và chế độ
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [exam_id, mode]
+              properties:
+                exam_id: { $ref: '#/components/schemas/Id' }
+                mode: { type: string, enum: [PRACTICE, MOCK] }
+      responses:
+        '200': { $ref: '#/components/responses/State' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-attempts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    get:
+      operationId: getMyExamAttempt
+      summary: Xem phần đang làm hoặc kết quả lượt của mình
+      responses:
+        '200': { $ref: '#/components/responses/State' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-attempts/{id}/answers/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+      - name: questionId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    put:
+      operationId: saveExamAnswer
+      summary: Lưu đúng một lựa chọn cho câu hỏi
+      description: Với Thi thử, chỉ cập nhật câu thuộc phần đang chạy. Với Luyện, lần chọn đầu tiên mở đáp án và giải thích; đáp án đó được giữ để tính kết quả.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [option_no]
+              properties:
+                option_no: { type: integer, minimum: 1, maximum: 4 }
+      responses:
+        '200': { $ref: '#/components/responses/State' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-attempts/{id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      operationId: submitExamSection
+      summary: Nộp phần đang làm hoặc nộp cả lượt Luyện
+      description: Gửi mã phần đang mở trong Thi thử để một yêu cầu nộp bị gửi lặp không thể nộp nhầm phần kế tiếp. Lượt Luyện gửi PRACTICE.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [section]
+              properties:
+                section: { type: string, enum: [PRACTICE, VOCABULARY, GRAMMAR_READING, LISTENING] }
+      responses:
+        '200': { $ref: '#/components/responses/State' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-attempts/{id}/abandon:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      operationId: abandonExamAttempt
+      summary: Bỏ lượt của mình
+      description: Bỏ lượt đang làm, kết quả không được tính điểm và không được cộng XP. Gửi lại yêu cầu bỏ một lượt đã bỏ trả trạng thái hiện tại.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200': { $ref: '#/components/responses/State' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    learnerSession: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    AttemptId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Origin:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
+  responses:
+    State:
+      description: Trạng thái lượt và dữ liệu phần đang mở. Khi nộp xong, hiển thị toàn bộ câu và kết quả để xem lại.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AttemptState' }
+    InvalidInput:
+      description: ID, chế độ hoặc lựa chọn không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Unauthenticated:
+      description: Cần đăng nhập.
+    Forbidden:
+      description: Cần quyền Learner hoặc Teacher.
+    NotFound:
+      description: Đề không thể bắt đầu, câu hỏi không thuộc lượt, hoặc lượt không tồn tại với người dùng hiện tại.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Conflict:
+      description: Hết giờ hoặc phần không còn mở; đề thiếu dữ liệu; lượt không còn ở trạng thái phù hợp.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Unavailable:
+      description: Tạm thời không đọc hoặc ghi được dữ liệu.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+  schemas:
+    Id:
+      $ref: './bf04-content.openapi.yaml#/components/schemas/Id'
+    Attempt:
+      type: object
+      required: [id, exam_id, exam_title, exam_type, level, mode, status, started_at, finished_at, xp_awarded, total_score, best_score]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        exam_id: { $ref: '#/components/schemas/Id' }
+        exam_title: { type: string }
+        exam_type: { type: string, enum: [FULL, SHORT, GENERATED] }
+        level: { type: string, enum: [N5, N4] }
+        mode: { type: string, enum: [PRACTICE, MOCK] }
+        status: { type: string, enum: [IN_PROGRESS, SUBMITTED, ABANDONED] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        xp_awarded: { type: integer }
+        total_score: { type: integer, nullable: true }
+        best_score: { type: integer, nullable: true }
+    AttemptState:
+      type: object
+      required: [attempt, active_section, server_now, deadline_at, questions, result]
+      properties:
+        attempt: { $ref: '#/components/schemas/Attempt' }
+        active_section: { type: string, nullable: true, enum: [PRACTICE, VOCABULARY, GRAMMAR_READING, LISTENING, null] }
+        server_now: { type: string, format: date-time }
+        deadline_at: { type: string, format: date-time, nullable: true }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/Question' }
+        result:
+          type: object
+          nullable: true
+          properties:
+            language_score: { type: integer, nullable: true }
+            listening_score: { type: integer, nullable: true }
+            total_score: { type: integer, nullable: true }
+            is_passed: { type: boolean, nullable: true }
+            is_provisional: { type: boolean }
+    Question:
+      type: object
+      required: [id, section, type, prompt, audio_key, image_key, group, options, selected_option]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        section: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+        type: { type: string, enum: [SINGLE_CHOICE, STAR_ORDER] }
+        prompt: { type: string }
+        audio_key: { type: string, nullable: true }
+        image_key: { type: string, nullable: true }
+        group:
+          type: object
+          nullable: true
+          properties:
+            passage: { type: string, nullable: true }
+            audio_key: { type: string, nullable: true }
+            image_key: { type: string, nullable: true }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              option_no: { type: integer }
+              content: { type: string }
+        selected_option: { type: integer, nullable: true }
+        feedback:
+          type: object
+          description: Chỉ xuất hiện sau khi chọn trong chế độ Luyện hoặc sau khi nộp toàn bộ lượt. Không có trong Thi thử đang làm.
+          properties:
+            correct_option: { type: integer, nullable: true }
+            explanation: { type: string, nullable: true }

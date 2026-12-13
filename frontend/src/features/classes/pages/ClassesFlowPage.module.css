@@ -1,0 +1,30 @@
+.stack, .form, .panels { display: grid; gap: var(--space-4); }
+.stack { overflow-wrap: anywhere; }
+.header p, .muted { color: var(--color-text-muted); }
+.header p { margin-block: var(--space-2) 0; }
+.panels { grid-template-columns: repeat(auto-fit,minmax(min(100%, var(--layout-card-min)),1fr)); }
+.panel { min-inline-size: 0; background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); padding: var(--space-4); }
+.panel h2 { font: var(--text-section); margin-block: 0 var(--space-2); }
+.panel h3 { font: var(--text-body); font-weight: var(--weight-semibold); }
+.panel p { margin-block: var(--space-2); }
+.form { align-items: start; margin-block: var(--space-3); }
+.form > button { justify-self: start; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-2); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(5rem,1fr)); gap: var(--space-3); margin: 0; }
+.stats dd { margin: 0; font: var(--text-section); color: var(--color-primary); }
+.status { margin: 0; color: var(--color-success); }
+.error { margin: 0; color: var(--color-danger); }
+.entry { border-block-start: var(--border-width) solid var(--color-border); padding-block: var(--space-3); }
+.glyph { font-size: var(--text-glyph-size); }
+.definition { margin: var(--space-2) 0; }
+.definition dd { margin: 0 0 var(--space-2); }
+.definition dt { font-weight: var(--weight-semibold); }
+.consent { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-minimum); }
+.link { display: inline-flex; align-items: center; min-height: var(--control-minimum); }
+.summary { min-block-size: var(--control-minimum); align-content: center; }
+.longField { display: grid; gap: var(--space-1); font: var(--text-small); font-weight: var(--weight-semibold); }
+.longField textarea { inline-size: 100%; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); font: var(--text-body); resize: vertical; }
+.publicFields { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.publicFields legend { font-weight: var(--weight-semibold); }
+.choiceList { max-block-size: calc(var(--control-minimum) * 8); overflow-y: auto; }
+.code { font-family: var(--font-monospace); font-weight: var(--weight-semibold); letter-spacing: .08em; }

@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: Komorebi BF-05 Assignment API
+  version: 0.1.0
+  description: Giáo viên giao bài, sửa hạn và đóng bài. Học viên xem bài của thành viên đang hoạt động. FR-706, FR-708, FR-809, BR-30, BR-31 và BR-33.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/classes/assignment-content:
+    get:
+      operationId: listAssignableContent
+      summary: Teacher tìm tối đa 100 mục đủ điều kiện giao của một loại.
+      parameters:
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/CreateType' } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Danh sách bài nguồn. Loại EXAM chỉ có đề đã công bố; bộ chữ chỉ có chữ có dữ liệu viết; điểm ngữ pháp phải có phiên bản đang công bố.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Content' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/teaching/assignments:
+    get:
+      operationId: listTeachingAssignments
+      summary: Teacher xem bài của các lớp mình quản lý, gồm cả lớp đã lưu trữ.
+      responses:
+        '200': { $ref: '#/components/responses/TeacherAssignments' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/my-assignments:
+    get:
+      operationId: listMyAssignments
+      summary: Learner xem các bài của lớp mình còn tham gia và trạng thái bài làm của mình.
+      description: Bộ ngữ pháp được nộp tự động khi người học hoàn tất mọi điểm còn công bố sau lúc giao.
+      responses:
+        '200':
+          description: Bài giao và trạng thái riêng của người đang đăng nhập.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/LearnerAssignment' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{class_id}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+    post:
+      operationId: createClassAssignment
+      summary: Teacher giao bài cho lớp đang mở của mình, tạo bài làm ban đầu và gửi thông báo.
+      description: Với EXAM, gửi exam_id. Với bộ chữ hoặc ngữ pháp, gửi 1–100 mã mục học khác nhau và không gửi exam_id.
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, title, due_at]
+              properties:
+                type: { $ref: '#/components/schemas/CreateType' }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                due_at: { type: string, format: date-time }
+                exam_id: { $ref: '#/components/schemas/Id' }
+                item_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '201': { $ref: '#/components/responses/TeacherAssignment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{class_id}/assignments/{assignment_id}:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+      - $ref: '#/components/parameters/AssignmentId'
+    patch:
+      operationId: changeClassAssignmentDeadline
+      summary: Teacher đổi hạn của bài còn mở sang một thời điểm trong tương lai.
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [due_at]
+              properties:
+                due_at: { type: string, format: date-time }
+      responses:
+        '200': { $ref: '#/components/responses/TeacherAssignment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{class_id}/assignments/{assignment_id}/close:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+      - $ref: '#/components/parameters/AssignmentId'
+    post:
+      operationId: closeClassAssignment
+      summary: Teacher đóng bài, chuyển bài chưa làm hoặc đang làm sang bỏ lỡ.
+      description: Hệ thống ghi nhận các lượt Thi thử tự nộp đã đến hạn rồi mới đóng bài.
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      responses:
+        '200': { $ref: '#/components/responses/TeacherAssignment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    ClassId:
+      name: class_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    AssignmentId:
+      name: assignment_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    RequestMarker: { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+  responses:
+    TeacherAssignments:
+      description: Bài giao thuộc lớp của Teacher hiện tại.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items]
+            properties:
+              items: { type: array, items: { $ref: '#/components/schemas/TeacherAssignment' } }
+    TeacherAssignment:
+      description: Bài giao và số bài làm chưa nộp của thành viên hiện tại.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TeacherAssignment' }
+    Error:
+      description: Thiếu quyền, bản ghi không tồn tại, dữ liệu không hợp lệ, trạng thái không phù hợp hoặc hệ thống đang bận.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+    CreateType: { type: string, enum: [KANA_SET, KANJI_SET, GRAMMAR_SET, EXAM] }
+    Content:
+      type: object
+      required: [id, title, level]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        level: { type: string, enum: [INTRO, N5, N4] }
+    Assignment:
+      type: object
+      required: [id, class_id, class_name, type, title, status, due_at, assigned_at, closed_at, exam_id, exam_title, items]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        class_id: { $ref: '#/components/schemas/Id' }
+        class_name: { type: string }
+        type: { type: string, enum: [KANA_SET, KANJI_SET, GRAMMAR_SET, EXAM, GENERATED_EXAM] }
+        title: { type: string }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        due_at: { type: string, format: date-time }
+        assigned_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
+        exam_id: { type: string, nullable: true }
+        exam_title: { type: string, nullable: true }
+        items: { type: array, items: { $ref: '#/components/schemas/Content' } }
+    TeacherAssignment:
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          required: [pending_count]
+          properties:
+            pending_count: { type: integer, minimum: 0 }
+    LearnerAssignment:
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          required: [submission_status, started_at, submitted_at, is_late, exam_score]
+          properties:
+            submission_status: { type: string, enum: [NOT_STARTED, IN_PROGRESS, SUBMITTED, MISSED] }
+            started_at: { type: string, format: date-time, nullable: true }
+            submitted_at: { type: string, format: date-time, nullable: true }
+            is_late: { type: boolean }
+            exam_score: { type: integer, nullable: true, minimum: 0, maximum: 180 }

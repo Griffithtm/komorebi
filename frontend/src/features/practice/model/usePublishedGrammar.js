@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react'
+import { getPublishedGrammar, listPublishedGrammar } from '../api/publishedGrammarApi.js'
+
+export function usePublishedGrammar() {
+  const [query] = useState(() => new URLSearchParams(globalThis.location?.search ?? ''))
+  const [level, setLevel] = useState(() => query.get('level') === 'N4' ? 'N4' : 'N5')
+  const [status, setStatus] = useState(() => query.get('status') === 'DUE' ? 'DUE' : '')
+  const [selection, select] = useState(() => query.get('item') ?? '')
+  const list = useGrammarRequest(level, listPublishedGrammar, 'level', status)
+  const selected = list.data?.find((point) => point.id === selection)
+  const detail = useGrammarRequest(selected?.id, getPublishedGrammar, 'id')
+
+  function changeLevel(event) {
+    select('')
+    setLevel(event.target.value)
+    list.retry()
+  }
+
+  function changeSelection(event) {
+    select(event.target.value)
+    detail.retry()
+  }
+
+  function changeStatus(event) {
+    select('')
+    setStatus(event.target.value)
+    list.retry()
+  }
+
+  return { level, status, list, detail, selected, changeSelection, changeLevel, changeStatus }
+}
+
+function useGrammarRequest(value, request, field, status = '') {
+  const [revision, setRevision] = useState(0)
+  const [outcome, setOutcome] = useState(null)
+  const key = value ? value + ':' + status + ':' + revision : null
+
+  useEffect(() => {
+    if (!key) return undefined
+    const controller = new AbortController()
+    const { signal } = controller
+    request({ [field]: value, status, signal }).then(
+      (data) => { if (!signal.aborted) setOutcome({ key, data }) },
+      (error) => { if (!signal.aborted) setOutcome({ key, error }) },
+    )
+    return () => controller.abort()
+  }, [field, key, request, status, value])
+
+  const result = outcome?.key === key ? outcome : null
+  return {
+    loading: Boolean(key) && !result,
+    data: result?.data,
+    error: result?.error,
+    retry: () => setRevision((count) => count + 1),
+  }
+}

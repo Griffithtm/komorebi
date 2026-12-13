@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>Komorebi.Api.a6c08bce42b34215ae6c8ceb8d1f85b4</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Komorebi.Application/Komorebi.Application.csproj" />
+    <ProjectReference Include="../Komorebi.Infrastructure/Komorebi.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

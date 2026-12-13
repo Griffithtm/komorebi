@@ -24,8 +24,26 @@ Stack: PostgreSQL 16 · C# ASP.NET Core · React + Vite · GitHub Actions.
 | Nền móng: hiến pháp, AGENTS.md, CLAUDE.md, mẫu PR | gốc repo, `.specify/`, `.github/` |
 | Thiết kế và kiến trúc frontend | `docs/frontend/` |
 | Mẫu spec | `docs/process/templates/` |
+| Khung React + Vite và trang mẫu UI | `frontend/`, `specs/009-fe-skeleton/` |
+| Solution backend và các lớp .NET 8 | `backend/Komorebi.sln`, `specs/002-backend-skeleton/` |
 
-Chưa có: OpenAPI, backend, frontend. Xem mục Tiến độ trong `CLAUDE.md`.
+Các màn đã nối PostgreSQL gồm tài khoản và thông báo, bảng Kana, quiz và tiến độ, từ điển và báo lỗi, kho ngữ pháp và làm đề JLPT, đơn giáo viên và lớp học. Bảng phạm vi theo BF và các hợp đồng nằm trong [tài liệu tích hợp v1.3](docs/api/README.md).
+
+## Chạy frontend
+
+Từ thư mục gốc trên Windows:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Mở địa chỉ Vite in ra. Chạy backend và đặt kết nối PostgreSQL để thử các màn đã tích hợp. Xem [hướng dẫn backend](backend/README.md#chạy-frontend-và-backend-với-postgresql) và [hướng dẫn frontend](frontend/README.md).
+
+## Mở backend
+
+Mở `backend/Komorebi.sln` trong **Visual Studio 2022**. Chọn `Komorebi.Api` làm Startup Project và bấm **F5**. Xem [cấu trúc backend](backend/README.md).
 
 ## Kiểm CSDL trên máy
 

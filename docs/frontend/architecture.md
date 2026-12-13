@@ -73,6 +73,10 @@ Công cụ: `tools/check-architecture.js`, chạy trong CI. Lấy lại từ b�
 
 ## 5. Quy ước trong một tính năng
 
+**Tách bố cục, CSS và JavaScript cho từng luồng.** `frontend/index.html` là điểm vào của Vite. Bố cục React của màn hình nằm trong `pages/*.jsx` hoặc `components/*.jsx`, giao diện dùng `*.module.css` riêng, còn trạng thái, xử lý thao tác và chuyển bước nằm trong `model/*.js`. JSX gắn sự kiện với hàm xử lý từ model. Giao tiếp backend đi qua `api/*.js`.
+
+Khi lần một thao tác, đi từ route trong `app/router.jsx` đến màn hình, rồi đến hàm xử lý trong `model/` và module `api/` nếu thao tác có gọi server.
+
 | Loại | Quy ước | Ví dụ |
 |---|---|---|
 | Component, trang | PascalCase, một component một file | `KanjiDetailPage.jsx`, `ReportDialog.jsx` |

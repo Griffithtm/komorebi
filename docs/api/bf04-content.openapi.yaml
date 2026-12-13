@@ -1,0 +1,185 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Kho đề và ngữ pháp đã đăng
+  version: 1.0.0
+  description: Danh mục theo FR-503 và FR-607. Chỉ trả mục đang đăng. Dữ liệu làm bài và chấm điểm có hợp đồng riêng.
+servers:
+  - url: http://localhost:5182
+tags:
+  - name: Exams
+  - name: Grammar
+security:
+  - learnerSession: []
+paths:
+  /api/v1/exams:
+    get:
+      operationId: listPublishedExams
+      tags: [Exams]
+      summary: Liệt kê đề đầy đủ và rút gọn đang đăng
+      description: Dành cho Learner và Teacher. Đề tự sinh dành riêng cho bài giao. Danh sách trả số câu và thời gian theo phần.
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: exam_type
+          in: query
+          schema: { type: string, enum: [FULL, SHORT] }
+      responses:
+        '200':
+          description: Danh sách theo cấp, thời điểm đăng giảm dần và ID giảm dần.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Exam' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/grammar:
+    get:
+      operationId: listPublishedGrammar
+      tags: [Grammar]
+      summary: Liệt kê điểm ngữ pháp có phiên bản đang đăng
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: status
+          in: query
+          description: DUE lọc điểm đến hạn ôn theo ngày Việt Nam. MASTERED lọc điểm có mức thuộc từ 4. Bỏ tham số để xem tất cả điểm đang đăng.
+          schema: { type: string, enum: [DUE, MASTERED] }
+      responses:
+        '200':
+          description: Danh sách theo cấp N5 rồi N4 và số thứ tự trong cấp.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/GrammarPoint' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/grammar/{id}:
+    get:
+      operationId: getPublishedGrammar
+      tags: [Grammar]
+      summary: Xem cấu trúc, giải thích và ví dụ ở phiên bản đang đăng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Nội dung và ví dụ theo thứ tự trong phiên bản công bố hiện hành.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: ID không thuộc điểm ngữ pháp đang đăng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    learnerSession:
+      type: apiKey
+      in: cookie
+      name: komorebi_session
+  parameters:
+    Level:
+      name: level
+      in: query
+      description: Bỏ trống tham số để xem cả hai cấp.
+      schema: { type: string, enum: [N5, N4] }
+  responses:
+    InvalidInput:
+      description: Bộ lọc hoặc ID không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthenticated:
+      description: Cần đăng nhập.
+    Forbidden:
+      description: Tài khoản không có quyền Learner hoặc Teacher.
+    Unavailable:
+      description: Tạm thời không đọc được dữ liệu.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Số nguyên dương trong miền PostgreSQL BIGINT, biểu diễn dạng chuỗi.
+    Exam:
+      type: object
+      required: [id, title, level, exam_type, reviewed, sections]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        level: { type: string, enum: [N5, N4] }
+        exam_type: { type: string, enum: [FULL, SHORT] }
+        reviewed: { type: boolean }
+        sections:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            required: [code, minutes, question_count]
+            properties:
+              code: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+              minutes: { type: integer, minimum: 1 }
+              question_count: { type: integer, minimum: 0 }
+    GrammarPoint:
+      type: object
+      required: [id, point_code, title, level, lesson_no, reviewed]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        point_code: { type: string }
+        title: { type: string }
+        level: { type: string, enum: [N5, N4] }
+        lesson_no: { type: integer, minimum: 1 }
+        reviewed: { type: boolean }
+    GrammarDetail:
+      allOf:
+        - $ref: '#/components/schemas/GrammarPoint'
+        - type: object
+          required: [version_no, structure, explanation, source, source_note, examples]
+          properties:
+            version_no: { type: integer, minimum: 1 }
+            structure: { type: string }
+            explanation: { type: string }
+            source: { type: string, enum: [SELF, AI_ASSISTED, REFERENCE] }
+            source_note: { type: string, nullable: true }
+            examples:
+              type: array
+              items:
+                type: object
+                required: [id, sentence_ja, meaning_vi, source, source_ref]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  sentence_ja:
+                    type: string
+                    description: 'Câu tiếng Nhật. Furigana theo định dạng {漢字|かんじ}.'
+                  meaning_vi: { type: string, nullable: true }
+                  source: { type: string, enum: [SELF, AI_ASSISTED, TATOEBA] }
+                  source_ref: { type: string, nullable: true }
+    ApiError:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }

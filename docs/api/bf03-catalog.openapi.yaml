@@ -1,0 +1,182 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Từ điển Kanji và từ vựng
+  version: 1.0.0
+  description: Tra cứu công khai theo FR-202 đến FR-204 và danh mục chủ đề của FR-205 trong requirement v1.3.
+servers:
+  - url: http://localhost:5182
+tags:
+  - name: Catalog
+paths:
+  /api/v1/dictionary/items:
+    get:
+      tags: [Catalog]
+      operationId: searchDictionaryItems
+      summary: Tra cứu Kanji và từ vựng
+      description: >
+        Tìm theo chuỗi con của chữ Nhật, kana, romaji Hepburn, nghĩa tiếng Việt hoặc âm Hán-Việt.
+        Nghĩa tiếng Việt và âm Hán-Việt có thể nhập không dấu. Khớp nguyên chữ Nhật đứng trước
+        các kết quả còn lại. Sau đó sắp theo cấp N5 rồi N4, chữ Nhật và ID. Bỏ từ khóa để duyệt danh sách.
+        Bộ lọc có mặt tối đa một lần. Danh sách rỗng trả về items rỗng.
+      security: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 100 }
+        - in: query
+          name: kind
+          schema: { $ref: '#/components/schemas/ItemKind' }
+        - $ref: '#/components/parameters/Level'
+        - in: query
+          name: topic_id
+          schema: { $ref: '#/components/schemas/Id' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+      responses:
+        '200':
+          description: Các mục khớp và cờ còn kết quả.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+                  has_more: { type: boolean }
+        '400': { $ref: '#/components/responses/InvalidFilter' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+  /api/v1/dictionary/items/{item_id}:
+    get:
+      tags: [Catalog]
+      operationId: getDictionaryItem
+      summary: Xem nghĩa, cách đọc và chi tiết một mục
+      description: Kanji có danh sách tối đa tám từ chứa chữ đó, ưu tiên từ cùng chủ đề, rồi đến cấp N5. Câu ví dụ thuộc mục từ được sắp theo thứ tự CSDL.
+      security: []
+      parameters:
+        - in: path
+          name: item_id
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Chi tiết nội dung công khai.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemDetail' }
+        '400': { $ref: '#/components/responses/InvalidFilter' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND. ID không trỏ đến một mục Kanji hoặc từ vựng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+  /api/v1/dictionary/topics:
+    get:
+      tags: [Catalog]
+      operationId: listDictionaryTopics
+      summary: Xem danh mục chủ đề
+      description: Danh mục công khai sắp theo N5 rồi N4, sau đó theo thứ tự của chủ đề trong cấp. Có thể lọc kết quả tra cứu theo topic_id. Mức thuộc và gợi ý cá nhân dùng API học tập riêng.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Level'
+      responses:
+        '200':
+          description: Danh mục và số mục học mỗi chủ đề.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Topic' } }
+        '400': { $ref: '#/components/responses/InvalidFilter' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+components:
+  parameters:
+    Level:
+      in: query
+      name: level
+      schema: { $ref: '#/components/schemas/Level' }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '209' }
+    Level: { type: string, enum: [N5, N4] }
+    ItemKind: { type: string, enum: [KANJI, WORD] }
+    Item:
+      type: object
+      required: [id, kind, text, level, reading, meaning_vi, meaning_vi_verified]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        text: { type: string, example: 学校 }
+        level: { $ref: '#/components/schemas/Level' }
+        reading: { type: string, nullable: true, example: がっこう }
+        meaning_vi: { type: string, nullable: true, example: trường học }
+        meaning_vi_verified: { type: boolean }
+    ItemDetail:
+      type: object
+      required: [item, meanings_vi, meaning_en, topic, onyomi, kunyomi, han_viet, radical, stroke_count, stroke_svg_key, furigana, part_of_speech, audio_key, examples, related_words]
+      properties:
+        item: { $ref: '#/components/schemas/Item' }
+        meanings_vi: { type: array, items: { type: string } }
+        meaning_en: { type: string, nullable: true }
+        topic:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/TopicSummary'
+        onyomi: { type: string, nullable: true }
+        kunyomi: { type: string, nullable: true }
+        han_viet: { type: string, nullable: true }
+        radical: { type: string, nullable: true }
+        stroke_count: { type: integer, nullable: true }
+        stroke_svg_key: { type: string, nullable: true }
+        furigana: { type: string, nullable: true, example: '{学|がっ}{校|こう}' }
+        part_of_speech: { type: string, nullable: true }
+        audio_key: { type: string, nullable: true }
+        examples: { type: array, items: { $ref: '#/components/schemas/Example' } }
+        related_words: { type: array, maxItems: 8, items: { $ref: '#/components/schemas/Item' } }
+    Example:
+      type: object
+      required: [sentence_ja, meaning_vi, source, source_ref]
+      properties:
+        sentence_ja: { type: string, example: '{学|がっ}{校|こう}へ行きます。' }
+        meaning_vi: { type: string, nullable: true }
+        source: { type: string, enum: [TATOEBA, SELF, AI_ASSISTED] }
+        source_ref: { type: string, nullable: true }
+    TopicSummary:
+      type: object
+      nullable: true
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+    Topic:
+      type: object
+      required: [id, name, level, sort_order, item_count]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        level: { $ref: '#/components/schemas/Level' }
+        sort_order: { type: integer, minimum: 1 }
+        item_count: { type: integer, minimum: 0 }
+    Error:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+  responses:
+    InvalidFilter:
+      description: INVALID_DICTIONARY_FILTER. ID hoặc bộ lọc sai hay xuất hiện lặp.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    CatalogUnavailable:
+      description: DICTIONARY_UNAVAILABLE. Chưa thể đọc dữ liệu từ điển.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

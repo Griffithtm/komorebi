@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Komorebi.Domain/Komorebi.Domain.csproj" />
+  </ItemGroup>
+</Project>

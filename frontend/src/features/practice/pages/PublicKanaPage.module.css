@@ -1,0 +1,10 @@
+.row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.row button {
+  min-inline-size: 0;
+  padding-inline: var(--space-1);
+}

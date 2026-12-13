@@ -1,0 +1,140 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Bài tập ngữ pháp
+  version: 1.0.0
+  description: Bài tập của phiên bản đang công bố theo FR-503, BR-13, BR-17, BR-27 và BR-35. Mỗi lượt phải trả lời mọi câu.
+servers:
+  - url: http://localhost:5182
+security:
+  - learnerSession: []
+paths:
+  /api/v1/grammar/{id}/exercises:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+    get:
+      operationId: getGrammarExercises
+      summary: Đọc câu hỏi và lựa chọn của điểm ngữ pháp đang công bố
+      responses:
+        '200':
+          description: Phiên bản và câu hỏi đang công bố, thứ tự theo bài học. Không có đáp án đúng hoặc giải thích.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version_no, questions]
+                properties:
+                  version_no: { type: integer, minimum: 1, maximum: 32767 }
+                  questions:
+                    type: array
+                    items: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/grammar/{id}/exercises/submit:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+    post:
+      operationId: submitGrammarExercises
+      summary: Chấm toàn bộ lượt và cập nhật lịch ôn
+      description: Mã lượt UUID do trình duyệt sinh. Gửi lại cùng mã cho cùng điểm và phiên bản đang công bố trả kết quả đã lưu và mức thuộc hiện tại, kể cả khi gửi khác lựa chọn. Mã đã dùng không thể chấm lại hoặc dùng cho điểm khác.
+      parameters:
+        - name: X-Komorebi-Request
+          in: header
+          required: true
+          schema: { type: string, enum: ['1'] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_attempt_id, version_no, answers]
+              properties:
+                client_attempt_id: { type: string, format: uuid }
+                version_no: { type: integer, minimum: 1, maximum: 32767 }
+                answers:
+                  type: array
+                  minItems: 2
+                  items:
+                    type: object
+                    required: [question_id, option_no]
+                    properties:
+                      question_id: { $ref: '#/components/schemas/Id' }
+                      option_no: { type: integer, minimum: 1, maximum: 4 }
+      responses:
+        '200':
+          description: Kết quả lượt đã lưu, mức thuộc hiện tại và lời giải của phiên bản vừa nộp.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attempt_id, passed, xp_awarded, mastery_level, due_on, corrections]
+                properties:
+                  attempt_id: { $ref: '#/components/schemas/Id' }
+                  passed: { type: boolean }
+                  xp_awarded: { type: integer, enum: [0, 5] }
+                  mastery_level: { type: integer, minimum: 0, maximum: 5 }
+                  due_on: { type: string, format: date, nullable: true }
+                  corrections:
+                    type: array
+                    items:
+                      type: object
+                      required: [question_id, correct_option_no, explanation]
+                      properties:
+                        question_id: { $ref: '#/components/schemas/Id' }
+                        correct_option_no: { type: integer, minimum: 1, maximum: 4 }
+                        explanation: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    learnerSession:
+      type: apiKey
+      in: cookie
+      name: komorebi_session
+  parameters:
+    GrammarId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    Error:
+      description: Lỗi quyền, nội dung, phiên bản, dữ liệu nộp hoặc máy chủ.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }
+  schemas:
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+    Question:
+      type: object
+      required: [id, type, prompt, options]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { type: string, enum: [SINGLE_CHOICE, STAR_ORDER] }
+        prompt: { type: string }
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: object
+            required: [option_no, content]
+            properties:
+              option_no: { type: integer, minimum: 1, maximum: 4 }
+              content: { type: string }

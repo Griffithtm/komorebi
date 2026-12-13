@@ -1,0 +1,123 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Thành viên lớp
+  version: 1.0.0
+  description: Giáo viên sở hữu lớp xem thành viên, xóa học viên khỏi lớp và bỏ chặn vào lại (FR-705, BR-33, FR-809).
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/classes/{id}/members:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+    get:
+      operationId: listClassroomMembers
+      summary: Xem thành viên hiện tại và trước đây của lớp.
+      responses:
+        '200':
+          description: Thành viên đang học đứng trước, sau đó sắp theo tên và mã học viên.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/members/{learnerId}:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+      - $ref: '#/components/parameters/LearnerId'
+    delete:
+      operationId: removeClassroomMember
+      summary: Xóa thành viên đang hoạt động, chặn vào lại và gửi thông báo.
+      description: Giữ bài làm đã có. Xóa lại một học viên đã bị xóa trả trạng thái hiện có và không gửi thêm thông báo.
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      responses:
+        '200': { $ref: '#/components/responses/MemberChanged' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/classes/{id}/members/{learnerId}/unblock:
+    parameters:
+      - $ref: '#/components/parameters/ClassroomId'
+      - $ref: '#/components/parameters/LearnerId'
+    post:
+      operationId: unblockClassroomMember
+      summary: Cho phép học viên đã bị xóa vào lại bằng mã lớp.
+      description: Học viên vẫn ở trạng thái REMOVED cho tới khi chủ động dùng mã tham gia. Bỏ chặn lại trả trạng thái hiện có.
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+      responses:
+        '200': { $ref: '#/components/responses/MemberChanged' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    ClassroomId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    LearnerId:
+      name: learnerId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    RequestMarker:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
+  responses:
+    MemberChanged:
+      description: Trạng thái thành viên và số học viên đang hoạt động trong lớp.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [member, member_count]
+            properties:
+              member: { $ref: '#/components/schemas/Member' }
+              member_count: { type: integer, minimum: 0 }
+    Error:
+      description: Từ chối yêu cầu hoặc kho dữ liệu tạm thời không khả dụng.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code:
+                type: string
+                description: CLASS_NOT_FOUND cho lớp ngoài quyền sở hữu. CLASS_MEMBER_NOT_FOUND cho học viên không có trong lớp. CLASS_MEMBER_STATE_CONFLICT cho chuyển trạng thái không hợp lệ.
+              message: { type: string }
+              request_id: { type: string }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '123' }
+    Member:
+      type: object
+      required: [learner_id, full_name, status, is_blocked, joined_at, left_at]
+      additionalProperties: false
+      properties:
+        learner_id: { $ref: '#/components/schemas/Id' }
+        full_name: { type: string }
+        status: { type: string, enum: [ACTIVE, LEFT, REMOVED] }
+        is_blocked: { type: boolean }
+        joined_at: { type: string, format: date-time }
+        left_at: { type: string, format: date-time, nullable: true }

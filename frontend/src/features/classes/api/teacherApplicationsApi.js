@@ -1,0 +1,40 @@
+import { httpClient } from '../../../shared/api/httpClient.js'
+
+const applicationPath = '/api/v1/classes/teacher-applications'
+const reviewPath = '/api/v1/admin/teacher-applications'
+
+function post(path, body) {
+  return httpClient(path, {
+    method: 'POST',
+    ...(body === undefined ? {} : {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  })
+}
+
+export async function getOwnTeacherApplication(_, signal) {
+  const { application } = await httpClient(`${applicationPath}/me`, { signal })
+  return application
+}
+
+export function submitTeacherApplication(details) {
+  return post(applicationPath, details)
+}
+
+export function withdrawTeacherApplication(id) {
+  return post(`${applicationPath}/${encodeURIComponent(id)}/withdraw`)
+}
+
+export async function listTeacherApplicationsForReview(_, signal) {
+  const { items } = await httpClient(reviewPath, { signal })
+  return items
+}
+
+export function getTeacherApplicationForReview(id, signal) {
+  return httpClient(`${reviewPath}/${encodeURIComponent(id)}`, { signal })
+}
+
+export function decideTeacherApplication(id, decision, reason) {
+  return post(`${reviewPath}/${encodeURIComponent(id)}/decision`, { decision, reason })
+}

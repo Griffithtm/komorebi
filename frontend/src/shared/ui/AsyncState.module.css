@@ -1,0 +1,15 @@
+.state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.description {
+  margin-block: var(--space-1) 0;
+  color: var(--color-text-muted);
+}

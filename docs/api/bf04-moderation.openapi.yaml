@@ -1,0 +1,210 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Hậu kiểm đề và ngữ pháp
+  version: 1.0.0
+  description: Hàng chờ và thao tác hậu kiểm của Admin cho đề trong kho và phiên bản điểm ngữ pháp, theo FR-610, BR-24 và BR-34.
+servers:
+  - url: http://localhost:5182
+security:
+  - adminSession: []
+paths:
+  /api/v1/content-moderation:
+    get:
+      operationId: listContentModeration
+      summary: Xem hàng chờ và nội dung đã gỡ
+      description: Ưu tiên nội dung có nguồn AI hỗ trợ, sau đó theo thời điểm đăng từ cũ đến mới. Đề có AI hỗ trợ khi có câu hỏi hoặc nhóm câu hỏi mang nguồn AI_ASSISTED.
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string, enum: [PENDING, REVIEWED, HIDDEN, ALL], default: PENDING }
+        - name: source
+          in: query
+          schema: { type: string, enum: [AI_ASSISTED, OTHER] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: Nội dung thuộc phạm vi hậu kiểm, 30 mục mỗi trang.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, has_more]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ModerationEntry' }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/{kind}/{id}:
+    get:
+      operationId: getContentModerationDetail
+      summary: Xem nội dung và đáp án để hậu kiểm
+      description: Quản trị viên xem câu hỏi, đáp án đúng, giải thích, và ví dụ ngữ pháp của nội dung đang đăng hoặc đã gỡ.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [exams, grammar] }
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Nội dung hậu kiểm của một đề hoặc phiên bản ngữ pháp.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModerationDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Không tìm thấy nội dung trong phạm vi hậu kiểm.
+          content:
+            application/json:
+              schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/{kind}/{id}/{action}:
+    post:
+      operationId: changeModerationState
+      summary: Đánh dấu đã kiểm, gỡ hoặc khôi phục
+      description: Gỡ chuyển nội dung đã đăng sang HIDDEN; khôi phục đưa về PUBLISHED và giữ nhãn đã kiểm hiện tại. Gửi lại thao tác đã đạt trạng thái đích không trùng nhật ký hay thông báo. Lý do bắt buộc khi gỡ.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [exams, grammar] }
+        - name: id
+          in: path
+          required: true
+          description: ID đề hoặc ID phiên bản điểm ngữ pháp.
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [review, hide, restore] }
+        - name: X-Komorebi-Request
+          in: header
+          required: true
+          schema: { type: string, enum: ['1'] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 1000
+                  description: Lý do có nội dung sau khi bỏ khoảng trắng đầu và cuối, bắt buộc khi gỡ.
+      responses:
+        '200':
+          description: Mục sau thao tác.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModerationEntry' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Đề hoặc phiên bản không tồn tại.
+          content:
+            application/json:
+              schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+        '409':
+          description: Nội dung đã chuyển trạng thái ngoài phạm vi hậu kiểm.
+          content:
+            application/json:
+              schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    adminSession: { type: apiKey, in: cookie, name: komorebi_session }
+  responses:
+    InvalidInput:
+      description: Tham số, yêu cầu hoặc lý do không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Unauthenticated:
+      description: Cần đăng nhập.
+    Forbidden:
+      description: Tài khoản cần quyền Admin và đã hoàn thành đổi mật khẩu bắt buộc.
+    Unavailable:
+      description: Tạm thời không thể đọc hoặc cập nhật nội dung.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+  schemas:
+    ModerationEntry:
+      type: object
+      required: [kind, id, title, level, status, published_at, reviewed_at, ai_assisted, hidden_reason, version_no]
+      properties:
+        kind: { type: string, enum: [exams, grammar] }
+        id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        title: { type: string }
+        level: { type: string, enum: [N5, N4] }
+        status: { type: string, enum: [PUBLISHED, HIDDEN] }
+        published_at: { type: string, format: date-time }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+        ai_assisted: { type: boolean }
+        hidden_reason: { type: string, nullable: true }
+        version_no: { type: integer, nullable: true }
+    ModerationDetail:
+      type: object
+      required: [entry, structure, explanation, source, source_note, examples, questions]
+      properties:
+        entry: { $ref: '#/components/schemas/ModerationEntry' }
+        structure: { type: string, nullable: true }
+        explanation: { type: string, nullable: true }
+        source: { type: string, nullable: true }
+        source_note: { type: string, nullable: true }
+        examples:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+              sentence_ja: { type: string }
+              meaning_vi: { type: string, nullable: true }
+              source: { type: string, enum: [SELF, AI_ASSISTED, TATOEBA] }
+              source_ref: { type: string, nullable: true }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [id, section, prompt, explanation, source, source_note, audio_key, image_key, group, options]
+            properties:
+              id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+              section: { type: string, nullable: true }
+              prompt: { type: string }
+              explanation: { type: string, nullable: true }
+              source: { type: string, nullable: true }
+              source_note: { type: string, nullable: true }
+              audio_key: { type: string, nullable: true }
+              image_key: { type: string, nullable: true }
+              group:
+                type: object
+                nullable: true
+                properties:
+                  passage: { type: string, nullable: true }
+                  audio_key: { type: string, nullable: true }
+                  image_key: { type: string, nullable: true }
+                  source: { type: string }
+                  source_note: { type: string, nullable: true }
+              options:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    option_no: { type: integer }
+                    text: { type: string }
+                    is_correct: { type: boolean }

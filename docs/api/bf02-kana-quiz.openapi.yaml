@@ -1,0 +1,101 @@
+openapi: 3.0.3
+info:
+  title: Komorebi - Quiz Kana
+  version: 1.0.0
+  description: FR-401 và các quy tắc BR-13, BR-15, BR-17, BR-35.
+servers:
+  - url: /
+security:
+  - Session: []
+paths:
+  /api/v1/study/kana-quiz:
+    post:
+      operationId: startKanaQuiz
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [script, mode, count]
+              properties:
+                script: { type: string, enum: [HIRAGANA, KATAKANA] }
+                mode: { type: string, enum: [READ, LISTEN] }
+                count: { type: integer, enum: [5, 10, 20] }
+      responses:
+        '200':
+          description: Câu hỏi và bốn lựa chọn, không có chỉ số đáp án trước khi nộp.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [questions]
+                properties:
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [token, prompt, audio_glyph, options]
+                      properties:
+                        token: { type: string, description: 'Mã câu đánh giá riêng của người dùng, hiệu lực 20 phút.' }
+                        prompt: { type: string, nullable: true }
+                        audio_glyph: { type: string, nullable: true, description: Ký tự tham chiếu âm thanh ở chế độ nghe. }
+                        options:
+                          type: array
+                          items: { type: string }
+                          minItems: 4
+                          maxItems: 4
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/study/kana-quiz/answer:
+    post:
+      operationId: submitKanaQuizAnswer
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, option_index]
+              properties:
+                token: { type: string, maxLength: 2048 }
+                option_index: { type: integer, minimum: 0, maximum: 3 }
+      responses:
+        '200':
+          description: Điểm của lần nộp đầu tiên. Gửi lặp trả lại kết quả chấm của lần đầu.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, correct_index, xp_awarded]
+                properties:
+                  passed: { type: boolean }
+                  correct_index: { type: integer, minimum: 0, maximum: 3 }
+                  xp_awarded: { type: integer, enum: [0, 10] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    RequestMarker: { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+  responses:
+    Error:
+      description: Lỗi xác thực, đầu vào, dữ liệu hoặc dịch vụ.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }

@@ -27,14 +27,15 @@ AGENTS.md, CLAUDE.md              luật và bộ nhớ cho agent
 docs/requirements/                requirement v1.3
 docs/process/                     quy trình làm việc, mẫu spec
 docs/frontend/                    DESIGN.md (thiết kế tối giản), architecture.md (feature-based)
-docs/api/                         OpenAPI (vòng 2, chưa có)
+docs/api/                         OpenAPI của bảng Kana công khai
 docs/reference/old-frontend/      tài liệu FE cũ, chỉ tham khảo
 specs/001-database/               spec CSDL: data-model.md, deploy.md, erd/
 db/migration/                     V001__init.sql (25 bảng, 7 view, 2 hàm), V002__seed_kana.sql
 db/roles.sql, db/test_schema.sql  tài khoản ứng dụng; 107 ca test ràng buộc
-backend/                          ASP.NET Core (chưa dựng)
-frontend/                         React + Vite (chưa dựng)
+backend/                          Solution ASP.NET Core gồm Api, Application, Domain, Infrastructure, Tests
+frontend/                         Khung React + Vite và trang mẫu UI
 .github/workflows/db.yml          CI CSDL
+.github/workflows/frontend.yml    CI frontend
 ```
 
 ## Tiến độ
@@ -44,10 +45,10 @@ frontend/                         React + Vite (chưa dựng)
 | 0. Requirement v1.3 | Xong, đóng băng |
 | 1. Hiến pháp, AGENTS.md, CLAUDE.md | Hiến pháp 1.0.0, có hiệu lực khi PR `000-foundation` có 1 Approve và merge |
 | 2. CSDL (`specs/001-database`) | Xong thiết kế; migration và 107 ca test PASS trên máy (repo cũ). Chưa deploy |
-| 3. Khung backend ASP.NET Core + CI .NET | Chưa làm |
-| 4. OpenAPI chung, rồi OpenAPI từng luồng | Chưa làm |
-| 5. Khung frontend (token, `shared/ui`, layout, HTTP client) | Chưa làm |
-| 6. Từng luồng: spec màn hình → backend + frontend | Chưa làm |
+| 3. Khung backend ASP.NET Core + CI .NET | Có solution, kiểm thử ranh giới và kết nối PostgreSQL cho Kana. Còn CI backend |
+| 4. OpenAPI từng luồng | Có hợp đồng Kana và phiên bản tích hợp theo BF-01 đến BF-05. Xem [phạm vi thực tế](docs/api/README.md). |
+| 5. Khung frontend (token, `shared/ui`, layout, HTTP client) | Có bản cục bộ để review theo `specs/009-fe-skeleton/` |
+| 6. Từng luồng: spec màn hình → backend + frontend | Đã nối một phần của năm luồng và chạy kiểm thử trên PostgreSQL cục bộ. Các phần còn lại theo [bảng phạm vi](docs/api/README.md). |
 
 ## Quyết định
 
@@ -62,6 +63,8 @@ frontend/                         React + Vite (chưa dựng)
 - 10/12/2026: Frontend viết **JavaScript** (React + Vite), không TypeScript. Bù lại việc thiếu kiểu: tên trường, kiểu dữ liệu lấy đúng theo OpenAPI, ánh xạ tập trung trong `features/<x>/api/`.
 - 10/12/2026: Backend **.NET 8**. Nhóm biết .NET 8 hết hỗ trợ ngày 10/11/2026 (không còn bản vá bảo mật); chấp nhận vì là đồ án. Nâng lên .NET 10 nếu Azure không còn chạy runtime .NET 8 khi deploy.
 - 10/12/2026: Chạy migration bằng **Flyway CLI** (Docker image `flyway/flyway` hoặc gói zip cho Windows). Flyway giữ checksum, `flyway validate` báo lỗi khi ai sửa migration đã chạy (DATA-02).
+- 11/12/2026: Backend tách thành project Api, Application, Domain, Infrastructure và Tests trong `backend/Komorebi.sln`. React ở `frontend/` đảm nhiệm giao diện Web. Xem [trách nhiệm từng lớp](backend/README.md).
+- 11/12/2026: Các màn v1.3 đã nối dùng cookie phiên HttpOnly 15 phút. Backend đọc vai trò từ CSDL và yêu cầu header xác nhận nguồn cho thao tác ghi. Password dùng BCrypt.Net-Next. EF Core và Npgsql dùng schema hiện có.
 
 ## Việc còn treo
 

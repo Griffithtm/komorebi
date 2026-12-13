@@ -1,0 +1,56 @@
+.stack { display: grid; gap: var(--space-8); }
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-8);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.hero p:last-child, .card p { margin: var(--space-2) 0 0; color: var(--color-text-muted); }
+
+.kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--color-primary);
+  font: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.glyph {
+  padding-inline: var(--space-4);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: var(--radius-control);
+  font-size: var(--text-glyph-size);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--layout-card-min)), 1fr));
+  gap: var(--space-4);
+}
+
+.card {
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.card h2, .card h3 { margin: 0; font: var(--text-section); }
+.links { margin-block: var(--space-2) 0; padding-inline-start: var(--space-4); }
+
+.links a, .card h3 a {
+  display: inline-flex;
+  min-block-size: var(--control-minimum);
+  align-items: center;
+}
+
+@media (width < 768px) {
+  .hero { grid-template-columns: minmax(0,1fr); padding: var(--space-4); }
+  .glyph { justify-self: start; font-size: var(--text-glyph-small-size); }
+}
