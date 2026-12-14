@@ -145,7 +145,9 @@ export function PublicDictionaryDetail({ id, role, href, selectEntry }) {
     <article className={styles.panel} aria-label="Chi tiết mục từ">
       {request.state === 'idle' && <AsyncState state="empty" title="Chọn một mục từ để xem chi tiết" />}
       {request.state === 'loading' && <AsyncState state="loading" title="Đang tải mục từ…" />}
-      {request.state === 'error' && <AsyncState state="error" title={request.error.message} action={request.error.status !== 404 && <Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
+      {/* Guest mở chi tiết từ vựng nhận 401 (BR-11): mời đăng nhập thay vì cho thử lại mãi */}
+      {request.state === 'error' && request.error.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để xem chi tiết từ vựng" action={<a href={href('account', 'login', 'guest')}>Đăng nhập</a>} />}
+      {request.state === 'error' && request.error.status !== 401 && <AsyncState state="error" title={request.error.message} action={request.error.status !== 404 && <Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
       {request.state === 'ready' && <DictionaryDetail key={id} entry={request.data} role={role} href={href} selectEntry={selectEntry} />}
     </article>
   )
