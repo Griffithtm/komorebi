@@ -109,6 +109,8 @@ function StudyState({ failure, retry, href }) {
 
 export function LearnerDashboardPage({ href }) {
   const { result, failure, retry } = useStudyProgress('progress')
+  const nextLevel = result?.scopes.find(({ scope_type, percent }) => scope_type === 'LEVEL' && percent < 100)
+  const nextTopic = result?.scopes.find(({ scope_type, percent }) => scope_type === 'TOPIC' && percent < 100)
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>Hôm nay của bạn</h1>
@@ -135,15 +137,28 @@ export function LearnerDashboardPage({ href }) {
       </div>
       <div className={styles.dashboardGrid}>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Chặng học tiếp theo</h2>
-          <p>Ôn lại hiragana và katakana theo nhịp của bạn.</p>
-          <ButtonLink href={href('practice', 'kana')}>Mở bảng Kana</ButtonLink>
+          <h2>Cấp học tiếp theo</h2>
+          {nextLevel ? <>
+            <strong className={styles.goalCount}>{nextLevel.scope_key}</strong>
+            <p>{nextLevel.percent}% đã thuộc · {nextLevel.mastered_count}/{nextLevel.item_count} mục</p>
+            <progress className={styles.progress} aria-label={'Tiến độ ' + nextLevel.scope_key}
+              value={nextLevel.percent} max="100" />
+          </> : <p>Chưa có dữ liệu cấp học tiếp theo.</p>}
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Bài được giao</h2>
-          <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
+          <h2>Chủ đề tiếp theo</h2>
+          {nextTopic ? <>
+            <strong>{nextTopic.scope_key}</strong>
+            <p>{nextTopic.percent}% đã thuộc · {nextTopic.mastered_count}/{nextTopic.item_count} mục</p>
+            <progress className={styles.progress} aria-label={'Tiến độ ' + nextTopic.scope_key}
+              value={nextTopic.percent} max="100" />
+          </> : <p>Chưa có chủ đề đang học.</p>}
         </section>
       </div>
+      <section className={styles.panel + ' ' + styles.dashboardCard}>
+        <h2>Bài được giao</h2>
+        <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
+      </section>
       <div className={styles.grid}>
         {[['Chuỗi ngày học', result.current_streak + ' ngày', 'Kỷ lục ' + result.best_streak + ' ngày'],
           ['Điểm kinh nghiệm', result.total_xp + ' XP', 'Cấp người học ' + result.learner_level]].map(([label, value, detail]) => (
