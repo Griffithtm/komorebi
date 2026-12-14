@@ -18,6 +18,11 @@ export function DictionaryImportPage() {
       setState({ error: 'Chọn một tệp CSV hoặc JSON.' })
       return
     }
+    // Tệp quá giới hạn bị ASP.NET chặn trước controller, chỉ trả lỗi chung, nên báo rõ ngay tại đây.
+    if (file.size > 2 * 1024 * 1024) {
+      setState({ error: 'Tệp lớn hơn 2 MB.' })
+      return
+    }
     setState({ pending: true })
     try {
       setState({ report: await importDictionaryFile(file) })
