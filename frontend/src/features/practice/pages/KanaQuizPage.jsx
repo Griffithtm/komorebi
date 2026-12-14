@@ -1,15 +1,17 @@
+import { useState } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
+import { resolveQuizSettings } from '../model/quizSettings.js'
 import styles from '../Practice.module.css'
 
-function QuizSettings({ model, href, vocabulary, level }) {
+function QuizSettings({ model, href, vocabulary, level, mode }) {
   return <section className={styles.panel}>
     <form className={styles.form} onSubmit={model.start}>
       <div className={styles.grid}>
         {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
           : <Select name="script" label="Bảng chữ"><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
-        <Select name="mode" label="Kiểu câu">{vocabulary
+        <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
           ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
           : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>
         <Select name="count" label="Số câu"><option>5</option><option>10</option><option>20</option></Select>
@@ -41,9 +43,9 @@ function Question({ model, vocabulary }) {
 }
 
 export function KanaQuizPage({ href }) {
-  const query = new URLSearchParams(globalThis.location.search)
-  const vocabulary = query.get('type') === 'vocabulary'
-  const model = useKanaQuiz(vocabulary ? 'vocabulary' : 'kana')
+  const [settings] = useState(() => resolveQuizSettings(globalThis.location.search))
+  const vocabulary = settings.kind === 'vocabulary'
+  const model = useKanaQuiz(settings.kind)
   return <div className={styles.flow}>
     <h1>{vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana'}</h1>
     {model.error?.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để lưu lượt luyện"
@@ -55,6 +57,6 @@ export function KanaQuizPage({ href }) {
         <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
       </div>
     </section> : <QuizSettings model={model} href={href} vocabulary={vocabulary}
-      level={query.get('level') === 'N4' ? 'N4' : 'N5'} />}
+      level={settings.level} mode={settings.mode} />}
   </div>
 }

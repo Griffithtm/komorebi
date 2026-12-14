@@ -1,13 +1,7 @@
 import { useRef, useState } from 'react'
 import { answerQuiz, startQuiz } from '../api/kanaQuizApi.js'
 
-export const vocabularyModes = [
-  ['KANJI_MEANING', 'Xem kanji, chọn nghĩa'],
-  ['WORD_READING', 'Xem từ có kanji, chọn cách đọc'],
-  ['WORD_MEANING', 'Xem từ, chọn nghĩa'],
-  ['MEANING_WORD', 'Xem nghĩa, chọn từ'],
-  ['LISTEN_WORD', 'Nghe, chọn từ'],
-]
+export { vocabularyModes } from './quizSettings.js'
 
 export function useKanaQuiz(kind) {
   const [questions, setQuestions] = useState(null)
