@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { answerQuiz, startQuiz } from '../api/kanaQuizApi.js'
 
 export { vocabularyModes } from './quizSettings.js'
@@ -14,30 +14,38 @@ export function useKanaQuiz(kind) {
   const [error, setError] = useState(null)
   const requestInProgress = useRef(false)
   const retryAction = useRef(null)
+  const requestVersion = useRef(0)
+  const mounted = useRef(true)
   const question = questions?.[index]
+
+  useEffect(() => () => { mounted.current = false }, [])
 
   async function run(action) {
     if (requestInProgress.current) return
+    const version = requestVersion.current + 1
+    requestVersion.current = version
     requestInProgress.current = true
     retryAction.current = action
     setPending(true)
     setError(null)
+    const isCurrent = () => mounted.current && requestVersion.current === version
     try {
-      await action()
-      retryAction.current = null
+      await action(isCurrent)
+      if (isCurrent()) retryAction.current = null
     } catch (failure) {
-      setError(failure)
+      if (isCurrent()) setError(failure)
     } finally {
       requestInProgress.current = false
-      setPending(false)
+      if (isCurrent()) setPending(false)
     }
   }
 
   function start(event) {
     event.preventDefault()
     const { count, ...settings } = Object.fromEntries(new FormData(event.currentTarget))
-    return run(async () => {
+    return run(async (isCurrent) => {
       const result = await startQuiz(kind, { ...settings, count: Number(count) })
+      if (!isCurrent()) return
       // Count and renderability are readiness checks, separate from the response schema.
       if (result.questions.length !== Number(count))
         throw new Error('Số câu hỏi nhận được không khớp với số câu đã chọn.')
@@ -54,8 +62,9 @@ export function useKanaQuiz(kind) {
 
   function answer(option) {
     if (!question || grade) return
-    return run(async () => {
+    return run(async (isCurrent) => {
       const result = await answerQuiz(kind, question.token, option)
+      if (!isCurrent()) return
       setGrade(result)
       setScore((value) => value + Number(result.passed))
       setXp((value) => value + result.xp_awarded)
@@ -72,8 +81,11 @@ export function useKanaQuiz(kind) {
   }
 
   return { questions, question, mode, index, grade, score, xp, error, pending, start, answer, next, retry, reset: () => {
-    setError(null)
+    requestVersion.current += 1
+    requestInProgress.current = false
     retryAction.current = null
+    setError(null)
+    setPending(false)
     setQuestions(null)
   } }
 }
