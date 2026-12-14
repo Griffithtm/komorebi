@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { freshId, readCatalog, saveCatalog, safeResourceUrl } from './catalog.js'
-import { applyImport, inspectImport } from './importEntries.js'
 
 function formValues(event) {
   event.preventDefault()
@@ -10,36 +9,11 @@ function formValues(event) {
 export function useDictionary(role) {
   const [catalog, setCatalog] = useState(readCatalog)
   const [feedback, setFeedback] = useState('')
-  const [checks, setChecks] = useState([])
 
   function commit(next, message) {
     saveCatalog(next)
     setCatalog(next)
     setFeedback(message)
-  }
-
-  async function chooseFile(event) {
-    const file = event.target.files?.[0]
-    setChecks([])
-    setFeedback('')
-    if (!file) return
-    if (file.size > 1_000_000) {
-      setFeedback('Tệp mẫu phải nhỏ hơn 1 MB.')
-      return
-    }
-    try {
-      setChecks(inspectImport(await file.text(), file.name, catalog.topics))
-    } catch (error) {
-      setFeedback(error instanceof SyntaxError ? 'Tệp JSON không đúng định dạng mảng.' : error.message)
-    }
-  }
-
-  function importChecked() {
-    if (role !== 'content-manager') return
-    const valid = checks.filter((item) => !item.error)
-    if (!valid.length) return
-    commit(applyImport(catalog, valid), `Đã xử lý ${valid.length} dòng hợp lệ. Dòng lỗi và mục đã sửa tay hoặc xác nhận được giữ nguyên.`)
-    setChecks([])
   }
 
   function saveEntry(event, id) {
@@ -107,5 +81,5 @@ export function useDictionary(role) {
     commit({ ...catalog, resources: catalog.resources.filter((item) => item.id !== id) }, 'Đã gỡ tài nguyên khỏi danh sách mẫu.')
   }
 
-  return { catalog, feedback, checks, chooseFile, importChecked, saveEntry, saveTopic, moveTopic, saveResource, removeResource }
+  return { catalog, feedback, saveEntry, saveTopic, moveTopic, saveResource, removeResource }
 }

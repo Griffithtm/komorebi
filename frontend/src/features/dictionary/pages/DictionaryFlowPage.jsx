@@ -2,6 +2,7 @@ import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../sh
 import { reportQuery } from '../model/catalog.js'
 import { useDictionary } from '../model/useDictionary.js'
 import { useDictionaryView } from '../model/useDictionaryView.js'
+import { DictionaryImportPage } from './DictionaryImportPage.jsx'
 import { DictionaryReportsPage } from './DictionaryReportsPage.jsx'
 import { DictionaryReportReviewPage } from './DictionaryReportReviewPage.jsx'
 import { PublicDictionarySearch, PublicDictionaryTopics } from './PublicDictionaryPage.jsx'
@@ -106,26 +107,6 @@ function TopicPreview({ view, model }) {
   )
 }
 
-function ImportPage({ model }) {
-  const { checks } = model
-  const valid = checks.filter((item) => !item.error).length
-  return (
-    <section className={styles.panel}>
-      <h2>Chọn tệp CSV hoặc JSON</h2>
-      <p>Bản xem trước nhận tối đa 250 dòng. Các cột mẫu: <code>kind, text, reading, romaji, meaning, han, level, topicId</code>.</p>
-      <p className={styles.hint}>Mã chủ đề: {model.catalog.topics.map(({ id, name }) => `${id} (${name})`).join(' · ')}</p>
-      <TextField type="file" label="Tệp dữ liệu" accept=".csv,.json,text/csv,application/json" onChange={model.chooseFile} />
-      {checks.length > 0 && (
-        <>
-          <p>{valid} dòng hợp lệ · {checks.length - valid} dòng bị bỏ qua</p>
-          <Table caption="Xem trước nhập tệp" columns={[{ key: 'line', label: 'Dòng', numeric: true }, { key: 'text', label: 'Mục từ' }, { key: 'error', label: 'Kết quả' }]} rows={checks.map((row) => ({ ...row, error: row.error || 'Hợp lệ' }))} />
-          <div><Button disabled={!valid} onClick={model.importChecked}>Nhập dòng hợp lệ</Button></div>
-        </>
-      )}
-    </section>
-  )
-}
-
 const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 
 function EditPage({ view, model }) {
@@ -209,7 +190,7 @@ function ResourcesPage({ role, model }) {
   )
 }
 
-const previews = { topics: TopicPreview, import: ImportPage, editor: EditPage, resources: ResourcesPage }
+const previews = { topics: TopicPreview, editor: EditPage, resources: ResourcesPage }
 
 function DictionaryPreview({ role, screen, href }) {
   const model = useDictionary(role)
@@ -227,7 +208,7 @@ function DictionaryPreview({ role, screen, href }) {
 export function DictionaryFlowPage({ role, screen = 'search', href }) {
   if (!Object.hasOwn(allowed, screen)) return <AsyncState state="empty" title="Không tìm thấy màn từ điển" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
   if (!allowed[screen].includes(role)) return <AsyncState state="forbidden" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
-  const Page = screen === 'search' ? PublicDictionarySearch : screen === 'topics' && role !== 'content-manager' ? PublicDictionaryTopics : screen === 'credits' ? CreditsPage : DictionaryPreview
+  const Page = screen === 'search' ? PublicDictionarySearch : screen === 'topics' && role !== 'content-manager' ? PublicDictionaryTopics : screen === 'credits' ? CreditsPage : screen === 'import' ? DictionaryImportPage : DictionaryPreview
   // Màn báo lỗi: Learner gửi và xem báo lỗi của mình; Content Manager và Admin xử lý hàng chờ của vai trò mình.
   const preset = screen === 'reports' && role === 'learner' ? reportQuery(globalThis.location?.search) : null
   const liveReview = screen === 'reports' && (role === 'content-manager' || role === 'admin')

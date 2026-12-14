@@ -29,6 +29,13 @@ export function dictionaryReviewPath(id) {
   return id ? `${dictionaryReviewQueuePath}/${encodeURIComponent(id)}` : null
 }
 
+// Không đặt Content-Type: trình duyệt tự ghi multipart/form-data kèm boundary.
+export function importDictionaryFile(file) {
+  const body = new FormData()
+  body.append('file', file)
+  return httpClient(`${basePath}/manage/imports`, { method: 'POST', body })
+}
+
 // Câu hỏi gửi question_id, đề gửi exam_id; kanji, từ và điểm ngữ pháp cùng bảng mục học nên gửi item_id.
 const reportTargetFields = { question: 'question_id', exam: 'exam_id' }
 
