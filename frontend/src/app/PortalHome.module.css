@@ -1,56 +1,153 @@
-.stack { display: grid; gap: var(--space-8); }
-
 .hero {
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-columns: 1.7fr 1fr;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-8);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-card);
+  gap: var(--s12);
+  min-height: 480px;
+  padding: var(--s8) 0;
 }
-
-.hero p:last-child, .card p { margin: var(--space-2) 0 0; color: var(--color-text-muted); }
-
-.kicker {
-  margin: 0 0 var(--space-2);
-  color: var(--color-primary);
-  font: var(--text-small);
-  font-weight: var(--weight-semibold);
+.hero h1 {
+  font-size: 40px;
+  line-height: 1.2;
+  max-width: 640px;
 }
-
-.glyph {
-  padding-inline: var(--space-4);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  border-radius: var(--radius-control);
-  font-size: var(--text-glyph-size);
+.hero p {
+  max-width: 560px;
+  color: var(--muted);
 }
-
+.art {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1.25;
+  border-radius: 48% 48% var(--r-card) var(--r-card) / 56% 56% var(--r-card) var(--r-card);
+  border: 1px solid var(--color-art-border);
+  background: linear-gradient(180deg, var(--color-art-sky), var(--color-art-haze) 58%, var(--color-art-ground));
+}
+.sun {
+  position: absolute;
+  top: 16%;
+  left: 57%;
+  width: 24%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-art-sun);
+}
+.mountain {
+  position: absolute;
+  inset: 27% 6% 15%;
+  background: linear-gradient(145deg, var(--color-art-mountain) 24%, var(--color-art-slope) 83%);
+  clip-path: polygon(0 100%, 22% 72%, 37% 38%, 46% 5%, 54% 2%, 64% 32%, 79% 67%, 100% 100%);
+}
+.mountain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-art-snow);
+  clip-path: polygon(30% 54%, 45% 2%, 55% 0, 70% 47%, 58% 39%, 53% 47%, 46% 36%, 38% 50%);
+}
+.foothills {
+  position: absolute;
+  inset: 61% -2% -1%;
+  background: linear-gradient(165deg, var(--color-art-hill) 4%, var(--color-art-valley) 90%);
+  clip-path: polygon(0 27%, 15% 15%, 32% 32%, 52% 47%, 69% 29%, 86% 14%, 100% 27%, 100% 100%, 0 100%);
+}
+.blossoms {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 12% 36%, var(--color-art-petal-dark) 0 1.4%, transparent 1.7%),
+    radial-gradient(ellipse at 17% 30%, var(--color-art-petal) 0 1.7%, transparent 2%),
+    radial-gradient(ellipse at 7% 29%, var(--color-art-petal-light) 0 2%, transparent 2.3%),
+    radial-gradient(ellipse at 24% 22%, var(--color-art-petal) 0 1.3%, transparent 1.6%),
+    radial-gradient(ellipse at 84% 56%, var(--color-art-petal-light) 0 1.5%, transparent 1.8%),
+    radial-gradient(ellipse at 89% 47%, var(--color-art-petal-dark) 0 1.2%, transparent 1.5%),
+    radial-gradient(ellipse at 95% 54%, var(--color-art-petal) 0 1.9%, transparent 2.2%),
+    radial-gradient(ellipse at 80% 66%, var(--color-art-petal) 0 1.1%, transparent 1.4%);
+}
+.caption {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--primary);
+  margin-bottom: var(--s6);
+}
+.steps {
+  margin-top: var(--s12);
+  padding-top: var(--s8);
+  border-top: 1px solid var(--border);
+}
+.cultureGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4);
+  margin: var(--s6) 0;
+}
+.cultureCard {
+  overflow: hidden;
+  padding: 0;
+}
+.cultureCard img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  height: auto;
+  object-fit: cover;
+}
+.cultureBody { padding: var(--s4); }
+.cultureBody h3 { font-size: 20px; margin-bottom: var(--s2); }
+.cultureBody small { color: var(--muted); font-weight: 500; }
+.cultureBody .cultureAction { padding-inline: 0; }
+@media (max-width: 767px) {
+  .cultureGrid { grid-template-columns: minmax(0, 1fr); }
+  .cultureCard { padding: 0; }
+  .hero {
+    grid-template-columns: 1fr;
+    gap: var(--s6);
+    padding: var(--s6) 0;
+  }
+  .hero h1 {
+    font-size: 30px;
+  }
+  .art {
+    max-width: 320px;
+    margin: auto;
+  }
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--layout-card-min)), 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
 }
-
 .card {
-  padding: var(--space-4);
-  border: var(--border-width) solid var(--color-border);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
-
-.card h2, .card h3 { margin: 0; font: var(--text-section); }
-.links { margin-block: var(--space-2) 0; padding-inline-start: var(--space-4); }
-
-.links a, .card h3 a {
-  display: inline-flex;
-  min-block-size: var(--control-minimum);
+.workspaceIntro h1 { margin-bottom: var(--space-2); }
+.workspaceIntro p { margin: 0; color: var(--muted); }
+.links { margin: 0; padding: 0; list-style: none; }
+.links a {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-minimum);
+  gap: var(--space-2);
+  text-decoration: none;
 }
-
-@media (width < 768px) {
-  .hero { grid-template-columns: minmax(0,1fr); padding: var(--space-4); }
-  .glyph { justify-self: start; font-size: var(--text-glyph-small-size); }
+.links li + li { border-top: 1px solid var(--border); }
+.links a:hover { text-decoration: underline; }
+@media (max-width: 767px) {
+  .grid { grid-template-columns: 1fr; }
+  .card:not(.cultureCard) { padding: var(--space-4); }
 }

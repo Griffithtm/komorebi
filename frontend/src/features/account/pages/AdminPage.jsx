@@ -4,6 +4,14 @@ import { useAdminPreview } from '../model/useAdminPreview.js'
 import styles from './AccountFlow.module.css'
 
 const auditColumns = [{ key:'date',label:'Thời gian' }, { key:'actor',label:'Người thao tác' }, { key:'action',label:'Hành động' }, { key:'target',label:'Đối tượng' }, { key:'reason',label:'Lý do' }]
+const accountColumns = [
+  { key: 'name', label: 'Họ tên' },
+  { key: 'email', label: 'Email' },
+  { key: 'role', label: 'Vai trò' },
+  { key: 'status', label: 'Trạng thái' },
+  { key: 'actions', label: 'Thao tác' },
+]
+
 export function AdminPage({ screen, getTeacherRequests, onTeacherDecision, onNotice }) {
   const model = useAdminPreview(getTeacherRequests, onTeacherDecision, onNotice)
   return <>
@@ -36,14 +44,23 @@ export function AdminPage({ screen, getTeacherRequests, onTeacherDecision, onNot
             <option value="">Tất cả</option>{Object.entries(roleLabels).filter(([role]) => role !== 'guest').map(([role,label]) => <option key={role} value={role}>{label}</option>)}
           </Select>
         </div>
-        {!model.users.length && <AsyncState state="empty" />}
-        {model.users.map((user) => <article key={user.id} className={styles.listItem}>
-          <strong>{user.name}</strong><p>{user.email} · {roleLabels[user.role]}</p><Badge>{user.status === 'ACTIVE' ? 'Hoạt động' : user.status === 'INACTIVE' ? 'Vô hiệu hóa' : 'Chờ xóa'}</Badge>
-          <div className={styles.controls}>
-            {['ACTIVE','INACTIVE'].includes(user.status) && <Button variant="secondary" onClick={() => model.changeStatus(user,user.status === 'ACTIVE' ? 'disable' : 'enable')}>{user.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}</Button>}
-            {user.lockedUntil > Date.now() && <Button variant="secondary" onClick={() => model.changeStatus(user,'unlock')}>Mở khóa tạm</Button>}
-          </div>
-        </article>)}
+        {!model.users.length ? <AsyncState state="empty" /> : (
+          <Table caption="Danh sách tài khoản" columns={accountColumns} rows={model.users.map((user) => ({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: roleLabels[user.role],
+            status: <Badge>{user.status === 'ACTIVE' ? 'Hoạt động' : user.status === 'INACTIVE' ? 'Vô hiệu hóa' : 'Chờ xóa'}</Badge>,
+            actions: <div className={styles.controls}>
+              {['ACTIVE', 'INACTIVE'].includes(user.status) && <Button variant="secondary"
+                onClick={() => model.changeStatus(user, user.status === 'ACTIVE' ? 'disable' : 'enable')}>
+                {user.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
+              </Button>}
+              {user.lockedUntil > Date.now() && <Button variant="secondary"
+                onClick={() => model.changeStatus(user, 'unlock')}>Mở khóa tạm</Button>}
+            </div>,
+          }))} />
+        )}
       </section>
       <section className={styles.panel}>
         <h2>Tạo tài khoản nhân sự</h2>

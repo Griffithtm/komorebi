@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { usePublishedGrammar } from '../model/usePublishedGrammar.js'
@@ -9,13 +10,19 @@ const sourceLabels = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', 
 export function PublishedGrammarPage({ href }) {
   const model = usePublishedGrammar()
   const { list, detail, selected } = model
+  const detailHeading = useRef(null)
+
+  useEffect(() => {
+    if (selected) detailHeading.current?.focus()
+  }, [selected])
+
   return (
     <div className={styles.flow}>
       <header className={styles.heading}>
-        <h1>Học ngữ pháp</h1>
+        <h1>Gỡ từng nút ngữ pháp</h1>
         <p className={styles.muted}>Xem bài học, làm bài tập và theo dõi hạn ôn.</p>
       </header>
-      <section className={styles.panel} aria-label="Danh sách điểm ngữ pháp" aria-busy={list.loading}>
+      <section className={styles.stackSmall} aria-label="Danh sách điểm ngữ pháp" aria-busy={list.loading}>
         <div className={styles.grid}>
           <Select label="Cấp độ" value={model.level} onChange={model.changeLevel}><option>N5</option><option>N4</option></Select>
           <Select label="Lọc bài" value={model.status} onChange={model.changeStatus}>
@@ -26,13 +33,22 @@ export function PublishedGrammarPage({ href }) {
         {list.error && <GrammarError error={list.error} href={href} retry={list.retry} />}
         {list.data?.length === 0 && <AsyncState state="empty" title={model.status
           ? 'Không có điểm ngữ pháp phù hợp' : 'Cấp này chưa có điểm ngữ pháp đã đăng'} />}
-        {list.data?.length > 0 && <Select label="Điểm ngữ pháp" value={selected?.id ?? ''}
-          onChange={model.changeSelection}>
-          <option value="">Chọn điểm ngữ pháp</option>
-          {list.data.map((point) => <option value={point.id} key={point.id}>{point.lesson_no}. {point.title}</option>)}
-        </Select>}
+        {!selected && list.data?.length > 0 && <ul className={styles.catalogGrid}>
+          {list.data.map((point) => <li key={point.id} className={styles.panel}>
+            <div className={styles.row}>
+              <Badge>{point.level} · Bài {point.lesson_no}</Badge>
+              {!point.reviewed && <Badge tone="warning">Chưa hậu kiểm</Badge>}
+            </div>
+            <h2>{point.title}</h2>
+            <div><Button variant="secondary" onClick={() => model.changeSelection(point.id)}>Mở bài</Button></div>
+          </li>)}
+        </ul>}
       </section>
       {selected && <section className={styles.panel} aria-label="Chi tiết điểm ngữ pháp" aria-busy={detail.loading}>
+        <div className={styles.headerActions}>
+          <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2>
+          <Button variant="secondary" onClick={() => model.changeSelection('')}>Về danh sách</Button>
+        </div>
         {detail.loading && <AsyncState state="loading" title="Đang tải bài học…" />}
         {detail.error && <GrammarError error={detail.error} href={href} retry={detail.retry} />}
         {detail.data && <GrammarDetail detail={detail.data} />}
@@ -45,7 +61,6 @@ export function PublishedGrammarPage({ href }) {
 
 function GrammarDetail({ detail }) {
   return <>
-    <h2 lang="ja">{detail.title}</h2>
     <div className={styles.row}>
       <Badge>{detail.level} · Bài {detail.lesson_no}</Badge>
       {!detail.reviewed && <Badge>Chưa hậu kiểm</Badge>}

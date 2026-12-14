@@ -36,8 +36,11 @@ function WritingPage({model, assignment, href}) {
         {!model.assignedTargets.length && <option value="trace">Tô</option>}<option value="recall">Nhớ viết</option><option value="challenge">Thử thách · 30 giây</option><option value="listen">Nghe rồi viết</option>
       </Select>
     </div>
-    {model.writingMode === 'listen' ? <AudioCue item={{ glyph:model.glyph, kind:model.selectedWriting?.kind }} /> : <h2 lang="ja">{model.glyph}</h2>}
-    <p className={styles.muted}>Bản mẫu ghi đường bút và báo nét quá ngắn. Điểm chấm nét theo mẫu chuẩn sẽ được nối sau.</p>
+    <div className={styles.writingPrompt}>
+      {model.writingMode === 'listen' ? <AudioCue item={{ glyph:model.glyph, kind:model.selectedWriting?.kind }} /> :
+        <span className={styles.glyph} lang="ja">{model.glyph}</span>}
+      <p className={styles.muted}>Bản mẫu ghi đường bút và báo nét quá ngắn. Điểm chấm nét theo mẫu chuẩn sẽ được nối sau.</p>
+    </div>
     <div className={styles.board}>
       {showGuide && <img src={guide} className={styles.guide} alt="" />}
       <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột, ngón tay hoặc bút" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
@@ -45,8 +48,8 @@ function WritingPage({model, assignment, href}) {
         {model.paths.map((line,index) => <polyline key={index} points={line.map(([x,y]) => x + ',' + y).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />)}
       </svg>
     </div>
-    <p role="status">{model.message} Nét quá ngắn: {model.rejected}.</p>
-    <div className={styles.row}><Button variant="secondary" onClick={model.clearWriting}>Xóa nét và thử lại</Button><Button onClick={model.finishWriting}>Hoàn tất lượt viết</Button>
+    <p role="status" className={styles.writingPrompt}>{model.message} Nét quá ngắn: {model.rejected}.</p>
+    <div className={styles.writingActions}><Button variant="secondary" onClick={model.clearWriting}>Xóa nét và thử lại</Button><Button onClick={model.finishWriting}>Hoàn tất lượt viết</Button>
       <a className={styles.links} href={href('practice','kana')}>Về bảng chữ</a></div>
   </section>
 }
@@ -139,7 +142,7 @@ export function PracticeFlowPage(props) {
   if (!props.screen || props.screen === 'kana') return <PublicKanaPage {...props} />
   if (props.screen === 'grammar' && !props.assignment) return <PublishedGrammarPage href={props.href} />
   if (['review', 'progress'].includes(props.screen) && !props.assignment) {
-    return <StudyProgressPage screen={props.screen} href={props.href} />
+    return <StudyProgressPage key={props.screen} screen={props.screen} href={props.href} />
   }
   if (props.screen === 'quiz' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
     return <KanaQuizPage href={props.href} />

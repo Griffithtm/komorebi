@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
+import { useState } from 'react'
+import { AsyncState, Badge, Button, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { ExamMedia } from '../components/ExamMedia.jsx'
 import { examSections } from '../model/liveExam.js'
@@ -8,21 +8,31 @@ import styles from './ExamsFlowPage.module.css'
 
 const sourceNames = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', REFERENCE: 'Tham khảo', TATOEBA: 'Tatoeba' }
 const formatDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
+const columns = [
+  { key: 'title', label: 'Nội dung' }, { key: 'status', label: 'Trạng thái' },
+  { key: 'date', label: 'Đăng lúc' }, { key: 'action', label: 'Chi tiết' },
+]
 
 export function ContentModerationPage({ href }) {
   const model = useContentModeration()
   const { entry, queue, detail } = model
   const snapshot = detail?.value
-  const details = useRef(null)
-
-  useEffect(() => {
-    if (entry) details.current?.focus()
-  }, [entry])
+  const rows = queue?.value?.items.map((item) => ({
+    id: item.kind + ':' + item.id,
+    title: item.title,
+    status: <EntryBadges entry={item} />,
+    date: <time dateTime={item.published_at}>{formatDate.format(new Date(item.published_at))}</time>,
+    action: <Button variant="text" onClick={() => model.select(item)} disabled={model.busy}
+      aria-label={'Xem nội dung ' + item.title}>Xem nội dung</Button>,
+  }))
   return (
     <div className={styles.shell}>
-      <header className={styles.heading}><h1>Hậu kiểm nội dung</h1></header>
-      <section className={styles.panel} aria-label="Hàng chờ hậu kiểm" aria-busy={!queue}>
-        <div className={styles.grid}>
+      <header className={styles.heading}>
+        <h1>Hậu kiểm nội dung</h1>
+        <p>Hậu kiểm sau xuất bản. Nội dung có AI hỗ trợ được ưu tiên, sau đó đến nội dung đăng sớm hơn.</p>
+      </header>
+      <section className={styles.shell} aria-label="Hàng chờ hậu kiểm" aria-busy={!queue}>
+        <div className={styles.filters}>
           <Select label="Trạng thái" value={model.state} onChange={model.changeState} disabled={model.busy}>
             <option value="PENDING">Chưa hậu kiểm</option><option value="REVIEWED">Đã kiểm</option>
             <option value="HIDDEN">Đã gỡ</option><option value="ALL">Tất cả</option>
@@ -33,14 +43,10 @@ export function ContentModerationPage({ href }) {
         </div>
         {!queue && <AsyncState state="loading" title="Đang tải hàng chờ hậu kiểm…" />}
         {queue?.error && <ModerationError error={queue.error} href={href} retry={model.refresh} />}
-        {queue?.value?.items.length === 0 && <AsyncState state="empty" title="Không có nội dung phù hợp" />}
-        {queue?.value?.items.map((item) => <article key={item.kind + ':' + item.id} className={styles.entry}>
-          <h2>{item.title}</h2>
-          <EntryBadges entry={item} />
-          <p>Đăng lúc <time dateTime={item.published_at}>{formatDate.format(new Date(item.published_at))}</time></p>
-          <Button variant="secondary" onClick={() => model.select(item)} disabled={model.busy}
-            aria-pressed={entry?.kind === item.kind && entry?.id === item.id}>Xem nội dung</Button>
-        </article>)}
+        {rows?.length === 0 && <AsyncState state="empty" title="Không có nội dung phù hợp" />}
+        {Boolean(rows?.length) && <div className={styles.panel}>
+          <Table caption="Hậu kiểm và trạng thái nội dung" columns={columns} rows={rows} />
+        </div>}
         {(model.page > 1 || queue?.value?.has_more) && <div className={styles.row}>
           <Button variant="secondary" disabled={model.page === 1 || model.busy}
             onClick={() => model.changePage(model.page - 1)}>Trang trước</Button>
@@ -49,12 +55,15 @@ export function ContentModerationPage({ href }) {
             onClick={() => model.changePage(model.page + 1)}>Trang sau</Button>
         </div>}
       </section>
-      {model.message && <p role={model.message.success ? 'status' : 'alert'}>{model.message.text}</p>}
-      {entry && <section ref={details} tabIndex={-1} className={styles.panel} aria-label="Chi tiết hậu kiểm" aria-busy={!detail}>
-        {!detail && <AsyncState state="loading" title="Đang tải nội dung…" />}
-        {detail?.error && <ModerationError error={detail.error} href={href} retry={model.refresh} />}
-        {snapshot && <ReviewDetail key={entry.kind + ':' + entry.id} detail={snapshot} model={model} />}
-      </section>}
+      {entry && <Dialog open onClose={() => model.select(null)} title={entry.title}>
+        <section className={styles.reviewDrawer} aria-label="Chi tiết hậu kiểm" aria-busy={!detail}>
+          {!detail && <AsyncState state="loading" title="Đang tải nội dung…" />}
+          {detail?.error && <ModerationError error={detail.error} href={href} retry={model.refresh} />}
+          {model.message && <p role={model.message.success ? 'status' : 'alert'}>{model.message.text}</p>}
+          {snapshot && <ReviewDetail key={entry.kind + ':' + entry.id} detail={snapshot} model={model} />}
+          <Button variant="text" disabled={model.busy} onClick={() => model.select(null)}>Đóng chi tiết</Button>
+        </section>
+      </Dialog>}
     </div>
   )
 }
@@ -70,7 +79,6 @@ function ReviewDetail({ detail, model }) {
   }
 
   return <>
-    <h2>{entry.title}</h2>
     <EntryBadges entry={entry} />
     {entry.hidden_reason && <p>Lý do gỡ: {entry.hidden_reason}</p>}
     <ul>
@@ -99,6 +107,7 @@ function ReviewDetail({ detail, model }) {
     <Dialog open={Boolean(action)} onClose={() => setAction(null)} title={action === 'hide' ? 'Gỡ nội dung?' : 'Khôi phục nội dung?'}>
       <form className={styles.form} onSubmit={submit}>
         <TextField key={action} name="reason" label="Lý do" required={action === 'hide'} maxLength={1000} />
+        {action && model.message && !model.message.success && <p role="alert">{model.message.text}</p>}
         <div className={styles.row}>
           <Button variant="secondary" disabled={model.busy} onClick={() => setAction(null)}>Hủy</Button>
           <Button type="submit" disabled={model.busy} variant={action === 'hide' ? 'danger' : 'primary'}>Xác nhận</Button>

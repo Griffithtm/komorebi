@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { listPublishedExams } from '../api/publishedExamsApi.js'
 
 export function usePublishedExams() {
-  const [level, setLevel] = useState('N5')
+  const [level, setLevel] = useState('')
   const [examType, setExamType] = useState('')
   const [revision, setRevision] = useState(0)
   const [outcome, setOutcome] = useState(null)

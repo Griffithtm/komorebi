@@ -12,7 +12,7 @@ import styles from './ClassesFlowPage.module.css'
 
 const titles = {
   application: 'Đơn giáo viên', teachers: 'Danh bạ giáo viên', 'manage-teachers': 'Quản lý giáo viên',
-  dashboard: 'Tổng quan lớp', roster: 'Lớp và thành viên', assignments: 'Bài giao', gradebook: 'Bảng điểm', game: 'Đấu nhóm',
+  dashboard: 'Tổng quan lớp', gradebook: 'Những bước tiến trong lớp', game: 'Đấu nhóm',
 }
 function ManageTeacher({ model }) {
   return <section className={styles.panel}>
@@ -41,7 +41,10 @@ export function ClassesFlowPage({ role, screen, href, onNotice }) {
     gradebook: <LiveGradebookPage href={href} />,
   }
   return <div className={styles.stack}>
-    <header className={styles.header}><h1>{titles[screen] ?? 'Lớp học'}</h1></header>
+    {!['roster', 'assignments'].includes(screen) && <header className={styles.header}>
+      <h1>{titles[screen] ?? 'Lớp học'}</h1>
+      {screen === 'gradebook' && <p>Bài làm, chuỗi ngày học và tỷ lệ thuộc cấp của học viên trong lớp bạn sở hữu.</p>}
+    </header>}
     {livePages[screen] ?? <ClassesPreviewPage role={role} screen={screen} href={href} onNotice={onNotice} />}
   </div>
 }

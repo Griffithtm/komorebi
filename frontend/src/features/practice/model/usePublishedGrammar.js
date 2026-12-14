@@ -16,8 +16,8 @@ export function usePublishedGrammar() {
     list.retry()
   }
 
-  function changeSelection(event) {
-    select(event.target.value)
+  function changeSelection(id) {
+    select(id)
     detail.retry()
   }
 

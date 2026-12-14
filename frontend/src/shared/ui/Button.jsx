@@ -7,6 +7,12 @@ const variants = {
   danger: styles.danger,
 }
 
+export function ButtonLink({ variant = 'primary', className, children, ...props }) {
+  const classes = [styles.button, variants[variant] ?? variants.primary, className].filter(Boolean).join(' ')
+
+  return <a {...props} className={classes}>{children}</a>
+}
+
 export function Button({ variant = 'primary', type = 'button', className, children, ...props }) {
   const classes = [styles.button, variants[variant] ?? variants.primary, className].filter(Boolean).join(' ')
 

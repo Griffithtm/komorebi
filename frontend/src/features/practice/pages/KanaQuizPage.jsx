@@ -7,6 +7,7 @@ import styles from '../Practice.module.css'
 
 function QuizSettings({ model, href, vocabulary, level, mode }) {
   return <section className={styles.panel}>
+    <h2>Bạn muốn ôn gì?</h2>
     <form className={styles.form} onSubmit={model.start}>
       <div className={styles.grid}>
         {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
@@ -14,11 +15,16 @@ function QuizSettings({ model, href, vocabulary, level, mode }) {
         <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
           ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
           : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>
-        <Select name="count" label="Số câu"><option>5</option><option>10</option><option>20</option></Select>
       </div>
+      <fieldset className={styles.choiceGroup}>
+        <legend>Số câu</legend>
+        {['5', '10', '20'].map((count) => <label key={count}>
+          <input type="radio" name="count" value={count} defaultChecked={count === '5'} />{count}
+        </label>)}
+      </fieldset>
       <div><Button disabled={model.pending} type="submit">Bắt đầu quiz</Button></div>
     </form>
-    <a href={href('practice', 'quiz') + (vocabulary ? '' : '?type=vocabulary')}>
+    <a className={styles.secondaryLink} href={href('practice', 'quiz') + (vocabulary ? '' : '?type=vocabulary')}>
       {vocabulary ? 'Mở quiz Kana' : 'Mở quiz kanji và từ vựng'}</a>
   </section>
 }
@@ -32,6 +38,7 @@ function Question({ model, vocabulary }) {
         speechText: question.audio_reading }} />}
     <div className={styles.answer}>{question.options.map((option, i) => (
       <Button key={option} variant="secondary" lang={question.audio_glyph || ['WORD_READING', 'MEANING_WORD'].includes(model.mode) ? 'ja' : undefined}
+        className={grade?.correct_index === i ? styles.correctAnswer : undefined}
         disabled={model.pending || grade != null} onClick={() => model.answer(i)}>{option}</Button>
     ))}</div>
     {grade && <>
@@ -47,7 +54,10 @@ export function KanaQuizPage({ href }) {
   const vocabulary = settings.kind === 'vocabulary'
   const model = useKanaQuiz(settings.kind)
   return <div className={styles.flow}>
-    <h1>{vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana'}</h1>
+    <header className={styles.heading}>
+      <h1>{model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
+      {!model.questions && <p className={styles.muted}>Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.</p>}
+    </header>
     {model.error?.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để lưu lượt luyện"
       action={<a href={href('account', 'login', 'guest')}>Đăng nhập</a>} />}
     {model.error && model.error.status !== 401 && <p role="alert">{model.error.message}</p>}

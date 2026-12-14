@@ -1,6 +1,6 @@
 export { AsyncState } from './AsyncState.jsx'
 export { Badge } from './Badge.jsx'
-export { Button } from './Button.jsx'
+export { Button, ButtonLink } from './Button.jsx'
 export { Dialog } from './Dialog.jsx'
 export { Select } from './Select.jsx'
 export { Table } from './Table.jsx'
