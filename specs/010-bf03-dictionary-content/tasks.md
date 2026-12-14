@@ -62,7 +62,7 @@ Prompt P4 (`docs/process/workflow.md`): so code với `spec.md`, không sửa co
 
 | Tiêu chí | Kết quả | Code | Test hoặc cách kiểm |
 |---|---|---|---|
-| R-01 tra cứu | Đạt | `PostgresDictionaryStore` (tìm trigram), `PublicDictionaryPage.jsx` | Đã có trước spec; thử tay T011 |
+| R-01 tra cứu | Đạt (thử tay T011, chưa có test tự động) | `PostgresDictionaryStore` (tìm trigram), `PublicDictionaryPage.jsx` | Đã có trước spec; thử tay T011 |
 | R-02, R-04 mức thuộc, % chủ đề, gợi ý | Đạt | `DictionaryCatalogRules`, `PublicDictionaryDetail.jsx` (`MasteryBadge`), `PublicDictionaryPage.jsx` (chủ đề gợi ý) | `LearnerSeesMasteryAndTopicPercentGuestDoesNot`, `SuggestsFirstUnfinishedTopicForLearnerOnly`; trình duyệt T013 |
 | R-03 Guest không xem chi tiết từ | Đạt | `DictionaryController` (401 với WORD), `PublicDictionaryDetail.jsx` (mời đăng nhập) | `OnlySignedInUsersSeeWordDetail` |
 | R-05 báo lỗi mọi loại nội dung | Đạt | `PostgresDictionaryStore.Reports.cs`, `DictionaryReportsController.Submit`, `catalogApi.js` (`submitDictionaryReport`) | `SubmitNeedsExactlyOneValidTarget`, `QuestionAndExamReportsGoToAdminOnlyAndNotifyTheReporter`, `tests/dictionaryReports.test.js` |
