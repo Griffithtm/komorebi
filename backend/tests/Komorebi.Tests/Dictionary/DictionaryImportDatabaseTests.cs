@@ -144,11 +144,7 @@ public sealed class DictionaryImportDatabaseTests
         var editor = Service<IDictionaryEditor>();
         var reader = Service<IPublicDictionaryReader>();
         var staffId = await StaffIdAsync();
-        var learnerId = (long)(await ScalarAsync("""
-            INSERT INTO user_account (email, full_name, password_hash)
-            VALUES ('learner-db-test@komorebi.test', 'Learner DB Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;
-            SELECT user_id FROM user_account WHERE email = 'learner-db-test@komorebi.test';
-            """))!;
+        var learnerId = await LearnerIdAsync();
         await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
             "kind,text,level,meaning_vi,stroke_count\nKANJI,鴨,N5,vịt,16\nKANJI,鷹,N5,chim ưng,24")), "test.csv"), staffId, default);
         var duck = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '鴨'"))!;
@@ -183,6 +179,57 @@ public sealed class DictionaryImportDatabaseTests
         }
     }
 
+    [DatabaseFact]
+    public async Task QuestionAndExamReportsGoToAdminOnlyAndNotifyTheReporter()
+    {
+        var reports = Service<IDictionaryReports>();
+        var staffId = await StaffIdAsync();
+        var learnerId = await LearnerIdAsync();
+        var kana = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANA' LIMIT 1"))!;
+        var examId = (long)(await ScalarAsync("""
+            INSERT INTO exam (level_code, exam_type, title, vocabulary_minutes, grammar_reading_minutes, listening_minutes, created_by)
+            VALUES ('N5', 'SHORT', 'Đề thử báo lỗi', 20, 40, 30, @staff) RETURNING exam_id
+            """, staffId))!;
+        var questionId = (long)(await ScalarAsync("""
+            INSERT INTO question (level_code, section_code, question_type, prompt, source, created_by)
+            VALUES ('N5', 'VOCABULARY', 'SINGLE_CHOICE', 'Câu hỏi thử báo lỗi', 'SELF', @staff) RETURNING question_id
+            """, staffId))!;
+        string[] contentManager = ["KANJI", "WORD"], admin = ["GRAMMAR", "QUESTION", "EXAM"];
+        try
+        {
+            Assert.Null(await reports.SubmitAsync(learnerId, kana, null, null, "Kana sai", default));   // kana không nhận báo lỗi
+            var question = (await reports.SubmitAsync(learnerId, null, questionId, null, "Đáp án B mới đúng", default))!;
+            Assert.Equal(("QUESTION", "Câu hỏi thử báo lỗi"), (question.ItemKind, question.ItemText));
+            Assert.Equal(1L, await ScalarAsync($"SELECT count(*) FROM question WHERE question_id = {questionId} AND taken_down_at IS NULL"));   // không tự gỡ
+            var report = (await reports.SubmitAsync(learnerId, null, null, examId, "Câu 3 sai đáp án", default))!;
+            Assert.Equal(("EXAM", "Đề thử báo lỗi", "OPEN"), (report.ItemKind, report.ItemText, report.Status));
+            await Assert.ThrowsAsync<DictionaryReportAlreadyOpenException>(
+                () => reports.SubmitAsync(learnerId, null, null, examId, "Gửi lần hai", default));
+
+            Assert.DoesNotContain(await reports.ListOpenAsync(contentManager, default), item => item.Id == report.Id);
+            Assert.Contains(await reports.ListOpenAsync(admin, default), item => item.Id == report.Id);
+            var id = long.Parse(report.Id);
+            await Assert.ThrowsAsync<DictionaryReportOtherRoleException>(
+                () => reports.HandleAsync(id, contentManager, staffId, "DISMISSED", "Không phải việc của tôi", null, default));
+
+            var handled = await reports.HandleAsync(id, admin, staffId, "RESOLVED", "Đã sửa đáp án câu 3", null, default);
+            Assert.Equal(("RESOLVED", "Đã sửa đáp án câu 3"), (handled!.Status, handled.HandlerNote));
+            Assert.Equal("Báo lỗi của bạn về Đề thử báo lỗi đã được xử lý.", await ScalarAsync($"""
+                SELECT message FROM notification WHERE recipient_id = {learnerId} AND event_type = 'REPORT_HANDLED'
+                ORDER BY notification_id DESC LIMIT 1
+                """));
+        }
+        finally
+        {
+            await ScalarAsync($"""
+                DELETE FROM notification WHERE recipient_id = {learnerId} AND event_type = 'REPORT_HANDLED';
+                DELETE FROM content_report WHERE exam_id = {examId} OR question_id = {questionId};
+                DELETE FROM exam WHERE exam_id = {examId};
+                DELETE FROM question WHERE question_id = {questionId};
+                """);
+        }
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 
@@ -192,6 +239,12 @@ public sealed class DictionaryImportDatabaseTests
         INSERT INTO user_account (email, full_name, password_hash)
         VALUES ('import-test@komorebi.test', 'Import Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;   -- đúng dạng bcrypt, không khớp mật khẩu nào
         SELECT user_id FROM user_account WHERE email = 'import-test@komorebi.test';
+        """))!;
+
+    private static async Task<long> LearnerIdAsync() => (long)(await ScalarAsync("""
+        INSERT INTO user_account (email, full_name, password_hash)
+        VALUES ('learner-db-test@komorebi.test', 'Learner DB Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;
+        SELECT user_id FROM user_account WHERE email = 'learner-db-test@komorebi.test';
         """))!;
 
     private static DictionaryImportParse Csv(string row) => DictionaryImportFile.Parse(
