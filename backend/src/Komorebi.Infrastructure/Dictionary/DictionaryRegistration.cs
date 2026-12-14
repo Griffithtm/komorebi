@@ -11,6 +11,7 @@ public static class DictionaryRegistration
         services.AddScoped<IPublicDictionaryReader>(provider => provider.GetRequiredService<PostgresDictionaryStore>());
         services.AddScoped<IDictionaryReports>(provider => provider.GetRequiredService<PostgresDictionaryStore>());
         services.AddScoped<IDictionaryImport>(provider => provider.GetRequiredService<PostgresDictionaryStore>());
+        services.AddScoped<IDictionaryEditor>(provider => provider.GetRequiredService<PostgresDictionaryStore>());
         return services;
     }
 }

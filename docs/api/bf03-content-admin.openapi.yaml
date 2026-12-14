@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi · Quản lý nội dung từ điển (Content Manager)
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Nhập kanji và từ từ file, sửa mục từ kèm lịch sử, quản lý chủ đề (FR-206, FR-207, FR-210;
     BR-19, BR-20). Spec: specs/010-bf03-dictionary-content/spec.md. Mọi endpoint cần phiên đăng nhập
@@ -62,15 +62,24 @@ paths:
             schema: { $ref: '#/components/schemas/ItemUpdate' }
       responses:
         '200':
-          description: Mục sau khi sửa
+          description: Mục sau khi sửa, cùng dạng GET /api/v1/dictionary/items/{item_id} để màn biên tập và trang chi tiết dùng chung một kiểu.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ManagedItem' }
+              schema: { $ref: './bf03-catalog.openapi.yaml#/components/schemas/ItemDetail' }
         '400': { $ref: '#/components/responses/InvalidEdit' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/ItemNotFound' }
-        '409': { $ref: '#/components/responses/TopicLevelMismatch' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND (không có mục) hoặc TOPIC_NOT_FOUND (topic_id không có).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: TOPIC_LEVEL_MISMATCH (chủ đề khác cấp, BR-19) hoặc DICTIONARY_ITEM_CONFLICT (đổi reading trùng một từ khác cùng chữ).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/items/{item_id}/changes:
     parameters:
@@ -94,6 +103,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ItemNotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics:
     post:
@@ -299,30 +309,6 @@ components:
           type: array
           maxItems: 10
           items: { $ref: '#/components/schemas/Example' }
-    ManagedItem:
-      type: object
-      required: [id, kind, text, level, meanings_vi, meaning_vi_verified, topic_id]
-      properties:
-        id: { $ref: '#/components/schemas/Id' }
-        kind: { $ref: '#/components/schemas/ItemKind' }
-        text: { type: string }
-        level: { $ref: '#/components/schemas/Level' }
-        meanings_vi: { type: array, items: { type: string } }
-        meaning_vi_verified: { type: boolean }
-        meaning_en: { type: string, nullable: true }
-        han_viet: { type: string, nullable: true }
-        onyomi: { type: string, nullable: true }
-        kunyomi: { type: string, nullable: true }
-        radical: { type: string, nullable: true }
-        stroke_count: { type: integer, nullable: true }
-        reading: { type: string, nullable: true }
-        furigana: { type: string, nullable: true }
-        part_of_speech: { type: string, nullable: true }
-        topic_id:
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/Id'
-        examples: { type: array, items: { $ref: '#/components/schemas/Example' } }
     ItemChange:
       type: object
       required: [id, field_name, old_value, new_value, source, changed_by, changed_at]
@@ -385,6 +371,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     TopicLevelMismatch:
       description: TOPIC_LEVEL_MISMATCH. Chủ đề khác cấp với mục (BR-19).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: DICTIONARY_UNAVAILABLE. Không đọc hoặc ghi được CSDL; không có gì bị lưu dở.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

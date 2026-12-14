@@ -20,13 +20,8 @@ public sealed class DictionaryImportDatabaseTests
     [DatabaseFact]
     public async Task ReimportKeepsN5VerifiedMeaningAndHandEditedField()
     {
-        var import = new ServiceCollection().AddDictionary(ConnectionString)
-            .BuildServiceProvider().GetRequiredService<IDictionaryImport>();
-        var staffId = (long)(await ScalarAsync("""
-            INSERT INTO user_account (email, full_name, password_hash)
-            VALUES ('import-test@komorebi.test', 'Import Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;   -- đúng dạng bcrypt, không khớp mật khẩu nào
-            SELECT user_id FROM user_account WHERE email = 'import-test@komorebi.test';
-            """))!;
+        var import = Service<IDictionaryImport>();
+        var staffId = await StaffIdAsync();
 
         await import.ImportAsync(Csv("KANJI,鬱,N4,u uất,29,"), staffId, default);
         // Content Manager xác nhận nghĩa và sửa tay bộ thủ.
@@ -49,6 +44,39 @@ public sealed class DictionaryImportDatabaseTests
                            WHERE i.item_text = '鬱' AND c.field_name = 'LEVEL' AND c.new_value = 'N5' AND c.change_source = 'IMPORT')
             """));
     }
+
+    [DatabaseFact]
+    public async Task HandEditIsLoggedNewestFirstAndSurvivesReimport()
+    {
+        var import = Service<IDictionaryImport>();
+        var editor = Service<IDictionaryEditor>();
+        var staffId = await StaffIdAsync();
+        await import.ImportAsync(Csv("KANJI,麗,N4,đẹp,19,鹿"), staffId, default);
+        var itemId = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '麗'"))!;
+        var hanViet = "Lệ " + Guid.NewGuid().ToString("N")[..6];   // giá trị mới mỗi lần chạy để luôn có thay đổi
+
+        await editor.UpdateAsync(itemId, Edit($$"""{"han_viet":"{{hanViet}}"}"""), staffId, default);
+        var newest = (await editor.ListChangesAsync(itemId, default))![0];
+        var report = await import.ImportAsync(DictionaryImportFile.Parse(
+            new MemoryStream(Encoding.UTF8.GetBytes("kind,text,level,han_viet\nKANJI,麗,N4,Lệ")), "test.csv"), staffId, default);
+
+        Assert.Equal(("HAN_VIET", hanViet, "MANUAL", "Import Test"), (newest.FieldName, newest.NewValue, newest.Source, newest.ChangedBy));
+        Assert.Equal(1, report.ProtectedFields);
+        Assert.Equal(hanViet, await ScalarAsync($"SELECT han_viet FROM study_item WHERE item_id = {itemId}"));
+        await Assert.ThrowsAsync<InvalidDictionaryEditException>(() =>
+            editor.UpdateAsync(itemId, Edit("""{"reading":"れい"}"""), staffId, default));   // reading chỉ dùng cho WORD
+    }
+
+    private static T Service<T>() where T : notnull =>
+        new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
+
+    private static DictionaryItemEdit Edit(string json) => DictionaryItemEdit.Parse(System.Text.Json.JsonDocument.Parse(json).RootElement);
+
+    private static async Task<long> StaffIdAsync() => (long)(await ScalarAsync("""
+        INSERT INTO user_account (email, full_name, password_hash)
+        VALUES ('import-test@komorebi.test', 'Import Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;   -- đúng dạng bcrypt, không khớp mật khẩu nào
+        SELECT user_id FROM user_account WHERE email = 'import-test@komorebi.test';
+        """))!;
 
     private static DictionaryImportParse Csv(string row) => DictionaryImportFile.Parse(
         new MemoryStream(Encoding.UTF8.GetBytes("kind,text,level,meaning_vi,stroke_count,radical\n" + row)), "test.csv");

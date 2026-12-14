@@ -12,13 +12,13 @@ namespace Komorebi.Infrastructure.Dictionary;
 /// </summary>
 internal sealed partial class PostgresDictionaryStore : IDictionaryImport
 {
-    // Kiểu dữ liệu của các cột nhập được sửa trong study_item (khớp OptionalColumns trong DictionaryImportFile,
-    // cộng level_code và topic_id). Tên cột lấy từ danh sách cố định này nên ghép vào SQL an toàn.
+    // Kiểu dữ liệu của các cột study_item mà nhập file và màn biên tập được đổi (khớp OptionalColumns trong
+    // DictionaryImportFile, cộng reading, level_code và topic_id). Tên cột lấy từ danh sách cố định này nên ghép vào SQL an toàn.
     private static readonly Dictionary<string, string> ColumnTypes = new()
     {
         ["stroke_count"] = "smallint", ["onyomi"] = "text", ["kunyomi"] = "text", ["han_viet"] = "text",
         ["radical"] = "text", ["furigana"] = "text", ["part_of_speech"] = "text", ["meaning_en"] = "text",
-        ["level_code"] = "text", ["topic_id"] = "bigint",
+        ["reading"] = "text", ["level_code"] = "text", ["topic_id"] = "bigint",
     };
 
     public Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken) =>
@@ -94,7 +94,7 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         changes.Add(new Change("LEVEL", null, row.Level));
         if (row.Reading is not null) changes.Add(new Change("READING", null, row.Reading));
         if (row.TopicId is { } topicId) changes.Add(new Change("TOPIC", null, topicId.ToString(CultureInfo.InvariantCulture)));
-        await LogChangesAsync(connection, transaction, itemId, changes, staffId, cancellationToken);
+        await LogChangesAsync(connection, transaction, itemId, changes, "IMPORT", staffId, cancellationToken);
     }
 
     /// <returns>Số trường đã đổi và số trường bỏ qua vì Content Manager đã sửa tay hoặc đã xác nhận nghĩa.</returns>
@@ -122,16 +122,7 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
                 columnChanges["topic_id"] = new Change("TOPIC", oldTopic, null);
         }
 
-        if (columnChanges.Count > 0)
-        {
-            var assignments = columnChanges.Keys.Select(column => $"{column} = @{column}::{ColumnTypes[column]}");
-            await using var command = Command(connection, $"UPDATE public.study_item SET {string.Join(", ", assignments)} WHERE item_id = @id");
-            command.Transaction = transaction;
-            Parameter(command, "id", NpgsqlDbType.Bigint, existing.Id);
-            foreach (var (column, change) in columnChanges) Parameter(command, column, NpgsqlDbType.Text, change.NewValue);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
+        await UpdateColumnsAsync(connection, transaction, existing.Id, columnChanges, cancellationToken);
         var changes = columnChanges.Values.ToList();
         if (row.MeaningsVi.Count > 0 && !row.MeaningsVi.SequenceEqual(existing.Meanings))
         {
@@ -143,38 +134,60 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
             }
         }
 
-        await LogChangesAsync(connection, transaction, existing.Id, changes, staffId, cancellationToken);
+        await LogChangesAsync(connection, transaction, existing.Id, changes, "IMPORT", staffId, cancellationToken);
         return (changes.Count, protectedCount);
     }
 
-    private static async Task<ExistingItem?> FindExistingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        DictionaryImportRow row, CancellationToken cancellationToken)
+    // Khớp mục đã có: kanji theo chữ; từ theo chữ và cách đọc.
+    private static Task<ExistingItem?> FindExistingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        DictionaryImportRow row, CancellationToken cancellationToken) =>
+        LoadItemAsync(connection, transaction,
+            "item.item_type = @kind AND item.item_text = @text AND (@kind = 'KANJI' OR item.reading = @reading)", command =>
+            {
+                Parameter(command, "kind", NpgsqlDbType.Text, row.Kind);
+                Parameter(command, "text", NpgsqlDbType.Text, row.Text);
+                Parameter(command, "reading", NpgsqlDbType.Text, row.Reading);
+            }, cancellationToken);
+
+    /// <summary>Đọc và khóa (FOR UPDATE) một kanji hoặc từ cùng giá trị hiện tại của mọi cột sửa được, để so sánh trước khi ghi.</summary>
+    private static async Task<ExistingItem?> LoadItemAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string condition, Action<NpgsqlCommand> addParameters, CancellationToken cancellationToken)
     {
-        // Khớp mục đã có: kanji theo chữ; từ theo chữ và cách đọc. Đọc giá trị hiện tại của mọi cột nhập để so sánh.
         var valueColumns = ColumnTypes.Keys.Where(column => column != "level_code").ToArray();
         var sql = $"""
-            SELECT item.item_id, item.level_code, item.meaning_vi_verified,
+            SELECT item.item_id, item.item_type, item.level_code, item.meaning_vi_verified,
                    ARRAY(SELECT meaning.meaning_vi FROM public.item_meaning AS meaning
                          WHERE meaning.item_id = item.item_id ORDER BY meaning.sort_order),
                    ARRAY(SELECT DISTINCT change.field_name FROM public.item_change AS change
                          WHERE change.item_id = item.item_id AND change.change_source = 'MANUAL'),
                    {string.Join(", ", valueColumns.Select(column => $"item.{column}::text"))}
             FROM public.study_item AS item
-            WHERE item.item_type = @kind AND item.item_text = @text AND (@kind = 'KANJI' OR item.reading = @reading)
+            WHERE item.item_type IN ('KANJI', 'WORD') AND {condition}
             FOR UPDATE
             """;
         await using var command = Command(connection, sql);
         command.Transaction = transaction;
-        Parameter(command, "kind", NpgsqlDbType.Text, row.Kind);
-        Parameter(command, "text", NpgsqlDbType.Text, row.Text);
-        Parameter(command, "reading", NpgsqlDbType.Text, row.Reading);
+        addParameters(command);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 
-        var values = valueColumns.Select((column, index) => (column, value: OptionalText(reader, 5 + index)))
+        var values = valueColumns.Select((column, index) => (column, value: OptionalText(reader, 6 + index)))
             .ToDictionary(pair => pair.column, pair => pair.value);
-        return new ExistingItem(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2), reader.GetFieldValue<string[]>(3),
-            reader.GetFieldValue<string[]>(4).ToHashSet(), values);
+        return new ExistingItem(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3),
+            reader.GetFieldValue<string[]>(4), reader.GetFieldValue<string[]>(5).ToHashSet(), values);
+    }
+
+    /// <summary>Ghi các cột đã đổi của study_item trong một câu UPDATE (khóa = tên cột).</summary>
+    private static async Task UpdateColumnsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long itemId,
+        IReadOnlyDictionary<string, Change> changes, CancellationToken cancellationToken)
+    {
+        if (changes.Count == 0) return;
+        var assignments = changes.Keys.Select(column => $"{column} = @{column}::{ColumnTypes[column]}");
+        await using var command = Command(connection, $"UPDATE public.study_item SET {string.Join(", ", assignments)} WHERE item_id = @id");
+        command.Transaction = transaction;
+        Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
+        foreach (var (column, change) in changes) Parameter(command, column, NpgsqlDbType.Text, change.NewValue);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<string?> TopicLevelAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long topicId,
@@ -186,7 +199,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
 
-    // Thay toàn bộ nghĩa tiếng Việt; nghĩa đầu là nghĩa chính. Nghĩa nhập vào luôn mang nhãn "chưa kiểm" (câu hỏi mở 2).
+    // Thay toàn bộ nghĩa tiếng Việt; nghĩa đầu là nghĩa chính. Không đổi cờ "đã xác nhận": nhập file chỉ thay nghĩa
+    // khi cờ đang là chưa kiểm (câu hỏi mở 2), còn màn biên tập đổi cờ bằng trường riêng meaning_vi_verified.
     private static async Task ReplaceMeaningsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long itemId,
         IReadOnlyList<string> meanings, CancellationToken cancellationToken)
     {
@@ -194,7 +208,6 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
             DELETE FROM public.item_meaning WHERE item_id = @id;
             INSERT INTO public.item_meaning (item_id, sort_order, meaning_vi)
             SELECT @id, meaning.position, meaning.text FROM unnest(@meanings) WITH ORDINALITY AS meaning(text, position);
-            UPDATE public.study_item SET meaning_vi_verified = false WHERE item_id = @id;
             """;
         await using var command = Command(connection, sql);
         command.Transaction = transaction;
@@ -204,18 +217,19 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
     }
 
     private static async Task LogChangesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long itemId,
-        IReadOnlyList<Change> changes, long staffId, CancellationToken cancellationToken)
+        IReadOnlyList<Change> changes, string source, long staffId, CancellationToken cancellationToken)
     {
         if (changes.Count == 0) return;
         const string sql = """
             INSERT INTO public.item_change (item_id, field_name, old_value, new_value, change_source, changed_by)
-            SELECT @id, change.field_name, change.old_value, change.new_value, 'IMPORT', @staff_id
+            SELECT @id, change.field_name, change.old_value, change.new_value, @source, @staff_id
             FROM unnest(@fields, @old_values, @new_values) AS change(field_name, old_value, new_value)
             """;
         await using var command = Command(connection, sql);
         command.Transaction = transaction;
         Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
         Parameter(command, "staff_id", NpgsqlDbType.Bigint, staffId);
+        Parameter(command, "source", NpgsqlDbType.Text, source);
         Parameter(command, "fields", NpgsqlDbType.Array | NpgsqlDbType.Text, changes.Select(change => change.Field).ToArray());
         Parameter(command, "old_values", NpgsqlDbType.Array | NpgsqlDbType.Text, changes.Select(change => change.OldValue).ToArray());
         Parameter(command, "new_values", NpgsqlDbType.Array | NpgsqlDbType.Text, changes.Select(change => change.NewValue).ToArray());
@@ -232,6 +246,6 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
 
     private sealed record Change(string Field, string? OldValue, string? NewValue);
 
-    private sealed record ExistingItem(long Id, string Level, bool MeaningVerified, string[] Meanings,
+    private sealed record ExistingItem(long Id, string Kind, string Level, bool MeaningVerified, string[] Meanings,
         HashSet<string> ManualFields, Dictionary<string, string?> Values);
 }
