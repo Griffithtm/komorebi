@@ -198,6 +198,14 @@ public sealed class DictionaryImportDatabaseTests
         try
         {
             Assert.Null(await reports.SubmitAsync(learnerId, kana, null, null, "Kana sai", default));   // kana không nhận báo lỗi
+            // Đề còn nháp và câu hỏi chưa nằm trong đề nào: Learner chưa được thấy, nên không nhận báo lỗi.
+            Assert.Null(await reports.SubmitAsync(learnerId, null, null, examId, "Đề nháp", default));
+            Assert.Null(await reports.SubmitAsync(learnerId, null, questionId, null, "Câu chưa dùng", default));
+            await ScalarAsync($"""
+                UPDATE exam SET status = 'PUBLISHED', published_at = now() WHERE exam_id = {examId};
+                INSERT INTO exam_question (exam_id, question_id, level_code, section_code, sort_order)
+                VALUES ({examId}, {questionId}, 'N5', 'VOCABULARY', 1);
+                """);
             var question = (await reports.SubmitAsync(learnerId, null, questionId, null, "Đáp án B mới đúng", default))!;
             Assert.Equal(("QUESTION", "Câu hỏi thử báo lỗi"), (question.ItemKind, question.ItemText));
             Assert.Equal(1L, await ScalarAsync($"SELECT count(*) FROM question WHERE question_id = {questionId} AND taken_down_at IS NULL"));   // không tự gỡ
@@ -224,7 +232,7 @@ public sealed class DictionaryImportDatabaseTests
             await ScalarAsync($"""
                 DELETE FROM notification WHERE recipient_id = {learnerId} AND event_type = 'REPORT_HANDLED';
                 DELETE FROM content_report WHERE exam_id = {examId} OR question_id = {questionId};
-                DELETE FROM exam WHERE exam_id = {examId};
+                DELETE FROM exam WHERE exam_id = {examId};   -- exam_question xóa theo (ON DELETE CASCADE)
                 DELETE FROM question WHERE question_id = {questionId};
                 """);
         }

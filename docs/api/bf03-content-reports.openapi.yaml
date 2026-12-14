@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi · Báo lỗi nội dung
-  version: 1.1.0
+  version: 1.1.1
   description: >
     Gửi, xem lại và xử lý báo lỗi kanji, từ, điểm ngữ pháp, câu hỏi và đề theo FR-208, BR-21. Báo lỗi không tự ẩn nội dung.
     Content Manager xử lý báo lỗi KANJI, WORD; Admin xử lý GRAMMAR, QUESTION, EXAM (gỡ nội dung, nếu cần, ở API hậu kiểm của BF-04).
@@ -36,7 +36,7 @@ paths:
       summary: Gửi báo lỗi cho một kanji, từ, điểm ngữ pháp, câu hỏi hoặc đề
       description: >
         Learner hoặc Teacher có tài khoản hoạt động được gửi tối đa một báo lỗi OPEN cho cùng một nội dung.
-        Gửi đúng một trong ba mã: item_id (kanji, từ hoặc điểm ngữ pháp; kana không nhận báo lỗi), question_id hoặc exam_id.
+        Gửi đúng một trong ba mã: item_id (kanji, từ hoặc điểm ngữ pháp có phiên bản đã công bố; kana không nhận báo lỗi), question_id (câu chưa bị gỡ, thuộc phiên bản ngữ pháp đã công bố hoặc một đề người gửi được thấy) hoặc exam_id (đề đã công bố hoặc đề người gửi đã làm). Nội dung người gửi chưa được thấy trả 404 như nội dung không tồn tại.
       parameters:
         - $ref: '#/components/parameters/RequestOrigin'
       requestBody:

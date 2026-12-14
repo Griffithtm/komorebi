@@ -38,15 +38,31 @@ internal sealed partial class PostgresDictionaryStore
         CancellationToken cancellationToken) =>
         ReadAsync<DictionaryReport?>(async connection =>
         {
-            // target có một dòng khi nội dung tồn tại. Kana không nhận báo lỗi.
+            // target có một dòng khi người gửi được thấy nội dung đó, để không lộ câu hỏi hay tên đề chưa công bố:
+            // - kanji, từ; điểm ngữ pháp có phiên bản đã công bố (kana không nhận báo lỗi);
+            // - đề đã công bố, hoặc đề người gửi đã làm (đề tự sinh, đề bị ẩn sau khi làm);
+            // - câu hỏi chưa bị gỡ, nằm trong phiên bản ngữ pháp đã công bố hoặc trong một đề như trên.
             // ON CONFLICT dựa vào ux_content_report_open: mỗi người một báo lỗi OPEN cho một nội dung (BR-21).
             const string sql = """
-                WITH target AS (
+                WITH visible_exam AS (
+                    SELECT exam.exam_id FROM public.exam
+                    WHERE exam.status = 'PUBLISHED'
+                       OR EXISTS (SELECT 1 FROM public.exam_attempt AS attempt
+                                  WHERE attempt.exam_id = exam.exam_id AND attempt.learner_id = @reporter_id)
+                ), published_grammar AS (
+                    SELECT version.item_id, version.grammar_version_id FROM public.grammar_version AS version
+                    WHERE version.status = 'PUBLISHED'
+                ), target AS (
                     SELECT 1
-                    WHERE EXISTS (SELECT 1 FROM public.study_item
-                                  WHERE item_id = @item_id AND item_type IN ('KANJI', 'WORD', 'GRAMMAR'))
-                       OR EXISTS (SELECT 1 FROM public.question WHERE question_id = @question_id)
-                       OR EXISTS (SELECT 1 FROM public.exam WHERE exam_id = @exam_id)
+                    WHERE EXISTS (SELECT 1 FROM public.study_item AS item
+                                  WHERE item.item_id = @item_id AND (item.item_type IN ('KANJI', 'WORD') OR
+                                        item.item_type = 'GRAMMAR' AND item.item_id IN (SELECT item_id FROM published_grammar)))
+                       OR EXISTS (SELECT 1 FROM public.question
+                                  WHERE question.question_id = @question_id AND question.taken_down_at IS NULL
+                                    AND (question.grammar_version_id IN (SELECT grammar_version_id FROM published_grammar)
+                                         OR question.question_id IN (SELECT link.question_id FROM public.exam_question AS link
+                                                                     JOIN visible_exam USING (exam_id))))
+                       OR EXISTS (SELECT 1 FROM visible_exam WHERE visible_exam.exam_id = @exam_id)
                 ), new_report AS (
                     INSERT INTO public.content_report (reporter_id, item_id, question_id, exam_id, description)
                     SELECT @reporter_id, @item_id, @question_id, @exam_id, @description FROM target
