@@ -5,12 +5,14 @@ const assets = import.meta.glob('../assets/audio/*.mp3', {
 })
 
 function audioCode(text) {
+  if (typeof text !== 'string' || text.length === 0) return null
   return Array.from(text, (letter) => letter.codePointAt(0).toString(16).padStart(5, '0')).join('-')
 }
 
 export function sampleAudio(item) {
-  const type = item.kind === 'grammar' ? 'lesson' : item.kind
-  return assets['../assets/audio/' + type + '-' + audioCode(item.glyph) + '.mp3']
+  const type = item?.kind === 'grammar' ? 'lesson' : item?.kind
+  const code = audioCode(item?.glyph)
+  return code ? assets['../assets/audio/' + type + '-' + code + '.mp3'] : undefined
 }
 
 export function speakSample(text) {
