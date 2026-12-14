@@ -1,11 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
-import { AsyncState, Badge, Button, Dialog } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Dialog } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { kanaFilters, kanaScripts } from '../model/kanaGrid.js'
 import { usePublicKana } from '../model/usePublicKana.js'
 import { strokeReference } from '../model/usePracticePage.js'
 import styles from '../Practice.module.css'
 import grid from './PublicKanaPage.module.css'
+
+function KanaMastery({ mastery, href }) {
+  const region = useRef(null)
+  const { loading, data, error, retry } = mastery
+  if (!loading && !data && !error) return null
+  const status = error?.status
+  const title = status === 401 ? 'Đăng nhập để xem mức thuộc' :
+    status === 403 ? 'Bạn không có quyền xem mức thuộc' :
+      status === 404 ? 'Chữ này không có mức thuộc khả dụng' :
+        status === 503 ? 'Dịch vụ mức thuộc tạm thời không khả dụng' : 'Không thể tải mức thuộc'
+
+  return <section ref={region} tabIndex={-1} aria-label="Mức thuộc" aria-busy={loading}>
+    {loading ? <AsyncState state="loading" title="Đang tải mức thuộc…" /> :
+      data ? <div role="status" aria-live="polite" aria-atomic="true"><Badge>Mức thuộc {data.mastery_level}/5</Badge></div> :
+        <AsyncState state={status === 401 || status === 403 ? 'forbidden' : status === 404 ? 'empty' : 'error'}
+          title={title} description={error.message}
+          action={status === 401 ? <ButtonLink variant="secondary" href={href('account', 'login', 'guest')}>Đăng nhập</ButtonLink> :
+            status !== 403 && status !== 404 && <Button variant="secondary" onClick={() => {
+              region.current?.focus()
+              retry()
+            }}>Thử lại mức thuộc</Button>} />}
+  </section>
+}
 
 function KanaDetail({ model, href }) {
   const { item, group, mastery, script } = model
@@ -17,8 +40,8 @@ function KanaDetail({ model, href }) {
       <p>Romaji <strong>{item.romaji}</strong></p>
       <div className={styles.row}>
         <AudioCue key={item.id} item={item} />
-        {mastery !== null && <Badge>Mức thuộc {mastery}/5</Badge>}
       </div>
+      <KanaMastery key={item.id} mastery={mastery} href={href} />
       {stroke ? <img src={stroke} className={grid.stroke} alt={'Thứ tự nét của ' + item.glyph} />
         : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
       {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +

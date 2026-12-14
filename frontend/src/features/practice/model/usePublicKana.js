@@ -10,6 +10,7 @@ export function usePublicKana(guest) {
   const [retry, setRetry] = useState(0)
   const [outcome, setOutcome] = useState(null)
   const [mastery, setMastery] = useState(null)
+  const [masteryRevision, setMasteryRevision] = useState(0)
   const key = script + ':' + group + ':' + retry
 
   useEffect(() => {
@@ -39,20 +40,24 @@ export function usePublicKana(guest) {
 
   const result = outcome?.key === key ? outcome : null
   const items = result?.items ?? []
-  const item = items.find(({ id }) => id === selectedId) ?? items[0]
+  const item = selectedId === null ? items[0] : items.find(({ id }) => id === selectedId)
   const masteryId = !guest && group !== 'COMBO' ? item?.id : null
+  const masteryKey = masteryId ? key + ':' + masteryId + ':' + masteryRevision : null
 
   useEffect(() => {
-    if (!masteryId) return undefined
+    setMastery(null)
+    if (!masteryKey) return undefined
     const controller = new AbortController()
     const { signal } = controller
     readItemMastery(masteryId, signal).then((value) => {
-      if (!signal.aborted) setMastery({ id: masteryId, level: value.mastery_level })
-    }, () => {
-      if (!signal.aborted) setMastery(null)
+      if (!signal.aborted) setMastery({ key: masteryKey, data: value })
+    }, (error) => {
+      if (!signal.aborted) setMastery({ key: masteryKey, error })
     })
     return () => controller.abort()
-  }, [masteryId])
+  }, [masteryId, masteryKey])
+
+  const masteryResult = mastery?.key === masteryKey ? mastery : null
 
   return {
     script, group, item, select, changeScript, changeGroup,
@@ -60,6 +65,11 @@ export function usePublicKana(guest) {
     loading: !result,
     error: result?.error,
     retry: () => setRetry((count) => count + 1),
-    mastery: mastery && mastery.id === masteryId ? mastery.level : null,
+    mastery: {
+      loading: Boolean(masteryKey) && !masteryResult,
+      data: masteryResult?.data,
+      error: masteryResult?.error,
+      retry: () => setMasteryRevision((count) => count + 1),
+    },
   }
 }
