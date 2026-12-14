@@ -1,6 +1,6 @@
 # Spec: BF-03 Kanji, từ vựng và báo lỗi — CORE
 
-**Phiên bản:** 0.2.0 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.2 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
 **Người viết:** Công Thành · **Người duyệt:** Công Thành (tự duyệt 14/12 do gấp tiến độ; spec được commit trước code để giữ thứ tự) · **Luồng:** BF-03
 **Nguồn:** requirement v1.3 mục 5 (BF-03), FR-202 đến FR-210, FR-905; BR-11, BR-12, BR-18, BR-19, BR-20, BR-21
 **Hợp đồng:** `docs/api/bf03-catalog.openapi.yaml`, `docs/api/bf03-content-reports.openapi.yaml` (đã có), `docs/api/bf03-content-admin.openapi.yaml` (spec này thêm)
@@ -35,13 +35,13 @@ Cột "Hiện trạng": **Xong** = đã nối API và CSDL; **Một phần** = �
 | R-04 | THE system SHALL liệt kê chủ đề theo cấp N5 rồi N4, theo thứ tự trong cấp, kèm số mục. WHEN Learner đã đăng nhập THE system SHALL kèm mức thuộc từng mục, % thuộc mỗi chủ đề (số mục có mức ≥ 4 ÷ số mục của chủ đề × 100, làm tròn xuống) và một chủ đề gợi ý học tiếp (chủ đề đầu tiên theo thứ tự, N5 trước N4, chưa đạt 100%); không khóa chủ đề nào. | FR-205, BR-18, P-01 | Một phần: thiếu mức thuộc, %, gợi ý |
 | R-05 | WHEN Learner gửi báo lỗi một kanji, từ, điểm ngữ pháp, câu hỏi hoặc đề THE system SHALL tạo báo lỗi OPEN và KHÔNG tự ẩn nội dung. IF người đó đã có báo lỗi OPEN cho cùng nội dung THEN THE system SHALL từ chối. | FR-208, BR-21 | Một phần: mới kanji và từ |
 | R-06 | WHEN báo lỗi được xử lý THE system SHALL bắt buộc ghi chú, chuyển RESOLVED (nghĩa đã sửa là tùy chọn) hoặc DISMISSED, và gửi thông báo kết quả cho người gửi. Content Manager xử lý kanji và từ; Admin xử lý điểm ngữ pháp, câu hỏi, đề (gỡ nội dung qua API của BF-04 nếu cần). | FR-208, BR-21 | Một phần: mới Content Manager với kanji và từ |
-| R-07 | WHEN Content Manager tải lên file CSV hoặc JSON THE system SHALL nhập từng dòng hợp lệ, bỏ qua dòng lỗi, và trả báo cáo: số dòng, số tạo mới, số cập nhật, danh sách dòng lỗi (số dòng, mã lỗi, lý do). | FR-206, BR-19 | Còn |
-| R-08 | WHEN một dòng nhập trùng mục đã có (kanji: cùng chữ; từ: cùng chữ và cách đọc) THE system SHALL cập nhật mục đó, TRỪ trường Content Manager đã sửa tay (có dòng `item_change` nguồn MANUAL) và nghĩa đã xác nhận. | BR-19 | Còn |
-| R-09 | IF một mục có trong cả N5 và N4 THEN THE system SHALL giữ cấp thấp hơn (N5). | BR-19 | Còn |
-| R-10 | THE system SHALL ghi mỗi trường thay đổi do nhập vào `item_change` với nguồn IMPORT, và KHÔNG xóa tiến độ người học. | BR-19, BR-20 | Còn |
-| R-11 | WHEN Content Manager sửa nghĩa, âm Hán-Việt, cách đọc, chủ đề hoặc câu ví dụ THE system SHALL lưu ngay (không qua duyệt) và ghi `item_change` nguồn MANUAL với giá trị trước và sau, người sửa, thời điểm. | FR-207, BR-20 | Còn |
-| R-12 | WHEN Content Manager xác nhận nghĩa THE system SHALL đặt `meaning_vi_verified = true` và bỏ nhãn "chưa kiểm". | FR-207, BR-20 | Còn |
-| R-13 | WHEN Content Manager mở lịch sử một mục THE system SHALL liệt kê thay đổi mới nhất trước. | FR-207, BR-20 | Còn |
+| R-07 | WHEN Content Manager tải lên file CSV hoặc JSON THE system SHALL nhập từng dòng hợp lệ, bỏ qua dòng lỗi, và trả báo cáo: số dòng, số tạo mới, số cập nhật, danh sách dòng lỗi (số dòng, mã lỗi, lý do). | FR-206, BR-19 | Xong (T002) |
+| R-08 | WHEN một dòng nhập trùng mục đã có (kanji: cùng chữ; từ: cùng chữ và cách đọc) THE system SHALL cập nhật mục đó, TRỪ trường Content Manager đã sửa tay (có dòng `item_change` nguồn MANUAL) và nghĩa đã xác nhận. | BR-19 | Xong (T002) |
+| R-09 | IF một mục có trong cả N5 và N4 THEN THE system SHALL giữ cấp thấp hơn (N5). | BR-19 | Xong (T002) |
+| R-10 | THE system SHALL ghi mỗi trường thay đổi do nhập vào `item_change` với nguồn IMPORT, và KHÔNG xóa tiến độ người học. | BR-19, BR-20 | Xong (T002) |
+| R-11 | WHEN Content Manager sửa nghĩa, âm Hán-Việt, cách đọc, chủ đề hoặc câu ví dụ THE system SHALL lưu ngay (không qua duyệt) và ghi `item_change` nguồn MANUAL với giá trị trước và sau, người sửa, thời điểm. | FR-207, BR-20 | Xong (T003) |
+| R-12 | WHEN Content Manager xác nhận nghĩa THE system SHALL đặt `meaning_vi_verified = true` và bỏ nhãn "chưa kiểm". | FR-207, BR-20 | Xong (T003) |
+| R-13 | WHEN Content Manager mở lịch sử một mục THE system SHALL liệt kê thay đổi mới nhất trước. | FR-207, BR-20 | Xong (T003) |
 | R-14 | WHEN Content Manager tạo chủ đề trong một cấp THE system SHALL thêm vào cuối thứ tự của cấp đó. Tên không được rỗng. | FR-210 | Còn |
 | R-15 | WHEN Content Manager đổi thứ tự chủ đề THE system SHALL lưu thứ tự mới cho cả cấp trong một giao dịch. | FR-210 | Còn |
 | R-16 | WHEN Content Manager gán kanji hoặc từ vào chủ đề THE system SHALL chỉ chấp nhận mục cùng cấp với chủ đề, và ghi `item_change` trường TOPIC. | FR-210, BR-19 | Còn |
@@ -110,11 +110,11 @@ Màn S62, S37–S39 đã có giao diện. Việc còn lại là thay `model/` đ
 
 Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 
-- [ ] R-07, R-09: nhập `specs/010-bf03-dictionary-content/import-sample.csv` → dòng 猫 cấp N3 báo `INVALID_LEVEL`, dòng `WORD` thiếu `reading` báo `MISSING_FIELD`, 4 dòng còn lại được tạo; nhập lại lần hai → 0 tạo mới. (File mẫu cũ `docs/reference/bf03/demo-bf03-import.csv` dùng tên cột khác, không dùng.)
-- [ ] R-08: sửa tay nghĩa một mục, nhập lại file có nghĩa khác → nghĩa sửa tay giữ nguyên.
-- [ ] R-10: sau khi nhập, `item_change` có dòng IMPORT cho mỗi trường đổi; bảng tiến độ người học không đổi số dòng.
-- [ ] R-11, R-13: sửa âm Hán-Việt → `GET …/changes` trả dòng MANUAL có giá trị cũ và mới.
-- [ ] R-12: xác nhận nghĩa → tra cứu trả `meaning_vi_verified: true`.
+- [x] R-07, R-09: nhập `specs/010-bf03-dictionary-content/import-sample.csv` → dòng 猫 cấp N3 báo `INVALID_LEVEL`, dòng `WORD` thiếu `reading` báo `MISSING_FIELD`, 4 dòng còn lại được tạo; nhập lại lần hai → 0 tạo mới. (File mẫu cũ `docs/reference/bf03/demo-bf03-import.csv` dùng tên cột khác, không dùng.)
+- [x] R-08: sửa tay nghĩa một mục, nhập lại file có nghĩa khác → nghĩa sửa tay giữ nguyên.
+- [x] R-10: sau khi nhập, `item_change` có dòng IMPORT cho mỗi trường đổi; bảng tiến độ người học không đổi số dòng.
+- [x] R-11, R-13: sửa âm Hán-Việt → `GET …/changes` trả dòng MANUAL có giá trị cũ và mới.
+- [x] R-12: xác nhận nghĩa → tra cứu trả `meaning_vi_verified: true`.
 - [ ] R-02, R-04: Learner có `mastery` mức 4 với 1 trong 2 mục của một chủ đề → chi tiết mục đó trả mức 4, chủ đề trả 50%; Guest không thấy mức thuộc.
 - [ ] R-03: Guest gọi chi tiết một từ → bị từ chối; chi tiết kanji vẫn xem được.
 - [ ] R-05, R-06: Learner báo lỗi một câu hỏi → báo lỗi OPEN, câu hỏi vẫn hiện; Admin xử lý có ghi chú → người gửi nhận thông báo; Content Manager không xử lý được báo lỗi câu hỏi (403).
@@ -147,3 +147,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 | 0.1.0 | 14/12/2026 | Bản đầu: ghi lại phần đã làm, chốt hợp đồng phần Content Manager |
 | 0.2.0 | 14/12/2026 | Đối chiếu lại requirement v1.3: R-02 đến R-06 chuyển "Một phần" (thiếu mức thuộc, % chủ đề, gợi ý, Guest xem từ, báo lỗi câu hỏi/đề/ngữ pháp, phía Admin); thêm câu hỏi mở 2–4 và chốt cả ba theo đề xuất (Công Thành, 14/12) |
 | 0.2.1 | 14/12/2026 | Khi làm T002: thêm mã lỗi dòng `TEXT_TOO_LONG` (giá trị dài hơn cột CSDL) |
+| 0.2.2 | 14/12/2026 | Đánh dấu R-07 đến R-13 Xong và tiêu chí nghiệm thu đã đạt; bằng chứng ở bảng Bằng chứng của tasks.md (T002, T003) |

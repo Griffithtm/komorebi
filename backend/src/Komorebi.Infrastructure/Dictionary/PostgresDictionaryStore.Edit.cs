@@ -126,7 +126,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    // Lịch sử lưu các câu ví dụ thành một đoạn chữ, mỗi câu một dòng, để người xem so trước và sau.
+    // Lịch sử lưu các câu ví dụ thành một đoạn chữ, mỗi câu một dòng gồm câu, nghĩa và nguồn,
+    // để sửa riêng bản dịch hay nguồn cũng thấy được khác biệt trước và sau.
     private static string ExampleText(IEnumerable<DictionaryExample> examples) =>
-        string.Join("\n", examples.Select(example => example.SentenceJa));
+        string.Join("\n", examples.Select(example => $"{example.SentenceJa} | {example.MeaningVi} | {example.Source} {example.SourceRef}".TrimEnd()));
 }

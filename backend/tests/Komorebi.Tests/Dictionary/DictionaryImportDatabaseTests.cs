@@ -67,6 +67,35 @@ public sealed class DictionaryImportDatabaseTests
             editor.UpdateAsync(itemId, Edit("""{"reading":"れい"}"""), staffId, default));   // reading chỉ dùng cho WORD
     }
 
+    [DatabaseFact]
+    public async Task EditOfMeaningsVerificationAndExamplesIsLoggedPerField()
+    {
+        var import = Service<IDictionaryImport>();
+        var editor = Service<IDictionaryEditor>();
+        var staffId = await StaffIdAsync();
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            "kind,text,level,reading,meaning_vi\nWORD,麗人,N4,れいじん,người đẹp")), "test.csv"), staffId, default);
+        var itemId = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'WORD' AND item_text = '麗人'"))!;
+        await editor.UpdateAsync(itemId, Edit("""{"meaning_vi_verified":false,"examples":[]}"""), staffId, default);   // trạng thái đầu giống nhau mỗi lần chạy
+        var meaning = "người đẹp " + Guid.NewGuid().ToString("N")[..6];
+
+        await editor.UpdateAsync(itemId, Edit($$"""
+            {"meanings_vi":["{{meaning}}"],"meaning_vi_verified":true,
+             "examples":[{"sentence_ja":"麗人です。","meaning_vi":"Là người đẹp.","source":"SELF"}]}
+            """), staffId, default);
+        await editor.UpdateAsync(itemId, Edit("""
+            {"examples":[{"sentence_ja":"麗人です。","meaning_vi":"Đó là người đẹp.","source":"SELF"}]}
+            """), staffId, default);   // chỉ sửa bản dịch của câu
+        var changes = (await editor.ListChangesAsync(itemId, default))!;
+
+        Assert.Equal(["EXAMPLE", "EXAMPLE", "MEANING_VI_VERIFIED", "MEANING_VI"], changes.Take(4).Select(change => change.FieldName));
+        Assert.Equal("麗人です。 | Là người đẹp. | SELF", changes[0].OldValue);
+        Assert.Equal("麗人です。 | Đó là người đẹp. | SELF", changes[0].NewValue);
+        Assert.Equal(("false", "true"), (changes[2].OldValue, changes[2].NewValue));
+        Assert.Equal(meaning, changes[3].NewValue);
+        Assert.Equal(true, await ScalarAsync($"SELECT meaning_vi_verified FROM study_item WHERE item_id = {itemId}"));
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 
