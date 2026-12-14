@@ -7,22 +7,22 @@ export function usePublicKana(guest) {
   const [script, setScript] = useState('HIRAGANA')
   const [group, setGroup] = useState('BASIC')
   const [selectedId, select] = useState(null)
-  const [retry, setRetry] = useState(0)
+  const [catalogRevision, setCatalogRevision] = useState(0)
   const [outcome, setOutcome] = useState(null)
   const [mastery, setMastery] = useState(null)
   const [masteryRevision, setMasteryRevision] = useState(0)
-  const key = script + ':' + group + ':' + retry
+  const catalogKey = script + ':' + group + ':' + catalogRevision
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
 
     listPublicKana({ script, group, signal }).then(
-      (items) => { if (!signal.aborted) setOutcome({ key, items }) },
-      (error) => { if (!signal.aborted) setOutcome({ key, error: error.message }) },
+      (items) => { if (!signal.aborted) setOutcome({ key: catalogKey, items }) },
+      (error) => { if (!signal.aborted) setOutcome({ key: catalogKey, error }) },
     )
     return () => controller.abort()
-  }, [script, group, key])
+  }, [script, group, catalogRevision, catalogKey])
 
   function changeScript(value) {
     if (script === value) return
@@ -38,11 +38,12 @@ export function usePublicKana(guest) {
     select(null)
   }
 
-  const result = outcome?.key === key ? outcome : null
+  const result = outcome?.key === catalogKey ? outcome : null
   const items = result?.items ?? []
   const item = selectedId === null ? items[0] : items.find(({ id }) => id === selectedId)
-  const masteryId = !guest && group !== 'COMBO' ? item?.id : null
-  const masteryKey = masteryId ? key + ':' + masteryId + ':' + masteryRevision : null
+  const masteryId = !guest && group !== 'COMBO' && typeof item?.id === 'string' && /^[1-9][0-9]*$/.test(item.id)
+    ? item.id : null
+  const masteryKey = masteryId ? catalogKey + ':' + masteryId + ':' + masteryRevision : null
 
   useEffect(() => {
     setMastery(null)
@@ -64,7 +65,7 @@ export function usePublicKana(guest) {
     rows: groupKanaRows(items),
     loading: !result,
     error: result?.error,
-    retry: () => setRetry((count) => count + 1),
+    retry: () => setCatalogRevision((count) => count + 1),
     mastery: {
       loading: Boolean(masteryKey) && !masteryResult,
       data: masteryResult?.data,

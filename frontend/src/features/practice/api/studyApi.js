@@ -10,9 +10,14 @@ export async function readItemMastery(id, signal) {
 
   const result = await httpClient('/api/v1/study/items/' + encodeURIComponent(id) + '/mastery', { signal })
   const due = result?.due_on
-  const validDate = typeof due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(due) &&
-    Number.isFinite(Date.parse(due + 'T00:00:00Z')) &&
-    new Date(due + 'T00:00:00Z').toISOString().slice(0, 10) === due
+  const dateParts = typeof due === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(due)
+  const year = dateParts ? Number(dateParts[1]) : NaN
+  const month = dateParts ? Number(dateParts[2]) : NaN
+  const day = dateParts ? Number(dateParts[3]) : NaN
+  const daysInMonth = month === 2
+    ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28)
+    : [4, 6, 9, 11].includes(month) ? 30 : 31
+  const validDate = Boolean(dateParts) && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth
   if (!result || Array.isArray(result) || !Number.isInteger(result.mastery_level) ||
     result.mastery_level < 0 || result.mastery_level > 5 || !(due === null || validDate))
     throw new Error('Máy chủ trả mức thuộc không hợp lệ.')

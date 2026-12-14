@@ -94,7 +94,7 @@ export function PublicKanaPage({ role, href }) {
         </div>
         <div className={grid.table}>
           {model.loading ? <AsyncState state="loading" title="Đang tải bảng Kana…" /> :
-            model.error ? <AsyncState state="error" title="Không thể tải bảng Kana" description={model.error}
+            model.error ? <AsyncState state="error" title="Không thể tải bảng Kana" description={model.error.message ?? model.error}
               action={<Button variant="secondary" onClick={model.retry}>Thử lại</Button>} /> :
               model.rows.length === 0 ? <AsyncState state="empty" title="Nhóm này chưa có chữ" /> :
                 model.rows.map(({ number, cells }) => (
