@@ -159,6 +159,16 @@ export function LearnerDashboardPage({ href }) {
         <h2>Bài được giao</h2>
         <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
       </section>
+      <div className={styles.dashboardGrid}>
+        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Thống kê hoạt động">
+          <h2>Thống kê hoạt động</h2>
+          <AsyncState state="empty" title="Chưa có dữ liệu thống kê chính thức" />
+        </section>
+        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Huy hiệu">
+          <h2>Huy hiệu</h2>
+          <AsyncState state="empty" title="Huy hiệu sẽ hiển thị sau khi có nguồn award chính thức" />
+        </section>
+      </div>
       <div className={styles.grid}>
         {[['Chuỗi ngày học', result.current_streak + ' ngày', 'Kỷ lục ' + result.best_streak + ' ngày'],
           ['Điểm kinh nghiệm', result.total_xp + ' XP', 'Cấp người học ' + result.learner_level]].map(([label, value, detail]) => (
