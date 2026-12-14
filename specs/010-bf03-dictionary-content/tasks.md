@@ -37,6 +37,7 @@ Một task một phiên AI. Xong task nào đánh dấu `[x]`, ghi commit. Sửa
 | Task | Commit / PR | Test | Ghi chú |
 |---|---|---|---|
 | T002 | commit "feat(bf03): import dictionary items from CSV or JSON" | `DictionaryImportFileTests` 15 ca (dotnet test 19/19 đạt). Chạy thật trên PostgreSQL 14/12: nhập `import-sample.csv` → `created 4`, dòng 3 `INVALID_LEVEL`, dòng 6 `MISSING_FIELD`; nhập lại → `created 0`; không đăng nhập → 401; file .txt → 400 `INVALID_IMPORT_FILE`; 山道 N4 → N5 (R-09), 学 file ghi N4 vẫn giữ N5; Hán-Việt sửa tay và nghĩa đã xác nhận không bị ghi đè (`protected_fields 1`, R-08); `item_change` có dòng IMPORT cho từng trường (R-10) | Thêm mã lỗi dòng `TEXT_TOO_LONG` (spec 0.2.1). Ca 403 (tài khoản Learner) làm ở T005 |
+| T002 review | commit "fix(bf03): reject non-kanji text and test import rules on PostgreSQL" | `/ponytail-review` commit T002: 1 phải sửa, 2 nên sửa, đã sửa cả 3. Sau sửa: 22 test, `DictionaryImportDatabaseTests` đạt 2 lần liên tiếp trên PostgreSQL (đặt `KOMOREBI_TEST_DB`), không đặt thì Skipped | (1) KANJI phải đúng một chữ Hán — trước đó `学校` hoặc `あ` ghi KANJI làm sai khóa file nét hoặc hủy cả file; (2) test CSDL cho R-08/R-09/R-10; (3) danh sách cột còn 2 nơi thay vì 3 |
 
 ## Escape Hatch
 

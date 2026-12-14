@@ -32,6 +32,8 @@ public sealed class DictionaryImportFileTests
     [InlineData("KANJI,日,N5,ngày,,0,,,,,,,,", "INVALID_NUMBER")]
     [InlineData("KANJI,日,N5,ngày,,4,abc,,,,,,,", "INVALID_NUMBER")]
     [InlineData("KANA,あ,N5,a,,,,,,,,,,", "INVALID_KIND")]
+    [InlineData("KANJI,学校,N5,trường,,8,,,,,,,,", "INVALID_KIND")]                // KANJI phải đúng một chữ
+    [InlineData("KANJI,あ,N5,a,,3,,,,,,,,", "INVALID_KIND")]                     // kana không phải kanji
     [InlineData("KANJI,日,N5,ngày,,4", "MISSING_FIELD")]                         // thiếu cột
     public void RejectsInvalidRow(string line, string expectedCode)
     {

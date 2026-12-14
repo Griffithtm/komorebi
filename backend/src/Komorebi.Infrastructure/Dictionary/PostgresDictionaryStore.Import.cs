@@ -12,7 +12,8 @@ namespace Komorebi.Infrastructure.Dictionary;
 /// </summary>
 internal sealed partial class PostgresDictionaryStore : IDictionaryImport
 {
-    // Kiểu dữ liệu của cột tùy chọn trong study_item; tên cột lấy từ danh sách cố định nên ghép vào SQL an toàn.
+    // Kiểu dữ liệu của các cột nhập được sửa trong study_item (khớp OptionalColumns trong DictionaryImportFile,
+    // cộng level_code và topic_id). Tên cột lấy từ danh sách cố định này nên ghép vào SQL an toàn.
     private static readonly Dictionary<string, string> ColumnTypes = new()
     {
         ["stroke_count"] = "smallint", ["onyomi"] = "text", ["kunyomi"] = "text", ["han_viet"] = "text",
@@ -149,15 +150,15 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
     private static async Task<ExistingItem?> FindExistingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         DictionaryImportRow row, CancellationToken cancellationToken)
     {
-        // Khớp mục đã có: kanji theo chữ; từ theo chữ và cách đọc.
-        const string sql = """
+        // Khớp mục đã có: kanji theo chữ; từ theo chữ và cách đọc. Đọc giá trị hiện tại của mọi cột nhập để so sánh.
+        var valueColumns = ColumnTypes.Keys.Where(column => column != "level_code").ToArray();
+        var sql = $"""
             SELECT item.item_id, item.level_code, item.meaning_vi_verified,
                    ARRAY(SELECT meaning.meaning_vi FROM public.item_meaning AS meaning
                          WHERE meaning.item_id = item.item_id ORDER BY meaning.sort_order),
                    ARRAY(SELECT DISTINCT change.field_name FROM public.item_change AS change
                          WHERE change.item_id = item.item_id AND change.change_source = 'MANUAL'),
-                   item.topic_id::text, item.stroke_count::text, item.onyomi, item.kunyomi, item.han_viet,
-                   item.radical, item.furigana, item.part_of_speech, item.meaning_en
+                   {string.Join(", ", valueColumns.Select(column => $"item.{column}::text"))}
             FROM public.study_item AS item
             WHERE item.item_type = @kind AND item.item_text = @text AND (@kind = 'KANJI' OR item.reading = @reading)
             FOR UPDATE
@@ -170,7 +171,6 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 
-        string[] valueColumns = ["topic_id", "stroke_count", "onyomi", "kunyomi", "han_viet", "radical", "furigana", "part_of_speech", "meaning_en"];
         var values = valueColumns.Select((column, index) => (column, value: OptionalText(reader, 5 + index)))
             .ToDictionary(pair => pair.column, pair => pair.value);
         return new ExistingItem(reader.GetInt64(0), reader.GetString(1), reader.GetBoolean(2), reader.GetFieldValue<string[]>(3),

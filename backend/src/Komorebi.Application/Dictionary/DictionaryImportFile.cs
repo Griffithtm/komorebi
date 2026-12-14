@@ -30,7 +30,8 @@ public static class DictionaryImportFile
     };
 
     // Các cột tùy chọn được ghi thẳng vào cột cùng tên của study_item.
-    public static readonly string[] OptionalColumns =
+    // Thêm cột ở đây thì thêm cả kiểu của nó vào ColumnTypes trong PostgresDictionaryStore.Import.cs.
+    private static readonly string[] OptionalColumns =
         ["stroke_count", "onyomi", "kunyomi", "han_viet", "radical", "furigana", "part_of_speech", "meaning_en"];
 
     public static DictionaryImportParse Parse(Stream file, string fileName)
@@ -80,6 +81,8 @@ public static class DictionaryImportFile
             return Error(rowNumber, "INVALID_KIND", "kind chỉ nhận KANJI hoặc WORD.", out row);
         if (level is not ("N5" or "N4"))
             return Error(rowNumber, "INVALID_LEVEL", "Cấp chỉ nhận N5 hoặc N4.", out row);
+        if (kind == "KANJI" && !IsSingleKanji(text))
+            return Error(rowNumber, "INVALID_KIND", "KANJI phải là đúng một chữ Hán.", out row);
 
         var wrongColumn = (kind == "KANJI" ? WordOnlyColumns : KanjiOnlyColumns).FirstOrDefault(column => Get(column) is not null);
         if (wrongColumn is not null)
@@ -114,6 +117,10 @@ public static class DictionaryImportFile
         row = new DictionaryImportRow(rowNumber, kind, text, level, reading, topicId, meanings, optional);
         return null;
     }
+
+    // Một ký tự, không phải kana (U+3040–U+30FF) và không phải chữ Latin. Nhờ vậy khóa file nét tính đúng chữ.
+    private static bool IsSingleKanji(string text) =>
+        text.EnumerateRunes().ToArray() is [var letter] && letter.Value > 0x30FF;
 
     private static DictionaryImportError Error(int rowNumber, string code, string message, out DictionaryImportRow? row)
     {
