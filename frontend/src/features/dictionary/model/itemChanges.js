@@ -1,8 +1,13 @@
 const kanjiFields = ['han_viet', 'onyomi', 'kunyomi', 'radical']
 const wordFields = ['reading', 'furigana', 'part_of_speech']
 
-// Đổi giá trị form Biên tập thành thân PATCH. Gửi đủ mọi trường của loại mục:
-// backend chỉ ghi lịch sử cho trường thật sự đổi, nên trường giữ nguyên không sinh dòng lịch sử.
+// Chỉ giữ trường người dùng đã đổi trên form. Gửi cả trường không đổi sẽ ghi đè giá trị
+// người khác (hoặc lần nhập tệp, xử lý báo lỗi) vừa lưu sau khi form được mở.
+export function onlyChanged(before, after) {
+  return Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])))
+}
+
+// Đổi giá trị form Biên tập thành đủ mọi trường của loại mục, dạng thân PATCH.
 export function itemChanges(kind, values, oldExamples = []) {
   const changes = {
     meanings_vi: values.meanings.split(';').map((meaning) => meaning.trim()).filter(Boolean),

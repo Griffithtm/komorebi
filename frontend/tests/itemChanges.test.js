@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { itemChanges } from '../src/features/dictionary/model/itemChanges.js'
+import { itemChanges, onlyChanged } from '../src/features/dictionary/model/itemChanges.js'
 
 const common = { meanings: ' học; việc học ;; ', meaning_en: ' ', topic_id: '' }
 
@@ -28,4 +28,11 @@ test('từ giữ nguồn câu cũ, bỏ câu bị xóa trắng và thêm câu m�
     old[0],
     { sentence_ja: '学校が好きです。', meaning_vi: null, source: 'SELF', source_ref: null },
   ])
+})
+
+test('chỉ gửi trường đã đổi so với lúc mở form', () => {
+  const kanji = { ...common, verified: undefined, han_viet: 'HỌC', onyomi: 'ガク', kunyomi: 'まな.ぶ', radical: '子', stroke_count: '8' }
+  const before = itemChanges('KANJI', kanji)
+  assert.deepEqual(onlyChanged(before, itemChanges('KANJI', { ...kanji, verified: 'on' })), { meaning_vi_verified: true })
+  assert.deepEqual(onlyChanged(before, itemChanges('KANJI', kanji)), {})
 })

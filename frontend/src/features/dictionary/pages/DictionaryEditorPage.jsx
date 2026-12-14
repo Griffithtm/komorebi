@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem } from '../api/catalogApi.js'
-import { itemChanges } from '../model/itemChanges.js'
+import { itemChanges, onlyChanged } from '../model/itemChanges.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import styles from './Dictionary.module.css'
 
@@ -10,6 +10,7 @@ const fieldLabels = {
   KUNYOMI: 'Âm Kun', HAN_VIET: 'Hán-Việt', READING: 'Cách đọc', FURIGANA: 'Furigana', LEVEL: 'Cấp', TOPIC: 'Chủ đề',
   STROKE_COUNT: 'Số nét', RADICAL: 'Bộ thủ', PART_OF_SPEECH: 'Từ loại', EXAMPLE: 'Câu ví dụ',
 }
+const verifiedText = { true: 'đã kiểm', false: 'chưa kiểm' }
 const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 
 function RequestError({ request }) {
@@ -38,6 +39,7 @@ export function DictionaryEditorPage() {
         {results.state === 'loading' && <AsyncState state="loading" />}
         {results.state === 'error' && <RequestError request={results} />}
         {results.state === 'ready' && !results.data.items.length && <AsyncState state="empty" title="Không tìm thấy mục từ" />}
+        {results.data?.has_more && <p className={styles.hint}>Chỉ hiện 20 mục đầu. Gõ cụ thể hơn để tìm mục khác.</p>}
         <ul className={styles.list}>
           {results.data?.items.map((item) => (
             <li key={item.id} className={styles.listItem}>
@@ -49,12 +51,12 @@ export function DictionaryEditorPage() {
           ))}
         </ul>
       </section>
-      {selected && <ItemEditor key={selected} id={selected} />}
+      {selected && <ItemEditor key={selected} id={selected} onSaved={results.retry} />}
     </div>
   )
 }
 
-function ItemEditor({ id }) {
+function ItemEditor({ id, onSaved }) {
   const detail = useCatalogRequest(dictionaryDetailPath(id))
   const changes = useCatalogRequest(dictionaryChangesPath(id))
   const [saved, setSaved] = useState(null)   // mục trả về sau khi lưu, thay cho bản đã tải
@@ -68,12 +70,23 @@ function ItemEditor({ id }) {
   async function save(event) {
     event.preventDefault()
     if (state.saving) return
-    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const form = event.currentTarget
+    // Giá trị lúc mở form lấy từ defaultValue của chính các ô; ô chủ đề là select nên lấy từ mục đã tải.
+    const initial = Object.fromEntries([...form.elements].filter((field) => field.name).map((field) =>
+      [field.name, field.type === 'checkbox' ? (field.defaultChecked ? 'on' : undefined) : field.defaultValue]))
+    const body = onlyChanged(
+      itemChanges(item.kind, { ...initial, topic_id: entry.topic?.id ?? '' }, entry.examples),
+      itemChanges(item.kind, Object.fromEntries(new FormData(form)), entry.examples))
+    if (!Object.keys(body).length) {
+      setState({ notice: 'Chưa có thay đổi nào để lưu.' })
+      return
+    }
     setState({ saving: true })
     try {
-      setSaved(await updateDictionaryItem(id, itemChanges(item.kind, values, entry.examples)))
+      setSaved(await updateDictionaryItem(id, body))
       setState({ notice: 'Đã lưu. Thay đổi có hiệu lực ngay.' })
       changes.retry?.()
+      onSaved?.()
     } catch (error) {
       setState({ error: error.message })
     }
@@ -131,7 +144,8 @@ function ItemEditor({ id }) {
           { key: 'time', label: 'Thời gian' }, { key: 'field', label: 'Trường' }, { key: 'old_value', label: 'Trước' },
           { key: 'new_value', label: 'Sau' }, { key: 'who', label: 'Người sửa' },
         ]} rows={changes.data.items.map((change) => ({
-          ...change, time: formatTime.format(new Date(change.changed_at)), field: fieldLabels[change.field_name] ?? change.field_name,
+          ...change, ...(change.field_name === 'MEANING_VI_VERIFIED' && { old_value: verifiedText[change.old_value], new_value: verifiedText[change.new_value] }),
+          time: formatTime.format(new Date(change.changed_at)), field: fieldLabels[change.field_name] ?? change.field_name,
           who: `${change.changed_by} · ${change.source === 'IMPORT' ? 'nhập tệp' : 'sửa tay'}`,
         }))} />
       ) : <p className={styles.hint}>Mục này chưa có thay đổi nào.</p>)}
