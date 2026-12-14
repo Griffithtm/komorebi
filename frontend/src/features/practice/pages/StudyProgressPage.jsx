@@ -21,6 +21,9 @@ function reviewHref(href, item) {
 }
 
 function Summary({ data, href }) {
+  const levelScopes = data.scopes.filter(({ scope_type }) => scope_type === 'LEVEL')
+  const topicScopes = data.scopes.filter(({ scope_type }) => scope_type === 'TOPIC')
+  const currentTopic = topicScopes.find(({ percent }) => percent < 100)
   return <div className={styles.grid}>
     <section className={styles.panel}>
       <h2>Nhịp học</h2>
@@ -37,14 +40,22 @@ function Summary({ data, href }) {
       <a className={styles.secondaryLink} href={href('practice', 'review')}>Ôn hôm nay · {data.due_count} mục đến hạn</a>
     </section>
     <section className={styles.panel}>
-      <h2>Mức thuộc từng nhóm</h2>
-      {data.scopes.filter(({ scope_type }) => scope_type !== 'TOPIC').map((scope) => {
+      <h2>Mức thuộc theo cấp</h2>
+      {levelScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu cấp học.</p>}
+      {levelScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key
         return <div className={styles.stackSmall} key={scope.scope_type + scope.scope_key}>
           <span>{label} · {scope.percent}% ({scope.mastered_count}/{scope.item_count})</span>
           <progress className={styles.progress} aria-label={label} value={scope.percent} max="100" />
         </div>
       })}
+    </section>
+    <section className={styles.panel}>
+      <h2>Chủ đề đang học</h2>
+      {currentTopic ? <div className={styles.stackSmall}>
+        <span>{currentTopic.scope_key} · {currentTopic.percent}% ({currentTopic.mastered_count}/{currentTopic.item_count})</span>
+        <progress className={styles.progress} aria-label={currentTopic.scope_key} value={currentTopic.percent} max="100" />
+      </div> : <p className={styles.muted}>Chưa có chủ đề đang học.</p>}
     </section>
   </div>
 }
