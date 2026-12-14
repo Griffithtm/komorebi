@@ -1,0 +1,486 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Komorebi — Writing Must",
+    "version": "1.0.0",
+    "description": "Contract approved in chat 15/12/2026. SPEC ONLY: endpoints NOT IMPLEMENTED. Grader thresholds remain subject to the 10 Kana + 10 Kanji spike gate; no XP writes before gate approval."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/study/writing-reference": {
+      "get": {
+        "operationId": "getWritingReference",
+        "summary": "FR-301/302/305: reference for one Kana or Kanji",
+        "security": [],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": true,
+            "description": "Exactly one occurrence. KANA BASIC/VOICED or KANJI only.",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reference resampled in stroke order, excludes stroke-number paths.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingReference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read-only public operation. INVALID_WRITING_INPUT (400), WRITING_ITEM_NOT_FOUND (404), WRITING_ITEM_UNSUPPORTED (409), WRITING_REFERENCE_UNAVAILABLE (503). Resources resolved server-side using study_item.stroke_svg_key, never a caller URL. Disable external XML resolution; reject unsupported resources."
+      }
+    },
+    "/api/v1/study/writing-attempts": {
+      "post": {
+        "operationId": "submitWritingAttempt",
+        "summary": "FR-306: server grades and records TRACE/RECALL once",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Komorebi-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WritingAttemptInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing authoritative result for the same learner/UUID/item/activity; no new XP or mastery change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingAttemptResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "First saved result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingAttemptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error envelope; codes specified by operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "LearnerAccess: authenticated ACTIVE Learner or Teacher with password_ready; derive learner from session. Maximum body 512 KiB, at most 128 STROKE events, at least one STROKE; no events after all reference strokes complete. Reject unknown properties. Server replays full transcript, counts errors per current stroke and flags automatic hints after 3 failures; caller supplies no score/XP/mastery. TRACE must complete, is_passed=null, no mastery update. RECALL is passed only if complete, errors <=2 and no hint; incomplete nonempty RECALL is saved as failed. Shared max 3 XP-awarding attempts per item/Vietnam day across activities; TRACE awards 2, passed RECALL 10, otherwise 0. Lock learner and save attempt/mastery atomically. Check existing UUID before version revalidation; same UUID has first-result authority, different item/activity is conflict. Raw transcript/hash/version are not persisted in existing schema. Codes: INVALID_WRITING_INPUT/WRITING_TRACE_INCOMPLETE 400; AUTHENTICATION_REQUIRED 401; FORBIDDEN 403; WRITING_ITEM_NOT_FOUND 404; WRITING_ATTEMPT_REUSED/WRITING_REFERENCE_CHANGED/WRITING_ITEM_UNSUPPORTED 409; WRITING_PAYLOAD_TOO_LARGE 413; INTERNAL_ERROR 500; WRITING_REFERENCE_UNAVAILABLE/DATABASE_UNAVAILABLE 503. Practiced time is server-owned. Guest never submits. After success read existing mastery/progress/review APIs; result does not promise a historical mastery snapshot."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "komorebi_session"
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]*$"
+      },
+      "Version": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "Opaque version of canonical reference/configuration or approved grader. Client echoes exactly."
+      },
+      "Point": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "description": "Finite normalized x,y relative to the whole reference viewBox, not each stroke."
+      },
+      "ReferenceStroke": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "points"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "points": {
+            "type": "array",
+            "minItems": 32,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          }
+        }
+      },
+      "WritingReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item_id",
+          "item_type",
+          "glyph",
+          "reference_version",
+          "grader_version",
+          "strokes"
+        ],
+        "properties": {
+          "item_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "KANA",
+              "KANJI"
+            ]
+          },
+          "glyph": {
+            "type": "string"
+          },
+          "reference_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "grader_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "strokes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/components/schemas/ReferenceStroke"
+            }
+          }
+        }
+      },
+      "StrokeEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "points"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "STROKE"
+            ]
+          },
+          "points": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 256,
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          }
+        }
+      },
+      "HintEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "HINT"
+            ]
+          }
+        }
+      },
+      "WritingAttemptInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_attempt_id",
+          "item_id",
+          "activity",
+          "reference_version",
+          "grader_version",
+          "events"
+        ],
+        "properties": {
+          "client_attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Nonzero UUID retained with the same body on retry; new UUID on full restart."
+          },
+          "item_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "TRACE",
+              "RECALL"
+            ]
+          },
+          "reference_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "grader_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StrokeEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/HintEvent"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "WritingAttemptResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "practice_attempt_id",
+          "client_attempt_id",
+          "item_id",
+          "activity",
+          "is_passed",
+          "stroke_error_count",
+          "used_hint",
+          "xp_awarded",
+          "practiced_at"
+        ],
+        "properties": {
+          "practice_attempt_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "client_attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "TRACE",
+              "RECALL"
+            ]
+          },
+          "is_passed": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null exactly for TRACE."
+          },
+          "stroke_error_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "used_hint": {
+            "type": "boolean"
+          },
+          "xp_awarded": {
+            "type": "integer",
+            "enum": [
+              0,
+              2,
+              10
+            ]
+          },
+          "practiced_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp from saved attempt."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error_code",
+          "message",
+          "request_id"
+        ],
+        "properties": {
+          "error_code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,396 @@
+{
+  "fixture_type": "synthetic_from_KanjiVG_not_human",
+  "human_mouse_touch_pen_tested": false,
+  "xp_database_calls": 0,
+  "summary": {
+    "glyphs": 20,
+    "positive": 192,
+    "positiveTotal": 192,
+    "negativeTotal": 192,
+    "falseAccepts": 0,
+    "businessPass": true,
+    "wrongOrderAccepted": []
+  },
+  "results": [
+    {
+      "glyph": "あ",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "い",
+      "strokes": 2,
+      "synthetic_positive": {
+        "accepted": 6,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 6,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "う",
+      "strokes": 2,
+      "synthetic_positive": {
+        "accepted": 6,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 6,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "え",
+      "strokes": 2,
+      "synthetic_positive": {
+        "accepted": 6,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 6,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "お",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "か",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "き",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "く",
+      "strokes": 1,
+      "synthetic_positive": {
+        "accepted": 3,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 3,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": null
+    },
+    {
+      "glyph": "け",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "こ",
+      "strokes": 2,
+      "synthetic_positive": {
+        "accepted": 6,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 6,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "日",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "月",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "火",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "水",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "木",
+      "strokes": 4,
+      "synthetic_positive": {
+        "accepted": 12,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 12,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "金",
+      "strokes": 8,
+      "synthetic_positive": {
+        "accepted": 24,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 24,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "土",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "人",
+      "strokes": 2,
+      "synthetic_positive": {
+        "accepted": 6,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 6,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "山",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    },
+    {
+      "glyph": "川",
+      "strokes": 3,
+      "synthetic_positive": {
+        "accepted": 9,
+        "rejected": 0
+      },
+      "synthetic_negative": {
+        "total": 9,
+        "accepted": 0,
+        "accepted_by_category": {
+          "reversed": 0,
+          "shifted": 0,
+          "tiny": 0
+        }
+      },
+      "business_pass": true,
+      "swapped_order_passed": false
+    }
+  ]
+}
