@@ -2,6 +2,7 @@ import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../sh
 import { reportQuery } from '../model/catalog.js'
 import { useDictionary } from '../model/useDictionary.js'
 import { useDictionaryView } from '../model/useDictionaryView.js'
+import { DictionaryEditorPage } from './DictionaryEditorPage.jsx'
 import { DictionaryImportPage } from './DictionaryImportPage.jsx'
 import { DictionaryReportsPage } from './DictionaryReportsPage.jsx'
 import { DictionaryReportReviewPage } from './DictionaryReportReviewPage.jsx'
@@ -30,33 +31,6 @@ const titles = {
 
 function FilterLevel({ value, onChange }) {
   return <Select id="dict-level" label="Cấp JLPT" value={value} onChange={onChange}><option value="">Mọi cấp</option><option>N5</option><option>N4</option></Select>
-}
-
-function SearchFields({ view }) {
-  return (
-    <div className={styles.grid}>
-      <TextField id="dict-search" label="Từ khóa" type="search" value={view.query} onChange={view.setQuery} hint="Nhật, kana, romaji, tiếng Việt hoặc âm Hán-Việt" />
-      <Select id="dict-kind" label="Loại mục" value={view.kind} onChange={view.setKind}>
-        <option value="">Kanji và từ vựng</option><option value="kanji">Kanji</option><option value="word">Từ vựng</option>
-      </Select>
-    </div>
-  )
-}
-
-function EntryList({ view }) {
-  if (!view.entries.length) return <AsyncState state="empty" title="Không tìm thấy mục từ" description="Thử từ khóa khác hoặc đổi bộ lọc." />
-  return (
-    <ul className={styles.list}>
-      {view.entries.map((entry) => (
-        <li key={entry.id} className={styles.listItem}>
-          <button className={styles.linkButton} type="button" aria-current={view.entry?.id === entry.id} onClick={() => view.selectEntry(entry.id)}>
-            <span lang="ja">{entry.text}</span> · {entry.meaning}
-          </button>
-          <span className={styles.hint}><span lang="ja">{entry.reading}</span> · {entry.level}</span>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 function TopicEditor({ model }) {
@@ -104,37 +78,6 @@ function TopicPreview({ view, model }) {
       </section>
       <TopicEditor model={model} />
     </>
-  )
-}
-
-const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
-
-function EditPage({ view, model }) {
-  const item = view.entry
-  const history = model.catalog.history.filter((event) => event.itemId === item?.id)
-  return (
-    <div className={styles.columns}>
-      <section className={styles.panel}><h2>Chọn mục cần sửa</h2><SearchFields view={view} /><EntryList view={view} /></section>
-      {item && (
-        <section className={styles.panel}>
-          <h2>Biên tập <span lang="ja">{item.text}</span></h2>
-          <form className={styles.form} key={item.id} onSubmit={(event) => model.saveEntry(event, item.id)}>
-            <TextField name="meaning" label="Nghĩa tiếng Việt" defaultValue={item.meaning} required maxLength={180} />
-            <TextField name="han" label="Âm Hán-Việt" defaultValue={item.han} />
-            <TextField name="example" label="Chữ Nhật trong ví dụ" defaultValue={item.example} />
-            <TextField name="exampleReading" label="Cách đọc ví dụ" defaultValue={item.exampleReading} />
-            {item.kind === 'kanji' && <TextField name="mnemonic" label="Mẹo nhớ" defaultValue={item.mnemonic} />}
-            <Select name="topicId" label="Chủ đề" defaultValue={item.topicId}>
-              {model.catalog.topics.filter((topic) => topic.level === item.level).map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
-            </Select>
-            <label><input type="checkbox" name="verified" defaultChecked={item.verified} /> Đã kiểm nghĩa tiếng Việt</label>
-            <div><Button type="submit">Lưu mục từ</Button></div>
-          </form>
-          <h3>Lịch sử sửa</h3>
-          {history.length ? <Table caption="Thay đổi mục từ" columns={[{ key: 'date', label: 'Thời gian' }, { key: 'action', label: 'Thao tác' }, { key: 'before', label: 'Nghĩa trước' }, { key: 'after', label: 'Nghĩa sau' }]} rows={history.map((event) => ({ ...event, date: formatTime.format(event.date) }))} /> : <p className={styles.hint}>Mục này chưa có lịch sử thay đổi mẫu.</p>}
-        </section>
-      )}
-    </div>
   )
 }
 
@@ -190,7 +133,7 @@ function ResourcesPage({ role, model }) {
   )
 }
 
-const previews = { topics: TopicPreview, editor: EditPage, resources: ResourcesPage }
+const previews = { topics: TopicPreview, resources: ResourcesPage }
 
 function DictionaryPreview({ role, screen, href }) {
   const model = useDictionary(role)
@@ -208,7 +151,7 @@ function DictionaryPreview({ role, screen, href }) {
 export function DictionaryFlowPage({ role, screen = 'search', href }) {
   if (!Object.hasOwn(allowed, screen)) return <AsyncState state="empty" title="Không tìm thấy màn từ điển" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
   if (!allowed[screen].includes(role)) return <AsyncState state="forbidden" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
-  const Page = screen === 'search' ? PublicDictionarySearch : screen === 'topics' && role !== 'content-manager' ? PublicDictionaryTopics : screen === 'credits' ? CreditsPage : screen === 'import' ? DictionaryImportPage : DictionaryPreview
+  const Page = screen === 'search' ? PublicDictionarySearch : screen === 'topics' && role !== 'content-manager' ? PublicDictionaryTopics : screen === 'credits' ? CreditsPage : screen === 'import' ? DictionaryImportPage : screen === 'editor' ? DictionaryEditorPage : DictionaryPreview
   // Màn báo lỗi: Learner gửi và xem báo lỗi của mình; Content Manager và Admin xử lý hàng chờ của vai trò mình.
   const preset = screen === 'reports' && role === 'learner' ? reportQuery(globalThis.location?.search) : null
   const liveReview = screen === 'reports' && (role === 'content-manager' || role === 'admin')

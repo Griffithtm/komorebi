@@ -100,7 +100,7 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 | S57 | Báo lỗi | `/learner/dictionary/reports?kind=…&target=…`, mở từ nút "Báo lỗi" ở chi tiết mục từ, điểm ngữ pháp, bài tập ngữ pháp, phần xem lại lượt làm đề | Learner | FR-208 | `POST /dictionary/reports` | Xong (R-05) |
 | S46 | Xử lý báo lỗi | `/content-manager/dictionary/reports` | Content Manager, Admin | FR-208 | `/dictionary/reports/review…` | Xong (R-06); Admin vào cùng đường dẫn với vai trò admin |
 | S62 | Nhập dữ liệu | `/content-manager/dictionary/import` | Content Manager | FR-206 | `POST /dictionary/manage/imports` | Xong (T006): gửi tệp lên API, hiện báo cáo và dòng lỗi |
-| S37, S38 | Biên tập mục từ + lịch sử | `/content-manager/dictionary/editor` | Content Manager | FR-207 | `PATCH /dictionary/manage/items/{id}`, `GET …/changes` | Còn |
+| S37, S38 | Biên tập mục từ + lịch sử | `/content-manager/dictionary/editor` | Content Manager | FR-207 | `PATCH /dictionary/manage/items/{id}`, `GET …/changes` | Xong (T007) |
 | S39 | Quản lý chủ đề | `/content-manager/dictionary/topics` | Content Manager | FR-210 | `/dictionary/manage/topics…` | Còn |
 | S53 | Nguồn dữ liệu | `/<role>/dictionary/credits` | Mọi người | FR-905 | (trang tĩnh) | Xong |
 

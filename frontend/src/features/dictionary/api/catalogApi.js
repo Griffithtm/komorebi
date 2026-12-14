@@ -36,6 +36,19 @@ export function importDictionaryFile(file) {
   return httpClient(`${basePath}/manage/imports`, { method: 'POST', body })
 }
 
+export function dictionaryChangesPath(id) {
+  return id ? `${basePath}/manage/items/${encodeURIComponent(id)}/changes` : null
+}
+
+// Trả về mục sau khi sửa, cùng dạng GET /items/{id}.
+export function updateDictionaryItem(id, changes) {
+  return httpClient(`${basePath}/manage/items/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  })
+}
+
 // Câu hỏi gửi question_id, đề gửi exam_id; kanji, từ và điểm ngữ pháp cùng bảng mục học nên gửi item_id.
 const reportTargetFields = { question: 'question_id', exam: 'exam_id' }
 

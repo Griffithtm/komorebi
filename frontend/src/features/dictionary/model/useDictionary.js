@@ -16,24 +16,6 @@ export function useDictionary(role) {
     setFeedback(message)
   }
 
-  function saveEntry(event, id) {
-    const fields = formValues(event)
-    const previous = catalog.entries.find((item) => item.id === id)
-    const meaning = String(fields.meaning ?? '').trim()
-    if (role !== 'content-manager' || !previous || !meaning) return
-    if (!catalog.topics.some((item) => item.id === fields.topicId && item.level === previous.level)) {
-      setFeedback('Chọn chủ đề cùng cấp với mục từ.')
-      return
-    }
-    const next = {
-      ...previous, meaning, han: String(fields.han ?? '').trim(), topicId: fields.topicId,
-      example: String(fields.example ?? '').trim(), exampleReading: String(fields.exampleReading ?? '').trim(),
-      mnemonic: String(fields.mnemonic ?? '').trim(), verified: previous.verified || fields.verified === 'on', manual: true,
-    }
-    const history = { id: freshId('change'), itemId: id, before: previous.meaning, after: next.meaning, action: 'Biên tập viên cập nhật', date: Date.now() }
-    commit({ ...catalog, entries: catalog.entries.map((item) => item.id === id ? next : item), history: [history, ...catalog.history] }, 'Đã cập nhật mục từ và ghi vào lịch sử mẫu.')
-  }
-
   function saveTopic(event, id) {
     const fields = formValues(event)
     const name = String(fields.name ?? '').trim()
@@ -81,5 +63,5 @@ export function useDictionary(role) {
     commit({ ...catalog, resources: catalog.resources.filter((item) => item.id !== id) }, 'Đã gỡ tài nguyên khỏi danh sách mẫu.')
   }
 
-  return { catalog, feedback, saveEntry, saveTopic, moveTopic, saveResource, removeResource }
+  return { catalog, feedback, saveTopic, moveTopic, saveResource, removeResource }
 }
