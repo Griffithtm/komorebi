@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi - Quiz Kana
-  version: 1.0.0
+  version: 1.1.0
   description: FR-401 và các quy tắc BR-13, BR-15, BR-17, BR-35.
 servers:
   - url: /
@@ -23,6 +23,7 @@ paths:
                 script: { type: string, enum: [HIRAGANA, KATAKANA] }
                 mode: { type: string, enum: [READ, LISTEN] }
                 count: { type: integer, enum: [5, 10, 20] }
+                item_id: { type: string, pattern: '^[1-9][0-9]*$', description: 'Optional target item, asked first. Must belong to script; other questions preserve due/low/new priority. Approved in chat 15/12/2026.' }
       responses:
         '200':
           description: Câu hỏi và bốn lựa chọn, không có chỉ số đáp án trước khi nộp.

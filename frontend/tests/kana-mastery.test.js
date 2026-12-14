@@ -106,11 +106,14 @@ if (process.env.A03_BROWSER_TEST === '1') {
     await assert.rejects(readItemMastery('1', signal), (error) => error === signal.reason)
   })
 
-  test('A03 AC07: existing progress/review consumers remain unchanged', async (t) => {
+  test('progress/review keep their paths and accept declared response shapes', async (t) => {
     const calls = []
-    t.mock.method(globalThis, 'fetch', async (url) => { calls.push(url); return Response.json({ items: [] }) })
-    assert.deepEqual(await readStudyPage('progress'), { items: [] })
-    assert.deepEqual(await readStudyPage('review'), { items: [] })
+    const progress = { today: '2026-12-15', daily_goal: 5, passed_today: 0, due_count: 0,
+      total_xp: 0, learner_level: 1, current_streak: 0, best_streak: 0, scopes: [] }
+    const review = { items: [], next_cursor: null }
+    t.mock.method(globalThis, 'fetch', async (url) => { calls.push(url); return Response.json(url.endsWith('progress') ? progress : review) })
+    assert.deepEqual(await readStudyPage('progress'), progress)
+    assert.deepEqual(await readStudyPage('review'), review)
     assert.deepEqual(calls, ['/api/v1/study/progress', '/api/v1/study/review'])
   })
 }

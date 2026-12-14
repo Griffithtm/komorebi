@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi - Quiz Kanji và từ vựng
-  version: 1.0.0
+  version: 1.1.0
   description: FR-402, FR-405, BR-13, BR-15, BR-17 và BR-35. Phương án nhiễu cùng cấp và loại cách đọc hoặc nghĩa hợp lệ khác.
 servers:
   - url: /
@@ -23,6 +23,7 @@ paths:
                 level: { type: string, enum: [N5, N4] }
                 mode: { type: string, enum: [KANJI_MEANING, WORD_READING, WORD_MEANING, MEANING_WORD, LISTEN_WORD] }
                 count: { type: integer, enum: [5, 10, 20] }
+                item_id: { type: string, pattern: '^[1-9][0-9]*$', description: 'Optional target item, asked first. Must match level/mode; other questions preserve due/low/new priority. Approved in chat 15/12/2026.' }
       responses:
         '200':
           description: Câu hỏi và bốn phương án mỗi câu, gửi đáp án qua endpoint chấm.

@@ -5,13 +5,18 @@ import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
 import { resolveQuizSettings } from '../model/quizSettings.js'
 import styles from '../Practice.module.css'
 
-function QuizSettings({ model, href, vocabulary, level, mode }) {
+function QuizSettings({ model, href, vocabulary, level, mode, script, itemId }) {
+  const [target, setTarget] = useState(itemId)
   return <section className={styles.panel}>
     <h2>Bạn muốn ôn gì?</h2>
-    <form className={styles.form} onSubmit={model.start}>
+    <form className={styles.form} onSubmit={model.start} onChange={(event) => {
+      if (['script', 'level', 'mode'].includes(event.target.name)) setTarget(undefined)
+    }}>
+      {target && <><input type="hidden" name="item_id" value={target} />
+        <p>Mục vừa chọn sẽ được hỏi đầu tiên. Đổi phạm vi hoặc kiểu câu sẽ chuyển sang quiz thông thường.</p></>}
       <div className={styles.grid}>
         {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
-          : <Select name="script" label="Bảng chữ"><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
+          : <Select name="script" label="Bảng chữ" defaultValue={script ?? 'HIRAGANA'}><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
         <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
           ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
           : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>
@@ -39,7 +44,7 @@ function Question({ model, vocabulary }) {
     <div className={styles.answer}>{question.options.map((option, i) => (
       <Button key={option} variant="secondary" lang={question.audio_glyph || ['WORD_READING', 'MEANING_WORD'].includes(model.mode) ? 'ja' : undefined}
         className={grade?.correct_index === i ? styles.correctAnswer : undefined}
-        disabled={model.pending || grade != null || [500, 503].includes(model.error?.status)}
+        disabled={model.pending || grade != null || model.error != null}
         onClick={() => model.answer(i)}>{option}</Button>
     ))}</div>
     {grade && <>
@@ -54,14 +59,14 @@ function QuizError({ error, model, href }) {
   if (!error) return null
   const invalidTicket = error.status === 400 && error.error_code === 'INVALID_KANA_QUIZ'
   const unavailable = error.status === 409
-  const canRetry = error.status === 500 || error.status === 503
+  const canRetry = ![400, 401, 403, 409].includes(error.status)
 
   if (error.status === 401) return <AsyncState state="forbidden" title="Đăng nhập để tiếp tục quiz"
     action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập</ButtonLink>} />
   if (error.status === 403) return <div role="alert"><AsyncState state="forbidden" title="Bạn không có quyền tiếp tục quiz"
     description={error.message} action={<ButtonLink variant="secondary" href={href()}>Về trang vai trò</ButtonLink>} /></div>
   if (invalidTicket || unavailable) return <div role="alert"><AsyncState state="error"
-    title={invalidTicket ? 'Mã câu hỏi đã hết hạn' : 'Quiz không còn đủ dữ liệu'}
+    title={invalidTicket ? model.questions ? 'Mã câu hỏi không còn hợp lệ' : 'Cài đặt quiz không hợp lệ' : 'Quiz không còn đủ dữ liệu'}
     description={error.message} action={<Button onClick={model.reset}>Bắt đầu lại quiz</Button>} /></div>
   return <div role="alert">
     <p>{error.message}</p>
@@ -88,6 +93,6 @@ export function KanaQuizPage({ href }) {
         <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
       </div>
     </section> : <QuizSettings model={model} href={href} vocabulary={vocabulary}
-      level={settings.level} mode={settings.mode} />}
+      level={settings.level} mode={settings.mode} script={settings.script} itemId={settings.itemId} />}
   </div>
 }

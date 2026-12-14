@@ -1,7 +1,26 @@
 import { httpClient } from '../../../shared/api/httpClient.js'
 
-export function readStudyPage(screen, signal) {
-  return httpClient(screen === 'review' ? '/api/v1/study/review' : '/api/v1/study/progress', { signal })
+const nonnegative = (value) => Number.isInteger(value) && value >= 0
+const id = (value) => typeof value === 'string' && /^[1-9][0-9]*$/.test(value)
+const date = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+
+export async function readStudyPage(screen, signal, cursor) {
+  const review = screen === 'review'
+  const query = review && cursor ? '?' + new URLSearchParams({ cursor }) : ''
+  const result = await httpClient((review ? '/api/v1/study/review' : '/api/v1/study/progress') + query, { signal })
+  const valid = review ? Array.isArray(result?.items) && result.items.length <= 100 &&
+    (result.next_cursor === null || typeof result.next_cursor === 'string' && result.next_cursor.length > 0 && result.next_cursor.length <= 256) &&
+    result.items.every((item) => id(item?.item_id) && ['KANA', 'KANJI', 'WORD', 'GRAMMAR'].includes(item.item_type) &&
+      typeof item.item_text === 'string' && ['INTRO', 'N5', 'N4'].includes(item.level_code) &&
+      nonnegative(item.mastery_level) && item.mastery_level <= 5 && date(item.due_on) &&
+      (item.item_type === 'KANA' ? ['HIRAGANA', 'KATAKANA'].includes(item.script) : item.script === null)) :
+    date(result?.today) && ['daily_goal', 'passed_today', 'due_count', 'total_xp', 'learner_level', 'current_streak', 'best_streak']
+      .every((key) => nonnegative(result[key])) && Array.isArray(result.scopes) && result.scopes.every((scope) =>
+      ['LEVEL', 'TOPIC', 'KANA_TABLE'].includes(scope?.scope_type) && typeof scope.scope_key === 'string' &&
+      ['item_count', 'mastered_count', 'percent'].every((key) => nonnegative(scope[key])) && scope.percent <= 100)
+  if (!valid) throw new Error(review ? 'Máy chủ trả hàng ôn không hợp lệ.' : 'Máy chủ trả tiến độ không hợp lệ.')
+  return result
 }
 
 export async function readItemMastery(id, signal) {

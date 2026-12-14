@@ -224,9 +224,9 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
         React.createElement('button', { type: 'submit' }, 'Start probe'))
     }
     root = createRoot(fixture)
-    await step(() => root.render(probe ? React.createElement(Probe) : React.createElement(KanaQuizPage, {
+    await step(() => root.render(React.createElement(React.StrictMode, null, probe ? React.createElement(Probe) : React.createElement(KanaQuizPage, {
       href: (flow, screen, role = 'learner') => '/' + role + '/' + flow + '/' + screen,
-    })))
+    }))))
     if (!probe) {
       fixture.querySelector('select[name="mode"]').value = mode
       fixture.querySelector('input[name="count"][value="' + count + '"]').checked = true

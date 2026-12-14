@@ -13,8 +13,10 @@ public sealed class PostgresStudyProgress(NpgsqlDataSource dataSource) : IStudyP
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         await using var command = new NpgsqlCommand("""
             SELECT public.vn_date(now()), u.daily_goal,
+                   -- BR-16/35: COMBO is quiz content, not a mastery/daily-goal item.
                    (SELECT count(DISTINCT p.item_id)::int FROM public.practice_attempt p
-                    WHERE p.learner_id = u.user_id AND p.is_passed AND p.practiced_at >=
+                    JOIN public.study_item goal ON goal.item_id=p.item_id
+                    WHERE p.learner_id = u.user_id AND p.is_passed AND goal.kana_group IS DISTINCT FROM 'COMBO' AND p.practiced_at >=
                       (public.vn_date(now())::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND p.practiced_at <
                       ((public.vn_date(now()) + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')),
                    (SELECT count(*)::int FROM public.v_due_item d WHERE d.learner_id = u.user_id),
@@ -57,21 +59,29 @@ public sealed class PostgresStudyProgress(NpgsqlDataSource dataSource) : IStudyP
         return result;
     }
 
-    public async Task<IReadOnlyList<DueStudyItem>> ReviewAsync(long learner, CancellationToken ct)
+    public async Task<StudyReviewPage> ReviewAsync(long learner, ReviewPosition? after, CancellationToken ct)
     {
         await using var db = await dataSource.OpenConnectionAsync(ct);
         await using var command = new NpgsqlCommand("""
-            SELECT d.item_id, d.item_type, s.item_text, s.level_code, d.mastery_level, d.due_on
+            SELECT d.item_id, d.item_type, s.item_text, s.level_code, d.mastery_level, d.due_on, s.script
             FROM public.v_due_item d JOIN public.study_item s USING (item_id)
-            WHERE d.learner_id = @learner ORDER BY d.due_on, d.item_id LIMIT 100
+            WHERE d.learner_id = @learner AND (@first OR (d.due_on, d.item_id) > (@due, @item))
+            ORDER BY d.due_on, d.item_id LIMIT 101
             """, db);
         command.Parameters.AddWithValue("learner", learner);
+        command.Parameters.AddWithValue("first", after is null);
+        command.Parameters.AddWithValue("due", after?.DueOn ?? DateOnly.MinValue);
+        command.Parameters.AddWithValue("item", after?.ItemId ?? 0);
         await using var r = await command.ExecuteReaderAsync(ct);
         var items = new List<DueStudyItem>();
         while (await r.ReadAsync(ct))
             items.Add(new DueStudyItem(r.GetInt64(0).ToString(CultureInfo.InvariantCulture), r.GetString(1),
-                r.GetString(2), r.GetString(3), r.GetInt16(4), r.GetFieldValue<DateOnly>(5)));
-        return items;
+                r.GetString(2), r.GetString(3), r.GetInt16(4), r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetString(6)));
+        var more = items.Count > 100;
+        if (more) items.RemoveAt(items.Count - 1);
+        var last = items.LastOrDefault();
+        var cursor = more && last is not null ? new ReviewPosition(learner, last.DueOn, long.Parse(last.ItemId, CultureInfo.InvariantCulture)).Encode() : null;
+        return new StudyReviewPage(items, cursor);
     }
 
     public async Task<ItemMastery?> ItemAsync(long learner, long item, CancellationToken ct)

@@ -25,3 +25,15 @@ Dùng [hướng dẫn chạy cục bộ](../../backend/README.md#chạy-frontend
 9. Giao một bộ ngữ pháp, làm bài từ một tài khoản học viên và mở bảng điểm bằng tài khoản giáo viên. Điểm ngữ pháp đã gỡ bị loại khỏi nội dung và tiêu chí hoàn tất. Lưu nhận xét, tải CSV, rồi kiểm tra kết quả đã nộp vẫn còn nếu học viên rời lớp hoặc bị xóa.
 
 V001 và V002 vẫn là nguồn schema và seed. Kiểm thử nội dung dùng dữ liệu trong database cục bộ riêng. Trên database chỉ chạy hai migration chính thức, danh mục từ điển, ngữ pháp và đề có thể trống. Thử OTP sau khi cấu hình [SMTP](../../backend/README.md#gửi-otp-qua-smtp).
+
+## Writing Must — contract đã duyệt, chưa triển khai
+
+[bf02-writing.openapi.yaml](bf02-writing.openapi.yaml) mô tả hai endpoint Writing Must được user duyệt ngày 15/12/2026. Chưa có controller/ghi XP. Chỉ triển khai sau cổng spike trong specs/012-bf02-writing-must/. Không thay bảng phạm vi đã chạy thật phía trên thành hoàn thành.
+
+## BF-02 Must ngoài Writing — cập nhật 15/12/2026
+
+Study/quiz contracts 1.1.0 đã được user duyệt trong chat trước khi triển khai: `/study/review` trả 100 mục/trang với `next_cursor`, query `cursor`, và `script` của Kana; hai API tạo quiz nhận `item_id` tùy chọn để hỏi mục được chọn đầu tiên. Count vẫn 5/10/20. Mục tiêu ngày loại COMBO, chỉ đếm distinct mục đạt theo ngày Việt Nam. Frontend có tải tiếp/retry giữ danh sách, giữ đúng bảng/cấp/mục và xử lý response không hợp lệ.
+
+Các kiểm thử mới nằm ở `backend/tests/Komorebi.Tests/PracticeQuizTests.cs`, `PracticePostgresTests.cs` và `frontend/tests/review-contract.test.js`. PostgreSQL tests dùng `KOMOREBI_TEST_ADMIN` (localhost, quyền CREATE DATABASE), tạo database tên ngẫu nhiên riêng từ `V*.sql` rồi tự dọn; không thêm nội dung vào database ứng dụng. Không có biến này thì integration tests được đánh dấu skipped, không tính là đã chạy. Workflow backend mới cấu hình PostgreSQL tạm và chạy cả integration tests.
+
+Kiểm tra lifecycle/render bằng trình duyệt: chạy `node frontend/tools/verify-practice-ui.js`, mở `http://127.0.0.1:5175/__bf02_tests`. Đây là fixture-only, tách với kiểm thử HTTP/PostgreSQL thật. Chi tiết bằng chứng và giới hạn ở [báo cáo Must](../reviews/bf02-must-completion-2026-12-15.md).

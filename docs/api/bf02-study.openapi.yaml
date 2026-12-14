@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi - Tiến độ và hàng đợi ôn
-  version: 1.0.0
+  version: 1.1.0
   description: BF-02 · FR-403 và FR-404 (đọc tiến độ), BR-16 đến BR-18.
 servers:
   - url: /
@@ -66,20 +66,26 @@ paths:
   /api/v1/study/review:
     get:
       operationId: getStudyReview
+      parameters:
+        - name: cursor
+          in: query
+          description: Opaque next_cursor from the preceding page, scoped to the signed-in learner. Omit for the first page.
+          schema: { type: string, maxLength: 256 }
       responses:
         '200':
-          description: Tối đa 100 mục của người học đến hạn theo thời gian và thứ tự ID.
+          description: Tối đa 100 mục mỗi trang theo due_on/item_id; dùng next_cursor để đọc tiếp mọi mục đến hạn. Approved in chat 15/12/2026.
           content:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, next_cursor]
                 properties:
+                  next_cursor: { type: string, nullable: true, description: Null when no further page exists. }
                   items:
                     type: array
                     items:
                       type: object
-                      required: [item_id, item_type, item_text, level_code, mastery_level, due_on]
+                      required: [item_id, item_type, item_text, level_code, mastery_level, due_on, script]
                       properties:
                         item_id: { type: string }
                         item_type: { type: string, enum: [KANA, KANJI, WORD, GRAMMAR] }
@@ -87,6 +93,8 @@ paths:
                         level_code: { type: string, enum: [INTRO, N5, N4] }
                         mastery_level: { type: integer, minimum: 0, maximum: 5 }
                         due_on: { type: string, format: date }
+                        script: { type: string, nullable: true, enum: [HIRAGANA, KATAKANA], description: Kana script; null for other item types. }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
@@ -95,7 +103,7 @@ components:
     Session: { type: apiKey, in: cookie, name: komorebi_session }
   responses:
     Error:
-      description: Lỗi xác thực, quyền truy cập hoặc dịch vụ.
+      description: Lỗi xác thực, quyền truy cập hoặc dịch vụ. Review cursor sai trả 400 INVALID_REVIEW_CURSOR.
       content:
         application/json:
           schema:

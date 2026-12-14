@@ -4,6 +4,7 @@ import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress
 import { useDashboardContext } from '../model/useDashboardContext.js'
 import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
+import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
 
 const QUIZ_LEVELS = new Set(['N5', 'N4'])
@@ -12,14 +13,6 @@ function quizHref(href, item) {
   if (!QUIZ_LEVELS.has(item.level_code) || !['KANJI', 'WORD'].includes(item.item_type)) return null
   const mode = item.item_type === 'KANJI' ? 'KANJI_MEANING' : 'WORD_MEANING'
   return practiceHref(href, 'quiz', { type: 'vocabulary', mode, level: item.level_code })
-}
-
-function reviewHref(href, item) {
-  if (item.item_type === 'KANA') return practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })
-  if (item.item_type === 'GRAMMAR' && QUIZ_LEVELS.has(item.level_code))
-    return practiceHref(href, 'grammar', { item: item.item_id, level: item.level_code, status: 'DUE' })
-  if (item.item_type === 'GRAMMAR') return null
-  return quizHref(href, item)
 }
 
 function Summary({ data, href }) {
@@ -87,12 +80,11 @@ function Review({ items, href }) {
           <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
         </div>
         {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
-          {item.item_type === 'KANA' ? 'Ôn Kana · chọn bảng' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
+          {item.item_type === 'KANA' ? 'Ôn chữ Kana này' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
             item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
           : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>
-    {items.length >= 100 && <p className={styles.muted} role="status">Danh sách ôn hôm nay hiển thị tối đa 100 mục.</p>}
   </section>
 }
 
@@ -213,14 +205,20 @@ export function LearnerDashboardPage({ href }) {
 }
 
 export function StudyProgressPage({ screen, href }) {
-  const { result, failure, retry } = useStudyProgress(screen)
+  const { result, failure, retry, loadMore, loadingMore, pageFailure } = useStudyProgress(screen)
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>{screen === 'review' ? 'Ôn tập hôm nay' : 'Nhìn lại hành trình của bạn'}</h1>
-      {screen === 'review' ? result && <p className={styles.muted}>{result.items.length} mục đến hạn hôm nay.</p>
+      {screen === 'review' ? result && <p className={styles.muted}>Đã tải {result.items.length} mục đến hạn{result.next_cursor ? ' · còn mục chưa tải' : ''}.</p>
         : <p className={styles.muted}>Theo dõi nhịp học và mức thuộc theo từng nhóm nội dung.</p>}
     </header>
     {!result ? <StudyState failure={failure} retry={retry} href={href} />
       : screen === 'review' ? <Review items={result.items} href={href} /> : <Summary data={result} href={href} />}
+    {screen === 'review' && result?.next_cursor && <section aria-label="Tải tiếp hàng ôn" aria-busy={loadingMore}>
+      {pageFailure && <p role="alert">{pageFailure.message}</p>}
+      <Button variant="secondary" disabled={loadingMore} onClick={loadMore}>
+        {loadingMore ? 'Đang tải…' : pageFailure ? 'Thử tải tiếp' : 'Tải thêm mục đến hạn'}
+      </Button>
+    </section>}
   </div>
 }

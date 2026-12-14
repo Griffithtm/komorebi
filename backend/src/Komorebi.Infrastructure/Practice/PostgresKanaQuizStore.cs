@@ -63,7 +63,8 @@ public sealed class PostgresKanaQuizStore(NpgsqlDataSource dataSource) : IKanaQu
             SELECT @learner,@attempt,'QUIZ',s.item_id,@passed,
                    CASE WHEN @passed AND (SELECT count(*) FROM public.practice_attempt a
                        WHERE a.learner_id=@learner AND a.item_id=s.item_id AND a.xp_awarded>0 AND
-                             a.practiced_at >= (public.vn_date(now())::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')) < 3 THEN 10 ELSE 0 END
+                             a.practiced_at >= (public.vn_date(now())::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND
+                             a.practiced_at < ((public.vn_date(now()) + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')) < 3 THEN 10 ELSE 0 END
             FROM public.study_item s WHERE s.item_id=@item AND s.item_type IN ('KANA','KANJI','WORD')
             ON CONFLICT (learner_id,client_attempt_id) DO NOTHING;
             """, db, tx);
