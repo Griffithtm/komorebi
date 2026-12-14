@@ -24,6 +24,10 @@ function WritingPage({model, assignment, href}) {
   const guide = strokeReference(model.glyph)
   const showGuide = guide && (model.writingMode === 'trace' || model.rejected >= 3)
   return <section className={styles.panel}>
+    <section aria-label="Phạm vi khung luyện viết" role="note" className={styles.stackSmall}>
+      <strong>Khung BA luyện viết</strong>
+      <span className={styles.muted}>Đây là giao diện FE theo các chế độ luyện. Chấm nét, XP, mastery và lưu lượt sẽ nối sau khi có contract Backend.</span>
+    </section>
     {assignment ? <p>Bài giao: <strong>{assignment.title}</strong> · Hoàn thành {model.doneItems.length}/{model.assignedTargets.length} chữ</p> : <div className={styles.grid}>
       <Select label="Loại chữ" value={model.writingKind} onChange={model.changeWritingKind}>
         <option value="kana">Kana</option><option value="kanji">Kanji</option><option value="word">Viết cả từ</option>
@@ -48,7 +52,12 @@ function WritingPage({model, assignment, href}) {
         {model.paths.map((line,index) => <polyline key={index} points={line.map(([x,y]) => x + ',' + y).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />)}
       </svg>
     </div>
-    <p role="status" className={styles.writingPrompt}>{model.message} Nét quá ngắn: {model.rejected}.</p>
+    <div className={styles.row} aria-label="Trạng thái lượt viết">
+      <Badge>Nét đã ghi: {model.paths.length}</Badge>
+      <Badge>Nét lỗi: {model.rejected}</Badge>
+      {showGuide && <Badge tone="warning">Đang hiện gợi ý nét</Badge>}
+    </div>
+    <p role="status" className={styles.writingPrompt}>{model.message || 'Viết từng nét trong ô.'} Nét quá ngắn: {model.rejected}.</p>
     <div className={styles.writingActions}><Button variant="secondary" onClick={model.clearWriting}>Xóa nét và thử lại</Button><Button onClick={model.finishWriting}>Hoàn tất lượt viết</Button>
       <a className={styles.links} href={href('practice','kana')}>Về bảng chữ</a></div>
   </section>
