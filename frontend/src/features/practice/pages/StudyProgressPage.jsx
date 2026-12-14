@@ -1,7 +1,24 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
+import { practiceHref } from '../model/paths.js'
 import styles from '../Practice.module.css'
+
+const QUIZ_LEVELS = new Set(['N5', 'N4'])
+
+function quizHref(href, item) {
+  if (!QUIZ_LEVELS.has(item.level_code) || !['KANJI', 'WORD'].includes(item.item_type)) return null
+  const mode = item.item_type === 'KANJI' ? 'KANJI_MEANING' : 'WORD_MEANING'
+  return practiceHref(href, 'quiz', { type: 'vocabulary', mode, level: item.level_code })
+}
+
+function reviewHref(href, item) {
+  if (item.item_type === 'KANA') return practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })
+  if (item.item_type === 'GRAMMAR' && QUIZ_LEVELS.has(item.level_code))
+    return practiceHref(href, 'grammar', { item: item.item_id, level: item.level_code, status: 'DUE' })
+  if (item.item_type === 'GRAMMAR') return null
+  return quizHref(href, item)
+}
 
 function Summary({ data, href }) {
   return <div className={styles.grid}>
@@ -37,13 +54,15 @@ function Review({ items, href }) {
   if (!items.length) return <AsyncState state="empty" title="Hôm nay bạn không có mục đến hạn" />
   const visible = kind ? items.filter((item) => item.item_type === kind) : items
   const word = items.find((item) => item.item_type === 'KANJI' || item.item_type === 'WORD')
+  const wordReview = word && quizHref(href, word)
   return <section className={styles.panel}>
     <div className={styles.headerActions}>
       <h2>Mục cần ôn</h2>
       <div className={styles.row}>
-        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink} href={href('practice', 'quiz')}>Ôn Kana đến hạn</a>}
-        {word && <a className={styles.secondaryLink} href={href('practice', 'quiz') + '?type=vocabulary&level=' + word.level_code}>
-          Ôn Kanji và từ vựng</a>}
+        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink}
+          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</a>}
+        {wordReview && <a className={styles.secondaryLink} href={wordReview}>
+          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>}
       </div>
     </div>
     <div className={styles.row} role="group" aria-label="Loại mục cần ôn">
@@ -58,11 +77,13 @@ function Review({ items, href }) {
           <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
           <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
         </div>
-        {item.item_type === 'GRAMMAR' && <a href={href('practice', 'grammar') + '?' + new URLSearchParams({
-          item: item.item_id, level: item.level_code, status: 'DUE',
-        })}>Ôn điểm ngữ pháp</a>}
+        {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
+          {item.item_type === 'KANA' ? 'Ôn Kana · chọn bảng' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
+            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
+          : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>
+    {items.length >= 100 && <p className={styles.muted} role="status">Danh sách ôn hôm nay hiển thị tối đa 100 mục.</p>}
   </section>
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveQuizSettings, vocabularyModes } from '../src/features/practice/model/quizSettings.js'
+import { practiceHref } from '../src/features/practice/model/paths.js'
 import { startQuiz } from '../src/features/practice/api/kanaQuizApi.js'
 import { parsePortalRoute } from '../src/app/portalRoutes.js'
 
@@ -152,4 +153,16 @@ test('T21: role routing hiện hữu không được cấp quyền bởi quiz se
   assert.equal(parsePortalRoute('/guest/practice/quiz').permitted, false)
   assert.equal(parsePortalRoute('/learner/practice/quiz').permitted, true)
   assert.equal(parsePortalRoute('/teacher/practice/quiz').permitted, true)
+})
+
+test('R01: review links preserve Kana choice and vocabulary type/level', () => {
+  const href = (flow, screen) => '/learner/' + flow + '/' + screen
+  assert.equal(practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' }),
+    '/learner/practice/quiz?type=kana&mode=READ')
+  assert.equal(practiceHref(href, 'quiz', { type: 'vocabulary', mode: 'KANJI_MEANING', level: 'N4' }),
+    '/learner/practice/quiz?type=vocabulary&mode=KANJI_MEANING&level=N4')
+  assert.equal(practiceHref(href, 'quiz', { type: 'vocabulary', mode: 'WORD_MEANING', level: 'N4' }),
+    '/learner/practice/quiz?type=vocabulary&mode=WORD_MEANING&level=N4')
+  assert.equal(practiceHref(href, 'grammar', { item: '42', level: 'N4', status: 'DUE' }),
+    '/learner/practice/grammar?item=42&level=N4&status=DUE')
 })
