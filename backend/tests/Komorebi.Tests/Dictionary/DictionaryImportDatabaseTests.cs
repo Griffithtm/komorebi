@@ -96,6 +96,37 @@ public sealed class DictionaryImportDatabaseTests
         Assert.Equal(true, await ScalarAsync($"SELECT meaning_vi_verified FROM study_item WHERE item_id = {itemId}"));
     }
 
+    [DatabaseFact]
+    public async Task TopicsAreCreatedLastReorderedAndAssignOnlySameLevelItems()
+    {
+        var import = Service<IDictionaryImport>();
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var staffId = await StaffIdAsync();
+        var first = await editor.CreateTopicAsync("Test chủ đề A", "N4", default);
+        var second = await editor.CreateTopicAsync("Test chủ đề B", "N4", default);
+        var others = (await reader.ListTopicsAsync("N4", default)).Select(topic => long.Parse(topic.Id))
+            .Where(id => id != first && id != second);
+
+        Assert.True(await editor.ReorderTopicsAsync("N4", [second, first, .. others], default));   // đổi chỗ hai chủ đề vừa tạo, lên đầu
+        Assert.False(await editor.ReorderTopicsAsync("N4", [second], default));   // thiếu chủ đề của cấp
+        var order = (await reader.ListTopicsAsync("N4", default)).Take(2).Select(topic => (topic.Id, topic.SortOrder));
+        Assert.Equal([(second.ToString(), (short)1), (first.ToString(), (short)2)], order);
+
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            "kind,text,level,meaning_vi,stroke_count\nKANJI,鶴,N4,hạc,21\nKANJI,亀,N4,rùa,11\nKANJI,鳩,N5,bồ câu,13")), "test.csv"), staffId, default);
+        var crane = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '鶴'"))!;
+        var turtle = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '亀'"))!;
+        var n5Item = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '鳩'"))!;
+
+        await Assert.ThrowsAsync<DictionaryTopicLevelMismatchException>(() => editor.AssignTopicAsync(first, [crane, n5Item], staffId, default));
+        Assert.Null(await ScalarAsync($"SELECT topic_id FROM study_item WHERE item_id = {crane} AND topic_id = {first}"));   // không gán mục nào
+        Assert.True(await editor.AssignTopicAsync(first, [crane, turtle], staffId, default));
+        Assert.Equal(2, (await reader.ListTopicsAsync("N4", default)).Single(topic => topic.Id == first.ToString()).ItemCount);
+        Assert.Equal(("TOPIC", first.ToString()), (await editor.ListChangesAsync(crane, default))!
+            .Select(change => (change.FieldName, change.NewValue)).First());
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 

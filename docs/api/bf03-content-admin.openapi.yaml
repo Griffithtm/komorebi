@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi · Quản lý nội dung từ điển (Content Manager)
-  version: 0.2.0
+  version: 0.2.1
   description: >
     Nhập kanji và từ từ file, sửa mục từ kèm lịch sử, quản lý chủ đề (FR-206, FR-207, FR-210;
     BR-19, BR-20). Spec: specs/010-bf03-dictionary-content/spec.md. Mọi endpoint cần phiên đăng nhập
@@ -129,6 +129,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidEdit' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics/{topic_id}:
     parameters:
@@ -156,6 +157,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/TopicNotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics/order:
     put:
@@ -197,6 +199,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics/{topic_id}/items:
     parameters:
@@ -231,8 +234,13 @@ paths:
         '400': { $ref: '#/components/responses/InvalidEdit' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '404':
+          description: TOPIC_NOT_FOUND (không có chủ đề) hoặc DICTIONARY_ITEM_NOT_FOUND (một mã không phải kanji hoặc từ).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '409': { $ref: '#/components/responses/TopicLevelMismatch' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
 components:
   parameters:

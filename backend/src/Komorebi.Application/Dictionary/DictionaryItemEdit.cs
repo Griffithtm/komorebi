@@ -139,4 +139,19 @@ public interface IDictionaryEditor
 
     /// <returns>Lịch sử mới nhất trước; null nếu không có kanji hoặc từ mang mã này.</returns>
     Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken);
+
+    /// <summary>Tạo chủ đề ở cuối thứ tự của cấp (R-14).</summary>
+    /// <returns>Mã chủ đề mới.</returns>
+    Task<long> CreateTopicAsync(string name, string level, CancellationToken cancellationToken);
+
+    /// <returns>false nếu không có chủ đề này.</returns>
+    Task<bool> RenameTopicAsync(long topicId, string name, CancellationToken cancellationToken);
+
+    /// <summary>Lưu thứ tự mới cho cả cấp trong một giao dịch (R-15).</summary>
+    /// <returns>false nếu danh sách không đúng và đủ các chủ đề của cấp.</returns>
+    Task<bool> ReorderTopicsAsync(string level, IReadOnlyList<long> topicIds, CancellationToken cancellationToken);
+
+    /// <summary>Gán nhiều mục vào một chủ đề (R-16): có một mục sai thì không gán mục nào.</summary>
+    /// <returns>false nếu có mã không phải kanji hoặc từ.</returns>
+    Task<bool> AssignTopicAsync(long topicId, IReadOnlyList<long> itemIds, long staffId, CancellationToken cancellationToken);
 }

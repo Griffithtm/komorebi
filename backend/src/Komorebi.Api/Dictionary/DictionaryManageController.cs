@@ -94,6 +94,105 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
             Ok(new DictionaryChangeList(await editor.ListChangesAsync(id, cancellationToken) ?? throw ItemNotFound())));
     }
 
+    /// <summary>Tạo chủ đề ở cuối thứ tự của cấp (FR-210, R-14).</summary>
+    [HttpPost("topics")]
+    [ProducesResponseType<DictionaryTopic>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> CreateTopic([FromBody] CreateTopicRequest? request, CancellationToken cancellationToken)
+    {
+        var name = TopicName(request?.Name);
+        var level = Level(request?.Level);
+        return await WithStore(async () =>
+        {
+            var topicId = await editor.CreateTopicAsync(name, level, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, await TopicAsync(topicId, cancellationToken));
+        });
+    }
+
+    /// <summary>Đổi tên chủ đề (FR-210).</summary>
+    [HttpPatch("topics/{topic_id}")]
+    [ProducesResponseType<DictionaryTopic>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RenameTopic([FromRoute(Name = "topic_id")] string topicId, [FromBody] RenameTopicRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadId(topicId, out var id)) throw TopicNotFound();
+        var name = TopicName(request?.Name);
+        return await WithStore(async () =>
+        {
+            if (!await editor.RenameTopicAsync(id, name, cancellationToken)) throw TopicNotFound();
+            return Ok(await TopicAsync(id, cancellationToken));
+        });
+    }
+
+    /// <summary>Lưu thứ tự chủ đề của một cấp trong một giao dịch (FR-210, R-15).</summary>
+    [HttpPut("topics/order")]
+    [ProducesResponseType<DictionaryTopicList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ReorderTopics([FromBody] ReorderTopicsRequest? request, CancellationToken cancellationToken)
+    {
+        var level = Level(request?.Level);
+        var topicIds = Ids(request?.TopicIds, "topic_ids", 1000);
+        return await WithStore(async () =>
+        {
+            if (!await editor.ReorderTopicsAsync(level, topicIds, cancellationToken))
+                throw new ApiFailureException(409, "TOPIC_ORDER_MISMATCH", "Danh sách phải có đúng và đủ các chủ đề của cấp.");
+            return Ok(new DictionaryTopicList(await reader.ListTopicsAsync(level, cancellationToken)));
+        });
+    }
+
+    /// <summary>Gán nhiều kanji hoặc từ vào một chủ đề (FR-210, R-16). Có một mục sai thì không gán mục nào.</summary>
+    [HttpPost("topics/{topic_id}/items")]
+    [ProducesResponseType<DictionaryTopic>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> AssignTopic([FromRoute(Name = "topic_id")] string topicId, [FromBody] AssignTopicRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadId(topicId, out var id)) throw TopicNotFound();
+        var itemIds = Ids(request?.ItemIds, "item_ids", 200);
+        return await WithStore(async () =>
+        {
+            if (!await editor.AssignTopicAsync(id, itemIds, AccountSession.UserId(User), cancellationToken)) throw ItemNotFound();
+            return Ok(await TopicAsync(id, cancellationToken));
+        });
+    }
+
+    // Trả chủ đề cùng dạng danh sách công khai GET /dictionary/topics (có item_count).
+    private async Task<DictionaryTopic> TopicAsync(long topicId, CancellationToken cancellationToken)
+    {
+        var id = topicId.ToString(CultureInfo.InvariantCulture);
+        return (await reader.ListTopicsAsync(null, cancellationToken)).FirstOrDefault(topic => topic.Id == id) ?? throw TopicNotFound();
+    }
+
+    private static string TopicName(string? value) =>
+        value?.Trim() is { Length: >= 1 and <= 100 } name ? name : throw InvalidEdit("Tên chủ đề cần từ 1 đến 100 ký tự.");
+
+    private static string Level(string? value) =>
+        value is "N5" or "N4" ? value : throw InvalidEdit("level chỉ nhận N5 hoặc N4.");
+
+    private static long[] Ids(IReadOnlyList<string?>? values, string name, int max)
+    {
+        if (values is null || values.Count < 1 || values.Count > max) throw InvalidEdit($"{name} cần từ 1 đến {max} mã.");
+        var ids = values.Select(value => TryReadId(value ?? "", out var id) ? id : throw InvalidEdit($"{name} có mã không hợp lệ.")).ToArray();
+        return ids.Distinct().Count() == ids.Length ? ids : throw InvalidEdit($"{name} có mã trùng nhau.");
+    }
+
     // Đổi lỗi từ tầng CSDL thành mã lỗi HTTP trong hợp đồng.
     private async Task<IActionResult> WithStore(Func<Task<IActionResult>> operation)
     {
@@ -107,7 +206,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         }
         catch (DictionaryTopicNotFoundException)
         {
-            throw new ApiFailureException(404, "TOPIC_NOT_FOUND", "Không có chủ đề này.");
+            throw TopicNotFound();
         }
         catch (DictionaryTopicLevelMismatchException exception)
         {
@@ -133,6 +232,12 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     private static ApiFailureException InvalidEdit(string message) => new(400, "INVALID_DICTIONARY_EDIT", message);
 
     private static ApiFailureException ItemNotFound() => new(404, "DICTIONARY_ITEM_NOT_FOUND", "Không tìm thấy mục từ.");
+
+    private static ApiFailureException TopicNotFound() => new(404, "TOPIC_NOT_FOUND", "Không có chủ đề này.");
 }
 
 public sealed record DictionaryChangeList(IReadOnlyList<DictionaryItemChange> Items);
+public sealed record CreateTopicRequest(string? Name, string? Level);
+public sealed record RenameTopicRequest(string? Name);
+public sealed record ReorderTopicsRequest(string? Level, IReadOnlyList<string?>? TopicIds);
+public sealed record AssignTopicRequest(IReadOnlyList<string?>? ItemIds);
