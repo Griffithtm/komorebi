@@ -34,7 +34,8 @@ export function GrammarExercises({ id, version, reload, href }) {
             {correction?.correct_option_no === option.option_no && <strong> · Đúng</strong>}
           </label>)}
           {correction?.explanation && <p>{correction.explanation}</p>}
-          <a href={reportHref(href, 'question', question.id, `Bài tập ngữ pháp · câu ${index + 1}`)}>Báo lỗi câu này</a>
+          {/* Chỉ hiện sau khi nộp: rời trang lúc đang làm sẽ mất các đáp án đã chọn */}
+          {result && <a href={reportHref(href, 'question', question.id, `Bài tập ngữ pháp · câu ${index + 1}`)}>Báo lỗi câu này</a>}
         </fieldset>
       })}
       {submitError && <p role="alert">{submitError.message}</p>}
