@@ -36,7 +36,7 @@ export function DictionaryEditorPage() {
           <TextField name="q" label="Từ khóa" type="search" required hint="Nhật, kana, romaji, tiếng Việt hoặc âm Hán-Việt" />
           <Button type="submit" variant="secondary">Tìm</Button>
         </form>
-        {results.state === 'loading' && <AsyncState state="loading" />}
+        {results.state === 'loading' && !results.data && <AsyncState state="loading" />}
         {results.state === 'error' && <RequestError request={results} />}
         {results.state === 'ready' && !results.data.items.length && <AsyncState state="empty" title="Không tìm thấy mục từ" />}
         {results.data?.has_more && <p className={styles.hint}>Chỉ hiện 20 mục đầu. Gõ cụ thể hơn để tìm mục khác.</p>}
@@ -137,9 +137,9 @@ function ItemEditor({ id, onSaved }) {
         <div><Button type="submit" disabled={state.saving}>{state.saving ? 'Đang lưu…' : 'Lưu mục từ'}</Button></div>
       </form>
       <h3>Lịch sử sửa</h3>
-      {changes.state === 'loading' && <AsyncState state="loading" />}
+      {changes.state === 'loading' && !changes.data && <AsyncState state="loading" />}
       {changes.state === 'error' && <RequestError request={changes} />}
-      {changes.state === 'ready' && (changes.data.items.length ? (
+      {changes.data && (changes.data.items.length ? (
         <Table caption="Thay đổi mục từ, mới nhất trước" columns={[
           { key: 'time', label: 'Thời gian' }, { key: 'field', label: 'Trường' }, { key: 'old_value', label: 'Trước' },
           { key: 'new_value', label: 'Sau' }, { key: 'who', label: 'Người sửa' },

@@ -40,13 +40,30 @@ export function dictionaryChangesPath(id) {
   return id ? `${basePath}/manage/items/${encodeURIComponent(id)}/changes` : null
 }
 
+function sendManage(path, method, body) {
+  return httpClient(`${basePath}/manage${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+}
+
 // Trả về mục sau khi sửa, cùng dạng GET /items/{id}.
 export function updateDictionaryItem(id, changes) {
-  return httpClient(`${basePath}/manage/items/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(changes),
-  })
+  return sendManage(`/items/${encodeURIComponent(id)}`, 'PATCH', changes)
+}
+
+export function createTopic(name, level) {
+  return sendManage('/topics', 'POST', { name, level })
+}
+
+export function renameTopic(id, name) {
+  return sendManage(`/topics/${encodeURIComponent(id)}`, 'PATCH', { name })
+}
+
+// topic_ids phải đủ mọi chủ đề của cấp, theo thứ tự mới.
+export function reorderTopics(level, topicIds) {
+  return sendManage('/topics/order', 'PUT', { level, topic_ids: topicIds })
+}
+
+export function assignToTopic(id, itemIds) {
+  return sendManage(`/topics/${encodeURIComponent(id)}/items`, 'POST', { item_ids: itemIds })
 }
 
 // Câu hỏi gửi question_id, đề gửi exam_id; kanji, từ và điểm ngữ pháp cùng bảng mục học nên gửi item_id.
