@@ -3,6 +3,7 @@ import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../sh
 import { dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem } from '../api/catalogApi.js'
 import { itemChanges, onlyChanged } from '../model/itemChanges.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
+import { ErrorState } from './PublicDictionaryPage.jsx'
 import styles from './Dictionary.module.css'
 
 const fieldLabels = {
@@ -12,10 +13,6 @@ const fieldLabels = {
 }
 const verifiedText = { true: 'đã kiểm', false: 'chưa kiểm' }
 const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
-
-function RequestError({ request }) {
-  return <AsyncState state="error" description={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />
-}
 
 // Content Manager tìm một kanji hoặc từ, sửa và lưu ngay, xem lịch sử sửa (R-11 đến R-13).
 export function DictionaryEditorPage() {
@@ -37,7 +34,7 @@ export function DictionaryEditorPage() {
           <Button type="submit" variant="secondary">Tìm</Button>
         </form>
         {results.state === 'loading' && !results.data && <AsyncState state="loading" />}
-        {results.state === 'error' && <RequestError request={results} />}
+        {results.state === 'error' && <ErrorState request={results} />}
         {results.state === 'ready' && !results.data.items.length && <AsyncState state="empty" title="Không tìm thấy mục từ" />}
         {results.data?.has_more && <p className={styles.hint}>Chỉ hiện 20 mục đầu. Gõ cụ thể hơn để tìm mục khác.</p>}
         <ul className={styles.list}>
@@ -64,7 +61,7 @@ function ItemEditor({ id, onSaved }) {
   const entry = saved ?? detail.data
   const topics = useCatalogRequest(entry ? dictionaryTopicsPath(entry.item.level) : null)
 
-  if (!entry) return <section className={styles.panel}>{detail.state === 'error' ? <RequestError request={detail} /> : <AsyncState state="loading" />}</section>
+  if (!entry) return <section className={styles.panel}>{detail.state === 'error' ? <ErrorState request={detail} /> : <AsyncState state="loading" />}</section>
   const { item } = entry
 
   async function save(event) {
@@ -138,7 +135,7 @@ function ItemEditor({ id, onSaved }) {
       </form>
       <h3>Lịch sử sửa</h3>
       {changes.state === 'loading' && !changes.data && <AsyncState state="loading" />}
-      {changes.state === 'error' && <RequestError request={changes} />}
+      {changes.state === 'error' && <ErrorState request={changes} />}
       {changes.data && (changes.data.items.length ? (
         <Table caption="Thay đổi mục từ, mới nhất trước" columns={[
           { key: 'time', label: 'Thời gian' }, { key: 'field', label: 'Trường' }, { key: 'old_value', label: 'Trước' },

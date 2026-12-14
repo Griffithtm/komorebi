@@ -64,7 +64,7 @@ export function DictionaryReportsPage({ preset, href }) {
         : <p><a href={href('dictionary', 'search')}>Tìm mục từ cần báo lỗi</a></p>}
       <section className={styles.panel}>
         <h2>Báo lỗi của tôi</h2>
-        {request.state === 'loading' && <AsyncState state="loading" />}
+        {request.state === 'loading' && !request.data && <AsyncState state="loading" />}
         {request.state === 'error' && <AsyncState state="error" description={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
         {request.state === 'ready' && !reports.length && <AsyncState state="empty" title="Chưa có báo lỗi" />}
         {reports.length > 0 && (

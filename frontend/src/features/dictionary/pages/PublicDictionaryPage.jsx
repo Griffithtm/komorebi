@@ -11,7 +11,8 @@ function LevelField(props) {
   return <Select label="Cấp JLPT" name="level" {...props}><option value="">Mọi cấp</option><option>N5</option><option>N4</option></Select>
 }
 
-function ErrorState({ request }) {
+// Khối báo lỗi kèm nút Thử lại, dùng chung cho các màn từ điển.
+export function ErrorState({ request }) {
   return <AsyncState state="error" description={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />
 }
 

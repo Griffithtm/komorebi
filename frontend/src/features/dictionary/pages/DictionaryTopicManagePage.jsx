@@ -2,11 +2,8 @@ import { useState } from 'react'
 import { AsyncState, Button, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { assignToTopic, createTopic, dictionaryItemsPath, dictionaryTopicsPath, renameTopic, reorderTopics } from '../api/catalogApi.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
+import { ErrorState } from './PublicDictionaryPage.jsx'
 import styles from './Dictionary.module.css'
-
-function RequestError({ request }) {
-  return <AsyncState state="error" description={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />
-}
 
 // Content Manager quản lý chủ đề của một cấp: tạo, đổi tên, đổi thứ tự, gán kanji và từ (R-14 đến R-16).
 export function DictionaryTopicManagePage() {
@@ -16,10 +13,12 @@ export function DictionaryTopicManagePage() {
   const topics = useCatalogRequest(dictionaryTopicsPath(level))
   const list = topics.data?.items ?? []
   const topic = list.find((item) => item.id === selected) ?? list[0]
+  // Đang lưu hoặc danh sách đang tải lại: thứ tự trên màn có thể chưa mới, nên khóa thao tác để không gửi thứ tự cũ.
+  const busy = state.saving || topics.state === 'loading'
 
   // Mọi thao tác sửa đi qua đây: khóa nút khi đang lưu, báo kết quả, rồi tải lại danh sách chủ đề.
   async function run(action, notice) {
-    if (state.saving) return false
+    if (busy) return false
     setState({ saving: true })
     try {
       await action()
@@ -58,8 +57,8 @@ export function DictionaryTopicManagePage() {
           <option>N5</option><option>N4</option>
         </Select>
         <form className={styles.inlineForm} onSubmit={create}>
-          <TextField name="name" label={`Tên chủ đề mới (thêm vào cuối ${level})`} required maxLength={100} disabled={state.saving} />
-          <Button type="submit" disabled={state.saving}>Thêm chủ đề</Button>
+          <TextField name="name" label={`Tên chủ đề mới (thêm vào cuối ${level})`} required maxLength={100} disabled={busy} />
+          <Button type="submit" disabled={busy}>Thêm chủ đề</Button>
         </form>
         {state.error && <p role="alert">{state.error}</p>}
         {state.notice && <p role="status">{state.notice}</p>}
@@ -67,15 +66,15 @@ export function DictionaryTopicManagePage() {
       <section className={styles.panel}>
         <h2>Thứ tự chủ đề {level}</h2>
         {topics.state === 'loading' && !topics.data && <AsyncState state="loading" />}
-        {topics.state === 'error' && <RequestError request={topics} />}
+        {topics.state === 'error' && <ErrorState request={topics} />}
         {topics.data && !list.length && <AsyncState state="empty" title={`Chưa có chủ đề ${level}`} />}
         {list.map((item, index) => (
           // key gồm tên để ô tên nạp lại sau khi đổi tên hoặc tải lại
           <form key={item.id + item.name} className={styles.inlineForm} onSubmit={(event) => rename(event, item)}>
-            <TextField name="name" label={`${index + 1}. ${item.item_count} mục`} defaultValue={item.name} required maxLength={100} disabled={state.saving} />
-            <Button type="submit" variant="secondary" disabled={state.saving}>Đổi tên</Button>
-            <Button variant="text" aria-label={`Đưa ${item.name} lên`} disabled={state.saving || index === 0} onClick={() => move(index, -1)}>Lên</Button>
-            <Button variant="text" aria-label={`Đưa ${item.name} xuống`} disabled={state.saving || index === list.length - 1} onClick={() => move(index, 1)}>Xuống</Button>
+            <TextField name="name" label={`${index + 1}. ${item.item_count} mục`} defaultValue={item.name} required maxLength={100} disabled={busy} />
+            <Button type="submit" variant="secondary" disabled={busy}>Đổi tên</Button>
+            <Button variant="text" aria-label={`Đưa ${item.name} lên`} disabled={busy || index === 0} onClick={() => move(index, -1)}>Lên</Button>
+            <Button variant="text" aria-label={`Đưa ${item.name} xuống`} disabled={busy || index === list.length - 1} onClick={() => move(index, 1)}>Xuống</Button>
             <Button variant="text" aria-current={item.id === topic?.id} onClick={() => setSelected(item.id)}>Xem mục</Button>
           </form>
         ))}
@@ -109,7 +108,7 @@ function TopicItems({ topic, onAssigned }) {
     <section className={styles.panel}>
       <h2>Mục trong "{topic.name}"</h2>
       {members.state === 'loading' && !members.data && <AsyncState state="loading" />}
-      {members.state === 'error' && <RequestError request={members} />}
+      {members.state === 'error' && <ErrorState request={members} />}
       {members.data && (members.data.items.length ? (
         <Table caption={`Kanji và từ thuộc ${topic.name}`} columns={[{ key: 'text', label: 'Mục từ' }, { key: 'meaning_vi', label: 'Nghĩa' }]}
           rows={members.data.items.map((item) => ({ ...item, text: <span lang="ja">{item.text}</span> }))} />
@@ -122,7 +121,7 @@ function TopicItems({ topic, onAssigned }) {
       </form>
       {state.error && <p role="alert">{state.error}</p>}
       {state.notice && <p role="status">{state.notice}</p>}
-      {results.state === 'error' && <RequestError request={results} />}
+      {results.state === 'error' && <ErrorState request={results} />}
       {results.state === 'ready' && !results.data.items.length && <AsyncState state="empty" title="Không tìm thấy mục từ" />}
       <ul className={styles.list}>
         {results.data?.items.map((item) => (

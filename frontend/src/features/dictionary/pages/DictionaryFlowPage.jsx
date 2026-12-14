@@ -33,7 +33,7 @@ function CreditsPage() {
   return (
     <article className={styles.panel}>
       <h2>Thông tin nguồn dữ liệu</h2>
-      <p>Câu ví dụ từ điển hiển thị nguồn ngay dưới từng câu. Bản xem trước biên tập sử dụng tư liệu minh họa nội bộ.</p>
+      <p>Câu ví dụ từ điển hiển thị nguồn ngay dưới từng câu.</p>
       <ul>
         <li>Mẫu nét Kana và Kanji từ <a href="https://github.com/KanjiVG/kanjivg/releases/tag/r20250816">KanjiVG r20250816</a>, © Ulrich Apel, theo <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. File SVG gốc được giữ nguyên.</li>
         <li>Âm thanh mẫu do nhóm tạo bằng Open JTalk và chuyển sang MP3. Giọng HTS Mei do MMDAgent Project Team phát hành, © 2009–2013 Department of Computer Science, Nagoya Institute of Technology, theo <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</li>
