@@ -32,16 +32,6 @@ export function saveCatalog(catalog) {
   }
 }
 
-function normal(value) {
-  return String(value ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim()
-}
-
-export function searchEntries(entries, { query = '', kind = '', level = '' }) {
-  const needle = normal(query)
-  return entries.filter((entry) => (!kind || entry.kind === kind) && (!level || entry.level === level) &&
-    (!needle || [entry.text, entry.reading, entry.romaji, entry.meaning, entry.han].some((value) => normal(value).includes(needle))))
-}
-
 export function reportQuery(search = '') {
   const params = new URLSearchParams(search)
   const kind = params.get('kind')
