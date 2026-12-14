@@ -13,7 +13,7 @@ Một task một phiên AI. Xong task nào đánh dấu `[x]`, ghi commit. Sửa
 
 ## Backend (`backend/src`, test ở `backend/tests/Komorebi.Tests/Dictionary/`)
 
-- [ ] T002. Nhập file (R-07 đến R-10): `POST /dictionary/manage/imports`. Đọc CSV/JSON, kiểm từng dòng, khớp mục đã có, bỏ trường đã sửa tay (tra `item_change` MANUAL) và nghĩa đã xác nhận, giữ N5, ghi `item_change` IMPORT, một giao dịch. Test bằng `import-sample.csv`. ~1,5 giờ.
+- [x] T002. Nhập file (R-07 đến R-10): `POST /dictionary/manage/imports`. Đọc CSV/JSON, kiểm từng dòng, khớp mục đã có, bỏ trường đã sửa tay (tra `item_change` MANUAL) và nghĩa đã xác nhận, giữ N5, ghi `item_change` IMPORT, một giao dịch. Test bằng `import-sample.csv`. ~1,5 giờ.
 - [ ] T003. Sửa mục và lịch sử (R-11 đến R-13): `PATCH /dictionary/manage/items/{id}`, `GET …/changes`. Ghi `item_change` MANUAL từng trường. ~1 giờ.
 - [ ] T004. Chủ đề (R-14 đến R-16): tạo, đổi tên, sắp thứ tự (đổi `sort_order` trong một giao dịch, tránh vướng `uq_topic_sort`), gán mục cùng cấp. ~1 giờ.
 - [ ] T005. Kiểm quyền (R-17): mỗi endpoint quản lý một ca không đăng nhập (401) và một ca tài khoản Learner (403). ~30 phút.
@@ -36,7 +36,7 @@ Một task một phiên AI. Xong task nào đánh dấu `[x]`, ghi commit. Sửa
 
 | Task | Commit / PR | Test | Ghi chú |
 |---|---|---|---|
-| | | | |
+| T002 | commit "feat(bf03): import dictionary items from CSV or JSON" | `DictionaryImportFileTests` 15 ca (dotnet test 19/19 đạt). Chạy thật trên PostgreSQL 14/12: nhập `import-sample.csv` → `created 4`, dòng 3 `INVALID_LEVEL`, dòng 6 `MISSING_FIELD`; nhập lại → `created 0`; không đăng nhập → 401; file .txt → 400 `INVALID_IMPORT_FILE`; 山道 N4 → N5 (R-09), 学 file ghi N4 vẫn giữ N5; Hán-Việt sửa tay và nghĩa đã xác nhận không bị ghi đè (`protected_fields 1`, R-08); `item_change` có dòng IMPORT cho từng trường (R-10) | Thêm mã lỗi dòng `TEXT_TOO_LONG` (spec 0.2.1). Ca 403 (tài khoản Learner) làm ở T005 |
 
 ## Escape Hatch
 

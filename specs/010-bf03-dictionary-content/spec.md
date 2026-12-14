@@ -76,7 +76,7 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 
 ### Mã lỗi từng dòng
 
-`MISSING_FIELD`, `INVALID_KIND`, `INVALID_LEVEL`, `INVALID_NUMBER`, `TOPIC_NOT_FOUND`, `TOPIC_LEVEL_MISMATCH`, `DUPLICATE_IN_FILE`, `FIELD_NOT_ALLOWED` (ví dụ `onyomi` ở dòng `WORD`).
+`MISSING_FIELD`, `INVALID_KIND`, `INVALID_LEVEL`, `INVALID_NUMBER`, `TEXT_TOO_LONG` (dài hơn cột trong CSDL), `TOPIC_NOT_FOUND`, `TOPIC_LEVEL_MISMATCH`, `DUPLICATE_IN_FILE`, `FIELD_NOT_ALLOWED` (ví dụ `onyomi` ở dòng `WORD`).
 
 ## 6. Lỗi
 
@@ -146,3 +146,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 |---|---|---|
 | 0.1.0 | 14/12/2026 | Bản đầu: ghi lại phần đã làm, chốt hợp đồng phần Content Manager |
 | 0.2.0 | 14/12/2026 | Đối chiếu lại requirement v1.3: R-02 đến R-06 chuyển "Một phần" (thiếu mức thuộc, % chủ đề, gợi ý, Guest xem từ, báo lỗi câu hỏi/đề/ngữ pháp, phía Admin); thêm câu hỏi mở 2–4 và chốt cả ba theo đề xuất (Công Thành, 14/12) |
+| 0.2.1 | 14/12/2026 | Khi làm T002: thêm mã lỗi dòng `TEXT_TOO_LONG` (giá trị dài hơn cột CSDL) |

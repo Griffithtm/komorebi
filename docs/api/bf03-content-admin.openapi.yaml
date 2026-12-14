@@ -261,7 +261,7 @@ components:
         row: { type: integer, minimum: 1, description: Số dòng dữ liệu, không tính dòng tiêu đề, example: 3 }
         error_code:
           type: string
-          enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED]
+          enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TEXT_TOO_LONG, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED]
         message: { type: string, example: Cấp chỉ nhận N5 hoặc N4. }
     Example:
       type: object

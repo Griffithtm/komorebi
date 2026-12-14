@@ -1,0 +1,239 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace Komorebi.Application.Dictionary;
+
+/// <summary>
+/// Bước 1 của nhập file (R-07): đọc CSV hoặc JSON rồi kiểm từng dòng. Chưa đụng CSDL.
+/// Dòng hợp lệ đi tiếp vào CSDL; dòng lỗi nằm trong báo cáo.
+/// </summary>
+public static class DictionaryImportFile
+{
+    public const int MaxBytes = 2 * 1024 * 1024;
+    public const int MaxRows = 2000;
+
+    private static readonly string[] AllColumns =
+    [
+        "kind", "text", "level", "meaning_vi", "reading", "stroke_count", "topic_id",
+        "onyomi", "kunyomi", "han_viet", "radical", "furigana", "part_of_speech", "meaning_en",
+    ];
+
+    private static readonly string[] KanjiOnlyColumns = ["stroke_count", "onyomi", "kunyomi", "han_viet", "radical"];
+    private static readonly string[] WordOnlyColumns = ["reading", "furigana", "part_of_speech"];
+
+    // Độ dài tối đa = độ dài cột trong CSDL (db/migration/V001__init.sql).
+    private static readonly Dictionary<string, int> MaxLengths = new()
+    {
+        ["text"] = 100, ["reading"] = 40, ["onyomi"] = 100, ["kunyomi"] = 100, ["han_viet"] = 100,
+        ["radical"] = 10, ["furigana"] = 200, ["part_of_speech"] = 50, ["meaning_en"] = 300,
+    };
+
+    // Các cột tùy chọn được ghi thẳng vào cột cùng tên của study_item.
+    public static readonly string[] OptionalColumns =
+        ["stroke_count", "onyomi", "kunyomi", "han_viet", "radical", "furigana", "part_of_speech", "meaning_en"];
+
+    public static DictionaryImportParse Parse(Stream file, string fileName)
+    {
+        var records = Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".csv" => ReadCsv(file),
+            ".json" => ReadJson(file),
+            _ => throw new InvalidImportFileException("Chỉ nhận file .csv hoặc .json."),
+        };
+        if (records.Count == 0) throw new InvalidImportFileException("File không có dòng dữ liệu.");
+        if (records.Count > MaxRows) throw new InvalidImportFileException($"File có quá {MaxRows} dòng.");
+
+        var rows = new List<DictionaryImportRow>();
+        var errors = new List<DictionaryImportError>();
+        var keysSeen = new HashSet<string>();
+        for (var index = 0; index < records.Count; index++)
+        {
+            var rowNumber = index + 1;
+            DictionaryImportRow? row = null;
+            var error = records[index] is { } record
+                ? CheckRow(rowNumber, record, out row)
+                : new DictionaryImportError(rowNumber, "MISSING_FIELD", "Số cột của dòng khác dòng tiêu đề.");
+            if (error is null && !keysSeen.Add($"{row!.Kind}|{row.Text}|{row.Reading}"))
+                error = new DictionaryImportError(rowNumber, "DUPLICATE_IN_FILE", "Mục này đã xuất hiện ở dòng trước trong file.");
+
+            if (error is null) rows.Add(row!);
+            else errors.Add(error);
+        }
+
+        return new DictionaryImportParse(records.Count, rows, errors);
+    }
+
+    private static DictionaryImportError? CheckRow(int rowNumber, IReadOnlyDictionary<string, string> record,
+        out DictionaryImportRow? row)
+    {
+        string? Get(string column) =>
+            record.TryGetValue(column, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
+        var kind = Get("kind")?.ToUpperInvariant();
+        var text = Get("text");
+        var level = Get("level")?.ToUpperInvariant();
+        var reading = Get("reading");
+        if (kind is null || text is null || level is null)
+            return Error(rowNumber, "MISSING_FIELD", "Thiếu kind, text hoặc level.", out row);
+        if (kind is not ("KANJI" or "WORD"))
+            return Error(rowNumber, "INVALID_KIND", "kind chỉ nhận KANJI hoặc WORD.", out row);
+        if (level is not ("N5" or "N4"))
+            return Error(rowNumber, "INVALID_LEVEL", "Cấp chỉ nhận N5 hoặc N4.", out row);
+
+        var wrongColumn = (kind == "KANJI" ? WordOnlyColumns : KanjiOnlyColumns).FirstOrDefault(column => Get(column) is not null);
+        if (wrongColumn is not null)
+            return Error(rowNumber, "FIELD_NOT_ALLOWED", $"Cột {wrongColumn} không dùng cho {kind}.", out row);
+        if (kind == "WORD" && reading is null)
+            return Error(rowNumber, "MISSING_FIELD", "Từ (WORD) phải có reading.", out row);
+
+        var tooLong = MaxLengths.Keys.FirstOrDefault(column => Get(column)?.Length > MaxLengths[column]);
+        var meanings = (Get("meaning_vi") ?? "")
+            .Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct().ToArray();
+        if (meanings.Any(meaning => meaning.Length > 200)) tooLong = "meaning_vi";
+        if (tooLong is not null)
+            return Error(rowNumber, "TEXT_TOO_LONG", $"Cột {tooLong} dài quá {MaxLengths.GetValueOrDefault(tooLong, 200)} ký tự.", out row);
+
+        var optional = OptionalColumns.Where(column => Get(column) is not null).ToDictionary(column => column, column => Get(column)!);
+        if (optional.TryGetValue("stroke_count", out var strokes))
+        {
+            if (!short.TryParse(strokes, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count is < 1 or > 30)
+                return Error(rowNumber, "INVALID_NUMBER", "stroke_count phải là số từ 1 đến 30.", out row);
+            optional["stroke_count"] = count.ToString(CultureInfo.InvariantCulture);   // "08" → "8" để so với CSDL
+        }
+
+        long? topicId = null;
+        if (Get("topic_id") is { } topic)
+        {
+            if (!long.TryParse(topic, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+                return Error(rowNumber, "INVALID_NUMBER", "topic_id phải là số nguyên dương.", out row);
+            topicId = id;
+        }
+
+        row = new DictionaryImportRow(rowNumber, kind, text, level, reading, topicId, meanings, optional);
+        return null;
+    }
+
+    private static DictionaryImportError Error(int rowNumber, string code, string message, out DictionaryImportRow? row)
+    {
+        row = null;
+        return new DictionaryImportError(rowNumber, code, message);
+    }
+
+    // Mỗi phần tử là một dòng dữ liệu; null = dòng có số cột khác dòng tiêu đề.
+    private static List<IReadOnlyDictionary<string, string>?> ReadCsv(Stream file)
+    {
+        string content;
+        try
+        {
+            using var reader = new StreamReader(file, new UTF8Encoding(false, throwOnInvalidBytes: true));
+            content = reader.ReadToEnd();
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new InvalidImportFileException("File CSV phải lưu dạng UTF-8.");
+        }
+
+        var lines = SplitCsv(content).Where(line => line.Any(cell => cell.Trim() != "")).ToList();
+        if (lines.Count == 0) return [];
+
+        var header = lines[0].Select(cell => cell.Trim().ToLowerInvariant()).ToArray();
+        CheckColumns(header);
+        if (!new[] { "kind", "text", "level" }.All(header.Contains))
+            throw new InvalidImportFileException("Dòng tiêu đề phải có cột kind, text, level.");
+
+        return lines.Skip(1)
+            .Select(line => line.Count == header.Length
+                ? (IReadOnlyDictionary<string, string>?)header.Zip(line).ToDictionary(pair => pair.First, pair => pair.Second)
+                : null)
+            .ToList();
+    }
+
+    // Tách CSV theo RFC 4180: dấu phẩy ngăn cột; ô trong ngoặc kép được chứa dấu phẩy, xuống dòng và "" (= một dấu ").
+    private static List<List<string>> SplitCsv(string content)
+    {
+        var lines = new List<List<string>>();
+        var line = new List<string>();
+        var cell = new StringBuilder();
+        var inQuotes = false;
+        for (var i = 0; i < content.Length; i++)
+        {
+            var letter = content[i];
+            if (inQuotes)
+            {
+                if (letter == '"' && i + 1 < content.Length && content[i + 1] == '"') { cell.Append('"'); i++; }
+                else if (letter == '"') inQuotes = false;
+                else cell.Append(letter);
+            }
+            else if (letter == '"') inQuotes = true;
+            else if (letter == ',') { line.Add(cell.ToString()); cell.Clear(); }
+            else if (letter == '\n') { line.Add(cell.ToString()); cell.Clear(); lines.Add(line); line = []; }
+            else if (letter != '\r') cell.Append(letter);
+        }
+
+        if (cell.Length > 0 || line.Count > 0) { line.Add(cell.ToString()); lines.Add(line); }
+        return lines;
+    }
+
+    private static List<IReadOnlyDictionary<string, string>?> ReadJson(Stream file)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(file);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidImportFileException("File JSON phải là một mảng object.");
+
+            var records = new List<IReadOnlyDictionary<string, string>?>();
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    throw new InvalidImportFileException("Mỗi phần tử của mảng JSON phải là một object.");
+                var record = item.EnumerateObject().ToDictionary(property => property.Name.ToLowerInvariant(), property =>
+                    property.Value.ValueKind switch
+                    {
+                        JsonValueKind.String => property.Value.GetString()!,
+                        JsonValueKind.Number => property.Value.GetRawText(),
+                        JsonValueKind.Null => "",
+                        _ => throw new InvalidImportFileException($"Giá trị của {property.Name} phải là chữ hoặc số."),
+                    });
+                CheckColumns(record.Keys);
+                records.Add(record);
+            }
+
+            return records;
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            throw new InvalidImportFileException("File JSON không đúng cú pháp hoặc có cột lặp.");
+        }
+    }
+
+    private static void CheckColumns(IEnumerable<string> columns)
+    {
+        var list = columns.ToList();
+        var unknown = list.FirstOrDefault(column => !AllColumns.Contains(column));
+        if (unknown is not null) throw new InvalidImportFileException($"Không có cột tên \"{unknown}\".");
+        if (list.Distinct().Count() != list.Count) throw new InvalidImportFileException("File có cột bị lặp.");
+    }
+}
+
+/// <summary>Một dòng hợp lệ. Optional chứa các cột tùy chọn có giá trị (khóa = tên cột trong CSDL).</summary>
+public sealed record DictionaryImportRow(int Row, string Kind, string Text, string Level, string? Reading, long? TopicId,
+    IReadOnlyList<string> MeaningsVi, IReadOnlyDictionary<string, string> Optional);
+
+public sealed record DictionaryImportError(int Row, string ErrorCode, string Message);
+
+public sealed record DictionaryImportParse(int TotalRows, IReadOnlyList<DictionaryImportRow> Rows,
+    IReadOnlyList<DictionaryImportError> Errors);
+
+public sealed record DictionaryImportReport(int TotalRows, int Created, int Updated, int ProtectedFields,
+    IReadOnlyList<DictionaryImportError> Failed);
+
+public sealed class InvalidImportFileException(string message) : Exception(message);
+
+/// <summary>Bước 2 của nhập file: ghi các dòng hợp lệ vào CSDL trong một giao dịch.</summary>
+public interface IDictionaryImport
+{
+    Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken);
+}
