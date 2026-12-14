@@ -13,15 +13,18 @@ export function useKanaQuiz(kind) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(null)
   const requestInProgress = useRef(false)
+  const retryAction = useRef(null)
   const question = questions?.[index]
 
   async function run(action) {
     if (requestInProgress.current) return
     requestInProgress.current = true
+    retryAction.current = action
     setPending(true)
     setError(null)
     try {
       await action()
+      retryAction.current = null
     } catch (failure) {
       setError(failure)
     } finally {
@@ -64,8 +67,13 @@ export function useKanaQuiz(kind) {
     setGrade(null)
   }
 
-  return { questions, question, mode, index, grade, score, xp, error, pending, start, answer, next, reset: () => {
+  function retry() {
+    return retryAction.current ? run(retryAction.current) : undefined
+  }
+
+  return { questions, question, mode, index, grade, score, xp, error, pending, start, answer, next, retry, reset: () => {
     setError(null)
+    retryAction.current = null
     setQuestions(null)
   } }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
 import { resolveQuizSettings } from '../model/quizSettings.js'
@@ -39,7 +39,8 @@ function Question({ model, vocabulary }) {
     <div className={styles.answer}>{question.options.map((option, i) => (
       <Button key={option} variant="secondary" lang={question.audio_glyph || ['WORD_READING', 'MEANING_WORD'].includes(model.mode) ? 'ja' : undefined}
         className={grade?.correct_index === i ? styles.correctAnswer : undefined}
-        disabled={model.pending || grade != null} onClick={() => model.answer(i)}>{option}</Button>
+        disabled={model.pending || grade != null || [500, 503].includes(model.error?.status)}
+        onClick={() => model.answer(i)}>{option}</Button>
     ))}</div>
     {grade && <>
       <p role="status">{grade.passed ? 'Đúng' : 'Sai'}. Đáp án <strong>{question.options[grade.correct_index]}</strong>.</p>
@@ -47,6 +48,27 @@ function Question({ model, vocabulary }) {
     </>}
     <div><Button variant="text" disabled={model.pending} onClick={model.reset}>Thoát lượt quiz</Button></div>
   </section>
+}
+
+function QuizError({ error, model, href }) {
+  if (!error) return null
+  const invalidTicket = error.status === 400 && error.error_code === 'INVALID_KANA_QUIZ'
+  const unavailable = error.status === 409
+  const canRetry = error.status === 500 || error.status === 503
+
+  if (error.status === 401) return <AsyncState state="forbidden" title="Đăng nhập để tiếp tục quiz"
+    action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập</ButtonLink>} />
+  if (error.status === 403) return <div role="alert"><AsyncState state="forbidden" title="Bạn không có quyền tiếp tục quiz"
+    description={error.message} action={<ButtonLink variant="secondary" href={href()}>Về trang vai trò</ButtonLink>} /></div>
+  if (invalidTicket || unavailable) return <div role="alert"><AsyncState state="error"
+    title={invalidTicket ? 'Mã câu hỏi đã hết hạn' : 'Quiz không còn đủ dữ liệu'}
+    description={error.message} action={<Button onClick={model.reset}>Bắt đầu lại quiz</Button>} /></div>
+  return <div role="alert">
+    <p>{error.message}</p>
+    {canRetry && <Button variant="secondary" onClick={model.retry}>
+      {model.question ? 'Thử lại câu trả lời' : 'Thử lại quiz'}
+    </Button>}
+  </div>
 }
 
 export function KanaQuizPage({ href }) {
@@ -58,10 +80,9 @@ export function KanaQuizPage({ href }) {
       <h1>{model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
       {!model.questions && <p className={styles.muted}>Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.</p>}
     </header>
-    {model.error?.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để lưu lượt luyện"
-      action={<a href={href('account', 'login', 'guest')}>Đăng nhập</a>} />}
-    {model.error && model.error.status !== 401 && <p role="alert">{model.error.message}</p>}
-    {model.question ? <Question model={model} vocabulary={vocabulary} /> : model.questions ? <section className={styles.panel}>
+    <QuizError error={model.error} model={model} href={href} />
+    {model.question && ![400, 401, 403, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} /> :
+      model.questions && ![400, 401, 403, 409].includes(model.error?.status) ? <section className={styles.panel}>
       <h2>Kết quả</h2><p>Đúng {model.score}/{model.questions.length} câu · +{model.xp} XP</p>
       <div className={styles.row}>
         <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
