@@ -1,6 +1,6 @@
 # Spec: BF-03 Kanji, từ vựng và báo lỗi — CORE
 
-**Phiên bản:** 0.2.3 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.4 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
 **Người viết:** Công Thành · **Người duyệt:** Công Thành (tự duyệt 14/12 do gấp tiến độ; spec được commit trước code để giữ thứ tự) · **Luồng:** BF-03
 **Nguồn:** requirement v1.3 mục 5 (BF-03), FR-202 đến FR-210, FR-905; BR-11, BR-12, BR-18, BR-19, BR-20, BR-21
 **Hợp đồng:** `docs/api/bf03-catalog.openapi.yaml`, `docs/api/bf03-content-reports.openapi.yaml` (đã có), `docs/api/bf03-content-admin.openapi.yaml` (spec này thêm)
@@ -45,7 +45,7 @@ Cột "Hiện trạng": **Xong** = đã nối API và CSDL; **Một phần** = �
 | R-14 | WHEN Content Manager tạo chủ đề trong một cấp THE system SHALL thêm vào cuối thứ tự của cấp đó. Tên không được rỗng. | FR-210 | Xong (T004) |
 | R-15 | WHEN Content Manager đổi thứ tự chủ đề THE system SHALL lưu thứ tự mới cho cả cấp trong một giao dịch. | FR-210 | Xong (T004) |
 | R-16 | WHEN Content Manager gán kanji hoặc từ vào chủ đề THE system SHALL chỉ chấp nhận mục cùng cấp với chủ đề, và ghi `item_change` trường TOPIC. | FR-210, BR-19 | Xong (T004) |
-| R-17 | IF người gọi không phải Content Manager THEN các endpoint quản lý SHALL trả 401 (chưa đăng nhập) hoặc 403 (sai vai trò). | SEC-03 | Còn |
+| R-17 | IF người gọi không phải Content Manager THEN các endpoint quản lý SHALL trả 401 (chưa đăng nhập) hoặc 403 (sai vai trò). | SEC-03 | Xong (T005) |
 
 ## 4. Yêu cầu phi chức năng
 
@@ -120,7 +120,7 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 - [ ] R-05, R-06: Learner báo lỗi một câu hỏi → báo lỗi OPEN, câu hỏi vẫn hiện; Admin xử lý có ghi chú → người gửi nhận thông báo; Content Manager không xử lý được báo lỗi câu hỏi (403).
 - [x] R-14, R-15: tạo chủ đề mới của N5 → `sort_order` = số lớn nhất hiện có của N5 + 1; đảo thứ tự → `GET /dictionary/topics` trả thứ tự mới.
 - [x] R-16: gán một kanji N4 vào chủ đề N5 → 409 `TOPIC_LEVEL_MISMATCH`.
-- [ ] R-17: gọi từng endpoint quản lý không cookie → 401; bằng tài khoản Learner → 403.
+- [x] R-17: gọi từng endpoint quản lý không cookie → 401; bằng tài khoản Learner → 403.
 - [ ] FE: ba màn S62, S38, S39 hiện dữ liệu từ API; tắt backend → hiện trạng thái lỗi, không mất dữ liệu đang nhập.
 
 ## 9. Ngoài phạm vi
@@ -149,3 +149,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 | 0.2.1 | 14/12/2026 | Khi làm T002: thêm mã lỗi dòng `TEXT_TOO_LONG` (giá trị dài hơn cột CSDL) |
 | 0.2.2 | 14/12/2026 | Đánh dấu R-07 đến R-13 Xong và tiêu chí nghiệm thu đã đạt; bằng chứng ở bảng Bằng chứng của tasks.md (T002, T003) |
 | 0.2.3 | 14/12/2026 | Khi làm T004: R-14 đến R-16 Xong; gán chủ đề có hai đường: từng mục qua PATCH mục (T003) và nhiều mục một lần qua POST …/topics/{id}/items |
+| 0.2.4 | 14/12/2026 | Khi làm T005: R-17 Xong (7 endpoint quản lý: 401 khi chưa đăng nhập, 403 với Learner) |
