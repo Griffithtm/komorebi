@@ -75,7 +75,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         return await WithStore(async () =>
         {
             if (!await editor.UpdateAsync(id, edit, AccountSession.UserId(User), cancellationToken)) throw ItemNotFound();
-            return Ok(await reader.GetAsync(id, cancellationToken));
+            return Ok(await reader.GetAsync(id, null, cancellationToken));
         });
     }
 
@@ -148,7 +148,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         {
             if (!await editor.ReorderTopicsAsync(level, topicIds, cancellationToken))
                 throw new ApiFailureException(409, "TOPIC_ORDER_MISMATCH", "Danh sách phải có đúng và đủ các chủ đề của cấp.");
-            return Ok(new DictionaryTopicList(await reader.ListTopicsAsync(level, cancellationToken)));
+            return Ok(new DictionaryTopicList(await reader.ListTopicsAsync(level, null, cancellationToken)));
         });
     }
 
@@ -177,7 +177,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     private async Task<DictionaryTopic> TopicAsync(long topicId, CancellationToken cancellationToken)
     {
         var id = topicId.ToString(CultureInfo.InvariantCulture);
-        return (await reader.ListTopicsAsync(null, cancellationToken)).FirstOrDefault(topic => topic.Id == id) ?? throw TopicNotFound();
+        return (await reader.ListTopicsAsync(null, null, cancellationToken)).FirstOrDefault(topic => topic.Id == id) ?? throw TopicNotFound();
     }
 
     private static string TopicName(string? value) =>

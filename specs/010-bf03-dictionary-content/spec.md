@@ -1,6 +1,6 @@
 # Spec: BF-03 Kanji, từ vựng và báo lỗi — CORE
 
-**Phiên bản:** 0.2.4 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.5 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
 **Người viết:** Công Thành · **Người duyệt:** Công Thành (tự duyệt 14/12 do gấp tiến độ; spec được commit trước code để giữ thứ tự) · **Luồng:** BF-03
 **Nguồn:** requirement v1.3 mục 5 (BF-03), FR-202 đến FR-210, FR-905; BR-11, BR-12, BR-18, BR-19, BR-20, BR-21
 **Hợp đồng:** `docs/api/bf03-catalog.openapi.yaml`, `docs/api/bf03-content-reports.openapi.yaml` (đã có), `docs/api/bf03-content-admin.openapi.yaml` (spec này thêm)
@@ -30,9 +30,9 @@ Cột "Hiện trạng": **Xong** = đã nối API và CSDL; **Một phần** = �
 | Mã | Yêu cầu | Nguồn | Hiện trạng |
 |---|---|---|---|
 | R-01 | WHEN người dùng nhập từ khóa THE system SHALL tìm kanji và từ theo chữ Nhật, kana, romaji, nghĩa tiếng Việt, âm Hán-Việt (không dấu cũng được), kể cả Guest. | FR-202, BR-11 | Xong |
-| R-02 | WHEN người dùng mở một kanji THE system SHALL hiện nghĩa, âm on, kun, Hán-Việt, bộ thủ, số nét, nét chữ, từ liên quan (tối đa 8), cấp, chủ đề, và với Learner đã đăng nhập: mức thuộc của mình (0 nếu chưa có dòng `mastery`). | FR-203, BR-12 | Một phần: thiếu mức thuộc |
-| R-03 | WHEN Learner mở một từ THE system SHALL hiện cách viết, cách đọc, nghĩa, từ loại, câu ví dụ có furigana, phát âm, mức thuộc của mình. IF người xem là Guest THEN THE system SHALL không cho xem chi tiết từ (chỉ kana và kanji). | FR-204, BR-11, BR-12 | Một phần: thiếu mức thuộc; API đang cho Guest xem từ |
-| R-04 | THE system SHALL liệt kê chủ đề theo cấp N5 rồi N4, theo thứ tự trong cấp, kèm số mục. WHEN Learner đã đăng nhập THE system SHALL kèm mức thuộc từng mục, % thuộc mỗi chủ đề (số mục có mức ≥ 4 ÷ số mục của chủ đề × 100, làm tròn xuống) và một chủ đề gợi ý học tiếp (chủ đề đầu tiên theo thứ tự, N5 trước N4, chưa đạt 100%); không khóa chủ đề nào. | FR-205, BR-18, P-01 | Một phần: thiếu mức thuộc, %, gợi ý |
+| R-02 | WHEN người dùng mở một kanji THE system SHALL hiện nghĩa, âm on, kun, Hán-Việt, bộ thủ, số nét, nét chữ, từ liên quan (tối đa 8), cấp, chủ đề, và với Learner đã đăng nhập: mức thuộc của mình (0 nếu chưa có dòng `mastery`). | FR-203, BR-12 | Xong phía API (T011); giao diện ở T013 |
+| R-03 | WHEN Learner mở một từ THE system SHALL hiện cách viết, cách đọc, nghĩa, từ loại, câu ví dụ có furigana, phát âm, mức thuộc của mình. IF người xem là Guest THEN THE system SHALL không cho xem chi tiết từ (chỉ kana và kanji). | FR-204, BR-11, BR-12 | Xong phía API (T011); giao diện ở T013 |
+| R-04 | THE system SHALL liệt kê chủ đề theo cấp N5 rồi N4, theo thứ tự trong cấp, kèm số mục. WHEN Learner đã đăng nhập THE system SHALL kèm mức thuộc từng mục, % thuộc mỗi chủ đề (số mục có mức ≥ 4 ÷ số mục của chủ đề × 100, làm tròn xuống) và một chủ đề gợi ý học tiếp (chủ đề đầu tiên theo thứ tự, N5 trước N4, chưa đạt 100%); không khóa chủ đề nào. | FR-205, BR-18, P-01 | Xong phía API (T011); giao diện ở T013 |
 | R-05 | WHEN Learner gửi báo lỗi một kanji, từ, điểm ngữ pháp, câu hỏi hoặc đề THE system SHALL tạo báo lỗi OPEN và KHÔNG tự ẩn nội dung. IF người đó đã có báo lỗi OPEN cho cùng nội dung THEN THE system SHALL từ chối. | FR-208, BR-21 | Một phần: mới kanji và từ |
 | R-06 | WHEN báo lỗi được xử lý THE system SHALL bắt buộc ghi chú, chuyển RESOLVED (nghĩa đã sửa là tùy chọn) hoặc DISMISSED, và gửi thông báo kết quả cho người gửi. Content Manager xử lý kanji và từ; Admin xử lý điểm ngữ pháp, câu hỏi, đề (gỡ nội dung qua API của BF-04 nếu cần). | FR-208, BR-21 | Một phần: mới Content Manager với kanji và từ |
 | R-07 | WHEN Content Manager tải lên file CSV hoặc JSON THE system SHALL nhập từng dòng hợp lệ, bỏ qua dòng lỗi, và trả báo cáo: số dòng, số tạo mới, số cập nhật, danh sách dòng lỗi (số dòng, mã lỗi, lý do). | FR-206, BR-19 | Xong (T002) |
@@ -115,8 +115,8 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 - [x] R-10: sau khi nhập, `item_change` có dòng IMPORT cho mỗi trường đổi; bảng tiến độ người học không đổi số dòng.
 - [x] R-11, R-13: sửa âm Hán-Việt → `GET …/changes` trả dòng MANUAL có giá trị cũ và mới.
 - [x] R-12: xác nhận nghĩa → tra cứu trả `meaning_vi_verified: true`.
-- [ ] R-02, R-04: Learner có `mastery` mức 4 với 1 trong 2 mục của một chủ đề → chi tiết mục đó trả mức 4, chủ đề trả 50%; Guest không thấy mức thuộc.
-- [ ] R-03: Guest gọi chi tiết một từ → bị từ chối; chi tiết kanji vẫn xem được.
+- [x] R-02, R-04: Learner có `mastery` mức 4 với 1 trong 2 mục của một chủ đề → chi tiết mục đó trả mức 4, chủ đề trả 50%; Guest không thấy mức thuộc.
+- [x] R-03: Guest gọi chi tiết một từ → bị từ chối; chi tiết kanji vẫn xem được.
 - [ ] R-05, R-06: Learner báo lỗi một câu hỏi → báo lỗi OPEN, câu hỏi vẫn hiện; Admin xử lý có ghi chú → người gửi nhận thông báo; Content Manager không xử lý được báo lỗi câu hỏi (403).
 - [x] R-14, R-15: tạo chủ đề mới của N5 → `sort_order` = số lớn nhất hiện có của N5 + 1; đảo thứ tự → `GET /dictionary/topics` trả thứ tự mới.
 - [x] R-16: gán một kanji N4 vào chủ đề N5 → 409 `TOPIC_LEVEL_MISMATCH`.
@@ -150,3 +150,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 | 0.2.2 | 14/12/2026 | Đánh dấu R-07 đến R-13 Xong và tiêu chí nghiệm thu đã đạt; bằng chứng ở bảng Bằng chứng của tasks.md (T002, T003) |
 | 0.2.3 | 14/12/2026 | Khi làm T004: R-14 đến R-16 Xong; gán chủ đề có hai đường: từng mục qua PATCH mục (T003) và nhiều mục một lần qua POST …/topics/{id}/items |
 | 0.2.4 | 14/12/2026 | Khi làm T005: R-17 Xong (7 endpoint quản lý: 401 khi chưa đăng nhập, 403 với Learner) |
+| 0.2.5 | 14/12/2026 | Khi làm T011: R-02 đến R-04 xong phía API. Người có mức thuộc = Learner và Teacher (cùng vai trò được học); Content Manager và Admin thấy null. Gợi ý bỏ qua chủ đề rỗng vì chủ đề không có mục thì không bao giờ đạt 100%. Guest xem chi tiết từ vựng nhận 401 |

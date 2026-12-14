@@ -107,12 +107,12 @@ public sealed class DictionaryImportDatabaseTests
         var second = await editor.CreateTopicAsync("Test chủ đề B", "N4", default);
         try
         {
-            var others = (await reader.ListTopicsAsync("N4", default)).Select(topic => long.Parse(topic.Id))
+            var others = (await reader.ListTopicsAsync("N4", null, default)).Select(topic => long.Parse(topic.Id))
                 .Where(id => id != first && id != second);
 
             Assert.True(await editor.ReorderTopicsAsync("N4", [second, first, .. others], default));   // đổi chỗ hai chủ đề vừa tạo, lên đầu
             Assert.False(await editor.ReorderTopicsAsync("N4", [second], default));   // thiếu chủ đề của cấp
-            var order = (await reader.ListTopicsAsync("N4", default)).Take(2).Select(topic => (topic.Id, topic.SortOrder));
+            var order = (await reader.ListTopicsAsync("N4", null, default)).Take(2).Select(topic => (topic.Id, topic.SortOrder));
             Assert.Equal([(second.ToString(), (short)1), (first.ToString(), (short)2)], order);
 
             await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
@@ -124,7 +124,7 @@ public sealed class DictionaryImportDatabaseTests
             await Assert.ThrowsAsync<DictionaryTopicLevelMismatchException>(() => editor.AssignTopicAsync(first, [crane, n5Item], staffId, default));
             Assert.Null(await ScalarAsync($"SELECT topic_id FROM study_item WHERE item_id = {crane} AND topic_id = {first}"));   // không gán mục nào
             Assert.True(await editor.AssignTopicAsync(first, [crane, turtle], staffId, default));
-            Assert.Equal(2, (await reader.ListTopicsAsync("N4", default)).Single(topic => topic.Id == first.ToString()).ItemCount);
+            Assert.Equal(2, (await reader.ListTopicsAsync("N4", null, default)).Single(topic => topic.Id == first.ToString()).ItemCount);
             Assert.Equal(("TOPIC", first.ToString()), (await editor.ListChangesAsync(crane, default))!
                 .Select(change => (change.FieldName, change.NewValue)).First());
         }
@@ -132,8 +132,54 @@ public sealed class DictionaryImportDatabaseTests
         {
             // Dọn 2 chủ đề vừa tạo và trả các chủ đề N4 còn lại về thứ tự 1, 2, 3... để database thử không đầy chủ đề rác.
             await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id IN ({first}, {second}); DELETE FROM topic WHERE topic_id IN ({first}, {second});");
-            var remaining = (await reader.ListTopicsAsync("N4", default)).Select(topic => long.Parse(topic.Id)).ToArray();
+            var remaining = (await reader.ListTopicsAsync("N4", null, default)).Select(topic => long.Parse(topic.Id)).ToArray();
             if (remaining.Length > 0) await editor.ReorderTopicsAsync("N4", remaining, default);
+        }
+    }
+
+    [DatabaseFact]
+    public async Task LearnerSeesMasteryAndTopicPercentGuestDoesNot()
+    {
+        var import = Service<IDictionaryImport>();
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var staffId = await StaffIdAsync();
+        var learnerId = (long)(await ScalarAsync("""
+            INSERT INTO user_account (email, full_name, password_hash)
+            VALUES ('learner-db-test@komorebi.test', 'Learner DB Test', '$2a$12$' || repeat('.', 53)) ON CONFLICT DO NOTHING;
+            SELECT user_id FROM user_account WHERE email = 'learner-db-test@komorebi.test';
+            """))!;
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            "kind,text,level,meaning_vi,stroke_count\nKANJI,鴨,N5,vịt,16\nKANJI,鷹,N5,chim ưng,24")), "test.csv"), staffId, default);
+        var duck = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '鴨'"))!;
+        var hawk = (long)(await ScalarAsync("SELECT item_id FROM study_item WHERE item_type = 'KANJI' AND item_text = '鷹'"))!;
+        var topic = await editor.CreateTopicAsync("Test mức thuộc", "N5", default);
+        try
+        {
+            await editor.AssignTopicAsync(topic, [duck, hawk], staffId, default);
+            await ScalarAsync($"""
+                DELETE FROM mastery WHERE learner_id = {learnerId};
+                INSERT INTO mastery (learner_id, item_id, mastery_level, due_on) VALUES ({learnerId}, {duck}, 4, current_date);
+                """);   // thuộc 鴨 (mức 4), chưa học 鷹
+
+            async Task<int?> Percent(long? learner) =>
+                (await reader.ListTopicsAsync("N5", learner, default)).Single(item => item.Id == topic.ToString()).MasteredPercent;
+            Assert.Equal(50, await Percent(learnerId));   // 1 trong 2 mục có mức ≥ 4
+            Assert.Null(await Percent(null));             // Guest không có %
+
+            Assert.Equal(4, (await reader.GetAsync(duck, learnerId, default))!.Item.MasteryLevel);
+            Assert.Equal(0, (await reader.GetAsync(hawk, learnerId, default))!.Item.MasteryLevel);   // chưa có dòng mastery
+            Assert.Null((await reader.GetAsync(duck, null, default))!.Item.MasteryLevel);
+            var page = await reader.SearchAsync(new DictionaryFilter(null, null, null, topic, 30, 0, learnerId), default);
+            Assert.Equal([0, 4], page.Items.Select(item => item.MasteryLevel).Order());
+        }
+        finally
+        {
+            await ScalarAsync($"""
+                DELETE FROM mastery WHERE learner_id = {learnerId};
+                UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic};
+                DELETE FROM topic WHERE topic_id = {topic};
+                """);
         }
     }
 

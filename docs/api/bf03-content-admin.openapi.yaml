@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi · Quản lý nội dung từ điển (Content Manager)
-  version: 0.2.1
+  version: 0.2.2
   description: >
     Nhập kanji và từ từ file, sửa mục từ kèm lịch sử, quản lý chủ đề (FR-206, FR-207, FR-210;
     BR-19, BR-20). Spec: specs/010-bf03-dictionary-content/spec.md. Mọi endpoint cần phiên đăng nhập
@@ -339,6 +339,7 @@ components:
         level: { $ref: '#/components/schemas/Level' }
         sort_order: { type: integer, minimum: 1 }
         item_count: { type: integer, minimum: 0 }
+        mastered_percent: { type: integer, nullable: true, description: 'Luôn null ở API quản lý (chỉ người học mới có % thuộc)' }
     Error:
       type: object
       required: [error_code, message, request_id]
