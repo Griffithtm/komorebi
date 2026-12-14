@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { languages, itemKey } from '../model/library.js'
@@ -21,6 +22,8 @@ function Script({model}) {
 }
 
 function WritingPage({model, assignment, href}) {
+  const [gridMode, setGridMode] = useState('CROSS')
+  const [soundEnabled, setSoundEnabled] = useState(true)
   const guide = strokeReference(model.glyph)
   const showGuide = guide && (model.writingMode === 'trace' || model.rejected >= 3)
   return <section className={styles.panel}>
@@ -40,15 +43,25 @@ function WritingPage({model, assignment, href}) {
         {!model.assignedTargets.length && <option value="trace">Tô</option>}<option value="recall">Nhớ viết</option><option value="challenge">Thử thách · 30 giây</option><option value="listen">Nghe rồi viết</option>
       </Select>
     </div>
+    <fieldset className={styles.choiceGroup} aria-label="Cài đặt khung luyện viết">
+      <legend>Cài đặt khung</legend>
+      <label><input type="radio" name="writing-grid" value="CROSS" checked={gridMode === 'CROSS'}
+        onChange={() => setGridMode('CROSS')} /> Có đường chữ thập</label>
+      <label><input type="radio" name="writing-grid" value="PLAIN" checked={gridMode === 'PLAIN'}
+        onChange={() => setGridMode('PLAIN')} /> Lưới trống</label>
+      <label><input type="checkbox" checked={soundEnabled} onChange={(event) => setSoundEnabled(event.target.checked)} /> Bật âm thanh</label>
+      <span className={styles.muted}>Thiết lập này chỉ áp dụng trong khung hiện tại, chưa lưu vào tài khoản.</span>
+    </fieldset>
     <div className={styles.writingPrompt}>
-      {model.writingMode === 'listen' ? <AudioCue item={{ glyph:model.glyph, kind:model.selectedWriting?.kind }} /> :
+      {model.writingMode === 'listen' && soundEnabled ? <AudioCue item={{ glyph:model.glyph, kind:model.selectedWriting?.kind }} /> :
+        model.writingMode === 'listen' ? <p role="status">Âm thanh đang tắt trong khung preview.</p> :
         <span className={styles.glyph} lang="ja">{model.glyph}</span>}
       <p className={styles.muted}>Bản mẫu ghi đường bút và báo nét quá ngắn. Điểm chấm nét theo mẫu chuẩn sẽ được nối sau.</p>
     </div>
     <div className={styles.board}>
       {showGuide && <img src={guide} className={styles.guide} alt="" />}
       <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột, ngón tay hoặc bút" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
-        <path d="M0 50H100M50 0V100" className={styles.boardLine} />
+        {gridMode === 'CROSS' && <path d="M0 50H100M50 0V100" className={styles.boardLine} />}
         {model.paths.map((line,index) => <polyline key={index} points={line.map(([x,y]) => x + ',' + y).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />)}
       </svg>
     </div>
