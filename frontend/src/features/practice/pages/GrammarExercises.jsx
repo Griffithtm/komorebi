@@ -5,11 +5,12 @@ import styles from '../Practice.module.css'
 
 const questionLabels = { SINGLE_CHOICE: 'Chọn một đáp án', STAR_ORDER: 'Chọn thành phần ở vị trí ★' }
 
-export function GrammarExercises({ id, version, reload, href }) {
-  const model = useGrammarExercises(id, version)
+export function GrammarExercises({ id, version, reload, href, onSubmitted }) {
+  const model = useGrammarExercises(id, version, onSubmitted)
   const { loaded, result, submitError, busy, submission } = model
   const currentError = loaded?.error ?? submitError
-  const needsRefresh = currentError?.status === 404 || currentError?.error_code === 'GRAMMAR_VERSION_CHANGED'
+  const needsRefresh = currentError?.status === 404 || currentError?.status === 409 ||
+    currentError?.error_code === 'GRAMMAR_VERSION_CHANGED'
 
   return <section className={styles.panel} aria-label="Bài tập ngữ pháp">
     <h2>Bài tập</h2>

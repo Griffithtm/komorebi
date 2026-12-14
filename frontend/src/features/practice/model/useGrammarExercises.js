@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getGrammarExercises, submitGrammarExercises } from '../api/publishedGrammarApi.js'
 
-export function useGrammarExercises(id, version) {
+export function useGrammarExercises(id, version, onSubmitted) {
   const [revision, setRevision] = useState(0)
   const [loaded, setLoaded] = useState(null)
   const [submission, setSubmission] = useState(null)
@@ -46,7 +46,10 @@ export function useGrammarExercises(id, version) {
     setBusy(true)
     try {
       const saved = await submitGrammarExercises({ id, attempt, signal: controller.signal })
-      if (!controller.signal.aborted) setResult(saved)
+      if (!controller.signal.aborted) {
+        setResult(saved)
+        onSubmitted?.()
+      }
     } catch (error) {
       if (!controller.signal.aborted) setSubmitError(error)
     } finally {

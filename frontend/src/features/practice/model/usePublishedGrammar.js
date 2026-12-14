@@ -6,22 +6,35 @@ export function usePublishedGrammar() {
   const [level, setLevel] = useState(() => query.get('level') === 'N4' ? 'N4' : 'N5')
   const [status, setStatus] = useState(() => query.get('status') === 'DUE' ? 'DUE' : '')
   const [selection, select] = useState(() => query.get('item') ?? '')
-  const list = useGrammarRequest(level, listPublishedGrammar, 'level', status)
-  const selected = list.data?.find((point) => point.id === selection)
+  const [selectedPoint, setSelectedPoint] = useState(null)
+  const list = useGrammarRequest(level, listPublishedGrammar, 'level', status, true)
+  const selected = selection ? list.data?.find((point) => point.id === selection) ?? selectedPoint : null
   const detail = useGrammarRequest(selected?.id, getPublishedGrammar, 'id')
 
+  useEffect(() => {
+    if (!selection) {
+      setSelectedPoint(null)
+      return
+    }
+    const point = list.data?.find((item) => item.id === selection)
+    if (point) setSelectedPoint(point)
+  }, [list.data, selection])
+
   function changeLevel(event) {
+    setSelectedPoint(null)
     select('')
     setLevel(event.target.value)
     list.retry()
   }
 
   function changeSelection(id) {
+    setSelectedPoint(id ? list.data?.find((point) => point.id === id) ?? null : null)
     select(id)
     detail.retry()
   }
 
   function changeStatus(event) {
+    setSelectedPoint(null)
     select('')
     setStatus(event.target.value)
     list.retry()
@@ -30,9 +43,10 @@ export function usePublishedGrammar() {
   return { level, status, list, detail, selected, changeSelection, changeLevel, changeStatus }
 }
 
-function useGrammarRequest(value, request, field, status = '') {
+function useGrammarRequest(value, request, field, status = '', keepPrevious = false) {
   const [revision, setRevision] = useState(0)
   const [outcome, setOutcome] = useState(null)
+  const [previousData, setPreviousData] = useState(undefined)
   const key = value ? value + ':' + status + ':' + revision : null
 
   useEffect(() => {
@@ -40,7 +54,12 @@ function useGrammarRequest(value, request, field, status = '') {
     const controller = new AbortController()
     const { signal } = controller
     request({ [field]: value, status, signal }).then(
-      (data) => { if (!signal.aborted) setOutcome({ key, data }) },
+      (data) => {
+        if (!signal.aborted) {
+          setPreviousData(data)
+          setOutcome({ key, data })
+        }
+      },
       (error) => { if (!signal.aborted) setOutcome({ key, error }) },
     )
     return () => controller.abort()
@@ -49,7 +68,7 @@ function useGrammarRequest(value, request, field, status = '') {
   const result = outcome?.key === key ? outcome : null
   return {
     loading: Boolean(key) && !result,
-    data: result?.data,
+    data: result?.data ?? (keepPrevious ? previousData : undefined),
     error: result?.error,
     retry: () => setRevision((count) => count + 1),
   }
