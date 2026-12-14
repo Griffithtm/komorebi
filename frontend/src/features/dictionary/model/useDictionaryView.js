@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { reportQuery, searchEntries } from './catalog.js'
+import { searchEntries } from './catalog.js'
 
 export function useDictionaryView(catalog) {
   const [query, setQuery] = useState('')
@@ -15,7 +15,6 @@ export function useDictionaryView(catalog) {
 
   return {
     query, kind, level, entries, entry, topics, topic, topicItems,
-    preset: reportQuery(globalThis.location?.search),
     setQuery: (event) => setQuery(event.target.value),
     setKind: (event) => setKind(event.target.value),
     setLevel: (event) => setLevel(event.target.value),

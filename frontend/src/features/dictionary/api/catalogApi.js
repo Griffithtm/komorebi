@@ -29,11 +29,14 @@ export function dictionaryReviewPath(id) {
   return id ? `${dictionaryReviewQueuePath}/${encodeURIComponent(id)}` : null
 }
 
-export function submitDictionaryReport(itemId, description) {
+// Câu hỏi gửi question_id, đề gửi exam_id; kanji, từ và điểm ngữ pháp cùng bảng mục học nên gửi item_id.
+const reportTargetFields = { question: 'question_id', exam: 'exam_id' }
+
+export function submitDictionaryReport(kind, target, description) {
   return httpClient(dictionaryReportsPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ item_id: itemId, description }),
+    body: JSON.stringify({ [reportTargetFields[kind] ?? 'item_id']: target, description }),
   })
 }
 

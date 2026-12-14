@@ -21,9 +21,6 @@ export const initialCatalog = {
     { id: 'word-tokkyuu', kind: 'word', text: '特急', reading: 'とっきゅう', romaji: 'tokkyuu', meaning: 'tàu tốc hành đặc biệt', han: 'Đặc cấp', level: 'N4', topicId: 'transport', on: '', kun: '', radical: '', strokes: 0, example: '特急', exampleReading: 'とっきゅう', sentence: 'に乗ります。', wordType: 'Danh từ', audioReading: 'とっきゅう', mastery: 0, verified: true, mnemonic: '' },
   ],
   history: [],
-  reports: [
-    { id: 'sample-report', kind: 'word', target: 'word-seito', label: '生徒', description: 'Vui lòng kiểm tra lại nghĩa tiếng Việt.', status: 'OPEN', note: '' },
-  ],
   resources: [
     { id: 'resource-first', title: 'Luyện tập JLPT', level: 'N5', source: 'JLPT', url: 'https://www.jlpt.jp/' },
   ],
@@ -69,9 +66,11 @@ export function reportQuery(search = '') {
   }
 }
 
+// Đường dẫn nút "Báo lỗi": kind là kanji, word, grammar, question hoặc exam; target là mã nội dung; label là chữ hiển thị.
+// Màn gửi báo lỗi chỉ dành cho Learner, nên luôn mở bằng vai trò learner.
 export function reportHref(href, kind, target, label) {
   const query = new URLSearchParams({ kind, target, label })
-  return `${href('dictionary', 'reports')}?${query}`
+  return `${href('dictionary', 'reports', 'learner')}?${query}`
 }
 
 export function safeResourceUrl(value) {

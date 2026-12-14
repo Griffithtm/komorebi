@@ -1,5 +1,5 @@
 import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../shared/ui/index.js'
-import { dictionaryKinds, reportQuery } from '../model/catalog.js'
+import { reportQuery } from '../model/catalog.js'
 import { useDictionary } from '../model/useDictionary.js'
 import { useDictionaryView } from '../model/useDictionaryView.js'
 import { DictionaryReportsPage } from './DictionaryReportsPage.jsx'
@@ -157,53 +157,6 @@ function EditPage({ view, model }) {
   )
 }
 
-function ReportsPage({ view, model, role, href }) {
-  const preset = view.preset
-  const staff = role !== 'learner'
-  const reports = model.catalog.reports.filter((report) => !staff || (role === 'admin') !== ['kanji', 'word'].includes(report.kind))
-  return (
-    <>
-      {!staff && (
-        <form className={styles.panel} onSubmit={(event) => model.submitReport(event, preset)}>
-          <h2>Gửi báo lỗi</h2>
-          {preset.target ? <p>Đối tượng báo lỗi · {dictionaryKinds[preset.kind]} · {preset.label || preset.target}</p> : (
-            <>
-              <Select name="kind" label="Loại nội dung">{Object.entries(dictionaryKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</Select>
-              <Select name="target" label="Mục từ cần báo lỗi" required>{model.catalog.entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.text} · {entry.meaning}</option>)}</Select>
-              <p className={styles.hint}>Để báo lỗi đề, câu hỏi hoặc ngữ pháp, mở mục đó rồi chọn Báo lỗi nội dung.</p>
-            </>
-          )}
-          <TextField name="description" label="Mô tả lỗi" required maxLength={240} />
-          <div><Button type="submit">Gửi báo lỗi</Button></div>
-        </form>
-      )}
-      <section className={styles.panel}>
-        <h2>{staff ? 'Hàng chờ báo lỗi' : 'Báo lỗi đã gửi'}</h2>
-        {!reports.length && <AsyncState state="empty" title="Chưa có báo lỗi" />}
-        <ul className={styles.list}>
-          {reports.map((report) => (
-            <li key={report.id} className={styles.listItem}>
-              <div className={styles.row}><Badge>{report.status === 'OPEN' ? 'Chờ xử lý' : report.status === 'RESOLVED' ? 'Đã xử lý' : 'Đã bác bỏ'}</Badge><strong>{report.label}</strong></div>
-              <p>{report.description}</p>
-              {report.note && <p className={styles.hint}>Ghi chú · {report.note}</p>}
-              {staff && report.status === 'OPEN' && (
-                <form className={styles.form} onSubmit={(event) => model.resolveReport(event, report, event.nativeEvent.submitter?.value || 'DISMISSED')}>
-                  <TextField name="note" label="Ghi chú xử lý" required maxLength={160} />
-                  <div className={styles.row}>
-                    <a href={role === 'admin' ? href('exams', 'moderation') : href('dictionary', 'editor')}>{role === 'admin' ? 'Mở hậu kiểm' : 'Mở biên tập'}</a>
-                    <Button type="submit" value="RESOLVED">Đánh dấu đã xử lý</Button>
-                    <Button type="submit" value="DISMISSED" variant="secondary">Bác bỏ</Button>
-                  </div>
-                </form>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  )
-}
-
 function CreditsPage() {
   return (
     <article className={styles.panel}>
@@ -256,10 +209,10 @@ function ResourcesPage({ role, model }) {
   )
 }
 
-const previews = { topics: TopicPreview, import: ImportPage, editor: EditPage, reports: ReportsPage, resources: ResourcesPage }
+const previews = { topics: TopicPreview, import: ImportPage, editor: EditPage, resources: ResourcesPage }
 
-function DictionaryPreview({ role, screen, href, onNotice }) {
-  const model = useDictionary(role, onNotice)
+function DictionaryPreview({ role, screen, href }) {
+  const model = useDictionary(role)
   const view = useDictionaryView(model.catalog)
   const Page = previews[screen]
   return (
@@ -271,21 +224,21 @@ function DictionaryPreview({ role, screen, href, onNotice }) {
   )
 }
 
-export function DictionaryFlowPage({ role, screen = 'search', href, onNotice }) {
+export function DictionaryFlowPage({ role, screen = 'search', href }) {
   if (!Object.hasOwn(allowed, screen)) return <AsyncState state="empty" title="Không tìm thấy màn từ điển" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
   if (!allowed[screen].includes(role)) return <AsyncState state="forbidden" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />
   const Page = screen === 'search' ? PublicDictionarySearch : screen === 'topics' && role !== 'content-manager' ? PublicDictionaryTopics : screen === 'credits' ? CreditsPage : DictionaryPreview
+  // Màn báo lỗi: Learner gửi và xem báo lỗi của mình; Content Manager và Admin xử lý hàng chờ của vai trò mình.
   const preset = screen === 'reports' && role === 'learner' ? reportQuery(globalThis.location?.search) : null
-  const liveReports = preset && (!preset.target || ['kanji', 'word'].includes(preset.kind))
-  const liveReview = screen === 'reports' && role === 'content-manager'
+  const liveReview = screen === 'reports' && (role === 'content-manager' || role === 'admin')
   return (
     <div className={styles.flow}>
       <header>
         <h1>{titles[screen]}</h1>
         {screen === 'search' && <p className={styles.description}>Một chữ, nhiều điều để khám phá. Tìm bằng tiếng Nhật, romaji, nghĩa Việt hoặc âm Hán-Việt.</p>}
       </header>
-      {liveReports ? <DictionaryReportsPage itemId={preset.target} href={href} /> :
-        liveReview ? <DictionaryReportReviewPage href={href} /> : <Page role={role} screen={screen} href={href} onNotice={onNotice} />}
+      {preset ? <DictionaryReportsPage preset={preset} href={href} /> :
+        liveReview ? <DictionaryReportReviewPage href={href} /> : <Page role={role} screen={screen} href={href} />}
     </div>
   )
 }

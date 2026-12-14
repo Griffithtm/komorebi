@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dictionaryKinds, freshId, readCatalog, saveCatalog, safeResourceUrl } from './catalog.js'
+import { freshId, readCatalog, saveCatalog, safeResourceUrl } from './catalog.js'
 import { applyImport, inspectImport } from './importEntries.js'
 
 function formValues(event) {
@@ -7,7 +7,7 @@ function formValues(event) {
   return Object.fromEntries(new FormData(event.currentTarget))
 }
 
-export function useDictionary(role, onNotice) {
+export function useDictionary(role) {
   const [catalog, setCatalog] = useState(readCatalog)
   const [feedback, setFeedback] = useState('')
   const [checks, setChecks] = useState([])
@@ -88,31 +88,6 @@ export function useDictionary(role, onNotice) {
     commit({ ...catalog, topics }, 'Đã cập nhật thứ tự trong cấp.')
   }
 
-  function submitReport(event, preset) {
-    const values = formValues(event)
-    const entry = catalog.entries.find((item) => item.id === values.target || item.id === preset.target)
-    const kind = entry?.kind ?? (preset.target ? preset.kind : values.kind)
-    const target = entry?.id ?? (preset.target || String(values.target ?? '').trim())
-    const description = String(values.description ?? '').trim()
-    if (role !== 'learner' || !Object.hasOwn(dictionaryKinds, kind) || !target || !description) return
-    if (catalog.reports.some((item) => item.kind === kind && item.target === target && item.status === 'OPEN')) {
-      setFeedback('Nội dung này đã có báo lỗi đang chờ xử lý.')
-      return
-    }
-    const report = { id: freshId('report'), kind, target, label: entry?.text ?? (preset.label || target), description, status: 'OPEN', note: '' }
-    commit({ ...catalog, reports: [report, ...catalog.reports] }, 'Đã gửi báo lỗi trong bản xem trước.')
-    event.currentTarget.reset()
-  }
-
-  function resolveReport(event, report, status) {
-    const values = formValues(event)
-    const allowedRole = ['kanji', 'word'].includes(report.kind) ? 'content-manager' : 'admin'
-    const note = String(values.note ?? '').trim()
-    if (role !== allowedRole || !note || report.status !== 'OPEN') return
-    commit({ ...catalog, reports: catalog.reports.map((item) => item.id === report.id ? { ...item, status, note } : item) }, 'Đã lưu kết quả xử lý mẫu.')
-    onNotice?.({ audience: 'learner', message: `Báo lỗi ${report.label} đã được xử lý: ${note}` })
-  }
-
   function saveResource(event) {
     const fields = formValues(event)
     const url = safeResourceUrl(fields.url)
@@ -132,5 +107,5 @@ export function useDictionary(role, onNotice) {
     commit({ ...catalog, resources: catalog.resources.filter((item) => item.id !== id) }, 'Đã gỡ tài nguyên khỏi danh sách mẫu.')
   }
 
-  return { catalog, feedback, checks, chooseFile, importChecked, saveEntry, saveTopic, moveTopic, submitReport, resolveReport, saveResource, removeResource }
+  return { catalog, feedback, checks, chooseFile, importChecked, saveEntry, saveTopic, moveTopic, saveResource, removeResource }
 }

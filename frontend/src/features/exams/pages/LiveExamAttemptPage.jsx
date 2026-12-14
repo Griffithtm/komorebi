@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Dialog } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
+import { reportHref } from '../../dictionary/index.js'
 import { ExamMedia } from '../components/ExamMedia.jsx'
 import { examModes, examSections, examStates, formatTimer } from '../model/liveExam.js'
 import { useExamAttempt } from '../model/useExamAttempt.js'
@@ -82,8 +83,12 @@ function ExamAttempt({ id, href }) {
         {state.result && <Result result={state.result} xp={attempt.xp_awarded} />}
         {attempt.status === 'ABANDONED' && <p>Lượt này đã kết thúc và không tính điểm.</p>}
         <section className={styles.shell} aria-label="Xem lại câu hỏi">
+          {/* Báo lỗi chỉ ở phần xem lại, để không làm người học rời trang khi đồng hồ đang chạy */}
+          <p><a href={reportHref(href, 'exam', attempt.exam_id, attempt.exam_title)}>Báo lỗi đề này</a></p>
           {questions.map((item, itemIndex) => <ExamQuestion key={item.id} question={item}
-            number={itemIndex + 1} total={questions.length} locked />)}
+            number={itemIndex + 1} total={questions.length} locked>
+            <a href={reportHref(href, 'question', item.id, `${attempt.exam_title} · câu ${itemIndex + 1}`)}>Báo lỗi câu này</a>
+          </ExamQuestion>)}
         </section>
       </>}
       <Dialog open={Boolean(confirmation)} onClose={() => setConfirmation(null)}

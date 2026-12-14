@@ -8,6 +8,12 @@ import styles from './Dictionary.module.css'
 
 const sourceNames = { TATOEBA: 'Tatoeba', SELF: 'Tự soạn', AI_ASSISTED: 'AI hỗ trợ' }
 
+// Mức thuộc từ API: 1–5 (thuộc khi ≥ 4), 0 = chưa học, null = Guest hoặc nhân viên (không hiện).
+export function MasteryBadge({ level }) {
+  if (level === null || level === undefined) return null
+  return <Badge tone={level >= 4 ? 'success' : 'neutral'}>{level === 0 ? 'Chưa học' : `Mức thuộc ${level}/5`}</Badge>
+}
+
 function JapaneseText({ text }) {
   const parts = text.split(/\{([^{}|]+)\|([^{}|]+)\}/u)
   return (
@@ -86,6 +92,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
       <div className={styles.row}>
         <Badge>{item.level}</Badge><Badge>{isKanji ? 'Kanji' : 'Từ vựng'}</Badge>
         {entry.topic && <Badge>{entry.topic.name}</Badge>}
+        <MasteryBadge level={item.mastery_level} />
         {item.meaning_vi && !item.meaning_vi_verified && <Badge tone="warning">Nghĩa chưa kiểm</Badge>}
       </div>
       <h2><span className={styles.glyph} lang="ja">{item.text}</span></h2>
@@ -133,7 +140,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
       <div className={styles.row}>
         {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams({ kind, item: item.text, level: item.level })}>Luyện viết</a>}
         {canPractice && <a href={href('practice', 'quiz') + '?' + new URLSearchParams({ mode: isKanji ? 'kanji-meaning' : 'word-meaning', item: item.text, level: item.level })}>Làm quiz</a>}
-        {canPractice && <a href={reportHref((flow, screen) => href(flow, screen, 'learner'), kind, item.id, item.text)}>Báo lỗi nội dung</a>}
+        {canPractice && <a href={reportHref(href, kind, item.id, item.text)}>Báo lỗi nội dung</a>}
       </div>
     </>
   )

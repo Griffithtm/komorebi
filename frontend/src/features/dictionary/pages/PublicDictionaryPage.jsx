@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
 import { dictionaryItemsPath, dictionaryTopicsPath } from '../api/catalogApi.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
-import { PublicDictionaryDetail } from './PublicDictionaryDetail.jsx'
+import { MasteryBadge, PublicDictionaryDetail } from './PublicDictionaryDetail.jsx'
 import styles from './Dictionary.module.css'
 
 const pageSize = 30
@@ -52,7 +52,7 @@ function DictionaryResults({ filters, title, role, href }) {
         {request.state === 'ready' && (items.length ? (
           <ul className={styles.resultGrid}>{items.map((item) => (
             <li key={item.id} className={styles.resultCard}>
-              <div><Badge>{item.level} · {item.kind === 'KANJI' ? 'Kanji' : 'Từ vựng'}</Badge></div>
+              <div className={styles.row}><Badge>{item.level} · {item.kind === 'KANJI' ? 'Kanji' : 'Từ vựng'}</Badge><MasteryBadge level={item.mastery_level} /></div>
               <h2><button type="button" className={styles.entryTitle} aria-current={selected === item.id}
                 onClick={(event) => { entryButton.current = event.currentTarget; setSelected(item.id) }}>
                 <span lang="ja">{item.text}</span>
@@ -107,7 +107,9 @@ export function PublicDictionaryTopics({ role, href }) {
   const [topicId, setTopicId] = useState('')
   const request = useCatalogRequest(dictionaryTopicsPath(level))
   const topics = request.data?.items ?? []
-  const topic = topics.find((item) => item.id === topicId) ?? topics[0]
+  const suggested = topics.find((item) => item.id === request.data?.suggested_topic_id)
+  // Chưa chọn chủ đề thì mở sẵn chủ đề gợi ý (chủ đề đầu tiên chưa thuộc hết, chỉ có khi là Learner).
+  const topic = topics.find((item) => item.id === topicId) ?? suggested ?? topics[0]
 
   return (
     <>
@@ -116,10 +118,13 @@ export function PublicDictionaryTopics({ role, href }) {
           <LevelField value={level} onChange={(event) => { setLevel(event.target.value); setTopicId('') }} />
           {topic && (
             <Select name="topic" label="Chủ đề" value={topic.id} onChange={(event) => setTopicId(event.target.value)}>
-              {topics.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.level} · {item.item_count} mục</option>)}
+              {topics.map((item) => <option key={item.id} value={item.id}>
+                {item.name} · {item.level} · {item.item_count} mục{typeof item.mastered_percent === 'number' && ` · thuộc ${item.mastered_percent}%`}
+              </option>)}
             </Select>
           )}
         </div>
+        {suggested && <p className={styles.hint}>Gợi ý học tiếp: <strong>{suggested.name}</strong> (đã thuộc {suggested.mastered_percent}%)</p>}
         {request.state === 'loading' && <AsyncState state="loading" title="Đang tải chủ đề…" />}
         {request.state === 'error' && <ErrorState request={request} />}
         {request.state === 'ready' && !topic && <AsyncState state="empty" title="Chưa có chủ đề cho cấp này" />}
