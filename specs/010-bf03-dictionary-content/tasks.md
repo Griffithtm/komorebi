@@ -56,6 +56,39 @@ Một task một phiên AI. Xong task nào đánh dấu `[x]`, ghi commit. Sửa
 | T008 | commit "feat(bf03): manage dictionary topics through the API" | Màn Quản lý chủ đề (`DictionaryTopicManagePage.jsx`) theo từng cấp: tạo chủ đề (thêm vào cuối cấp), đổi tên, Lên/Xuống (gửi đủ thứ tự cả cấp), xem mục trong chủ đề, tìm và gán kanji hoặc từ cùng cấp. Hàm `createTopic`, `renameTopic`, `reorderTopics`, `assignToTopic` dùng chung `sendManage` trong `catalogApi.js`. `useCatalogRequest` giữ dữ liệu cũ khi tải lại cùng đường dẫn để màn không nháy trống. Bỏ bản xem trước chủ đề (`TopicPreview`, `TopicEditor`, `saveTopic`, `moveTopic`, mẫu chủ đề và mục trong `catalog.js`). `npm test` 22/22, `npm run lint`, `check:architecture`, `vite build` đạt. Backend thật (cổng 5183, Content Manager, gọi đúng các hàm của `catalogApi.js`): tạo "Thu T008" ở thứ tự 3, đổi tên, đưa lên đầu, gán 学 (chủ đề có 1 mục), gán kanji N4 vào chủ đề N5 → 409 "Mục 217 thuộc N4, chủ đề thuộc N5.", thứ tự thiếu chủ đề → 409; trả 学 về "Trường lớp", thứ tự gốc, xóa chủ đề thử. Trình duyệt (iframe với API giả): tạo, đổi tên, Lên (nút Lên của chủ đề đầu và Xuống của chủ đề cuối bị tắt), gán 川 → bảng mục và số mục cập nhật, ô tìm giữ nguyên | Còn 2 dòng lịch sử TOPIC của 学 (5 → 35 → 5) trong CSDL thử vì vai trò `jlpt_app` không được xóa `item_change`; mất khi tạo lại CSDL. `model/useDictionaryView.js` và `searchEntries` không còn ai dùng, đã xóa ở commit "chore(bf03): remove unused dictionary preview search" |
 | T008 review | commit "fix(bf03): lock topic actions while the list reloads" | `/ponytail-review` T008: 1 nên sửa, 3 có thì tốt, sửa cả 4. (1) Màn Chủ đề khóa mọi thao tác khi đang lưu hoặc danh sách đang tải lại (`busy`), để không gửi thứ tự tính từ danh sách cũ. (2) Màn Báo lỗi của tôi chỉ hiện vòng chờ khi chưa có dữ liệu. (3) Bỏ câu "Bản xem trước biên tập…" ở trang Nguồn. (4) Gộp ba khối báo lỗi kèm Thử lại thành `ErrorState` trong `PublicDictionaryPage.jsx`. `npm test`, `npm run lint`, `check:architecture`, `vite build` đạt. Trình duyệt (iframe, API giả trả danh sách chủ đề chậm 0,5 giây): bấm "C lên" → lưu A,C,B; trong lúc tải lại nút bị khóa, cú bấm thêm bị bỏ qua; bấm lại sau khi tải xong → lưu C,A,B | — |
 
+### Cổng L2 (T009, 15/12/2026)
+
+Prompt P4 (`docs/process/workflow.md`): so code với `spec.md`, không sửa code. Test backend chạy với CSDL thật: 63/63 đạt. Frontend: `npm test` 22/22, lint, `check:architecture`, `vite build` đạt.
+
+| Tiêu chí | Kết quả | Code | Test hoặc cách kiểm |
+|---|---|---|---|
+| R-01 tra cứu | Đạt | `PostgresDictionaryStore` (tìm trigram), `PublicDictionaryPage.jsx` | Đã có trước spec; thử tay T011 |
+| R-02, R-04 mức thuộc, % chủ đề, gợi ý | Đạt | `DictionaryCatalogRules`, `PublicDictionaryDetail.jsx` (`MasteryBadge`), `PublicDictionaryPage.jsx` (chủ đề gợi ý) | `LearnerSeesMasteryAndTopicPercentGuestDoesNot`, `SuggestsFirstUnfinishedTopicForLearnerOnly`; trình duyệt T013 |
+| R-03 Guest không xem chi tiết từ | Đạt | `DictionaryController` (401 với WORD), `PublicDictionaryDetail.jsx` (mời đăng nhập) | `OnlySignedInUsersSeeWordDetail` |
+| R-05 báo lỗi mọi loại nội dung | Đạt | `PostgresDictionaryStore.Reports.cs`, `DictionaryReportsController.Submit`, `catalogApi.js` (`submitDictionaryReport`) | `SubmitNeedsExactlyOneValidTarget`, `QuestionAndExamReportsGoToAdminOnlyAndNotifyTheReporter`, `tests/dictionaryReports.test.js` |
+| R-06 xử lý báo lỗi theo vai trò | Đạt | `PostgresDictionaryStore.ReportReview.cs`, `DictionaryReportReviewPage.jsx` | `EachRoleOpensOnlyItsOwnReports`, `QueueAndHandlingUseTheKindsOfTheRole`, `CorrectedMeaningOnlyWhenContentManagerResolves` |
+| R-07, R-09 nhập file, giữ N5 | Đạt | `DictionaryImportFile.cs`, `PostgresDictionaryStore.Import.cs`, `DictionaryImportPage.jsx` | `SampleFileKeepsFourRowsAndReportsTwoErrors`, `RejectsInvalidRow`, `ReimportKeepsN5VerifiedMeaningAndHandEditedField` |
+| R-08, R-10 không ghi đè trường sửa tay, ghi IMPORT | Đạt | `PostgresDictionaryStore.Import.cs` | `ReimportKeepsN5VerifiedMeaningAndHandEditedField`, `HandEditIsLoggedNewestFirstAndSurvivesReimport` |
+| R-11 đến R-13 sửa, xác nhận, lịch sử | Đạt | `DictionaryItemEdit.cs`, `PostgresDictionaryStore.Edit.cs`, `DictionaryEditorPage.jsx`, `itemChanges.js` | `EditOfMeaningsVerificationAndExamplesIsLoggedPerField`, `ReadsOnlyFieldsThatWereSent`, `tests/itemChanges.test.js` |
+| R-14 đến R-16 chủ đề | Đạt | `PostgresDictionaryStore.Topics.cs`, `DictionaryTopicManagePage.jsx` | `TopicsAreCreatedLastReorderedAndAssignOnlySameLevelItems`; backend thật ở T008 |
+| R-17 401/403 endpoint quản lý | Đạt | `[Authorize]` trên `DictionaryManageController` | `EveryManageEndpointNeedsAnActiveContentManagerSession` |
+| FE: S62, S38, S39 dùng API; tắt backend → báo lỗi, giữ dữ liệu đang nhập | Đạt | ba màn trên | Trình duyệt, mọi request lưu thất bại như mất mạng: cả ba màn hiện "Không thể kết nối đến máy chủ.", giữ tệp `mau.csv`, nghĩa "trường học; ngôi trường", tên chủ đề "Gia đình" |
+
+**Chưa đạt (spec có, code chưa có):**
+
+1. Mục 5 của spec: "báo cáo nhập đếm số mục chưa có chủ đề". `DictionaryImportReport` chỉ có `total_rows`, `created`, `updated`, `protected_fields`, `failed`.
+2. Câu hỏi mở 1 chốt "ghi chú trong báo cáo nhập" khi kanji mới chưa có file nét. Báo cáo chưa có ghi chú này.
+
+**Code có mà spec không ghi:** `protected_fields` trong báo cáo nhập (có trong OpenAPI); kiểm tệp quá 2 MB ở trình duyệt (vì ASP.NET chặn tệp quá lớn trước controller); nút báo lỗi ở màn ngữ pháp (BF-02) và lượt làm đề (BF-04), mỗi màn 1–3 dòng.
+
+**Lệch `docs/frontend/architecture.md`:**
+
+- Mục 5 yêu cầu trạng thái và hàm xử lý nằm ở `model/*.js`. Các màn mới (`DictionaryImportPage`, `DictionaryEditorPage`, `DictionaryTopicManagePage`, `DictionaryReportReviewPage`) giữ trạng thái ngay trong file trang; chỉ phần có logic (`itemChanges.js`) nằm ở `model/`.
+- Mục 5 yêu cầu hiện ngày giờ qua `shared/lib/formatDate`. File này chưa có trong repo; mọi luồng (account, classes, exams, dictionary) đều tự tạo `Intl.DateTimeFormat` theo giờ Việt Nam.
+- Bảng quy ước đặt test cạnh file; repo đặt test ở `frontend/tests/`.
+
+Không thấy vi phạm `DESIGN.md`: các màn mới không thêm CSS, chỉ dùng lớp có sẵn trong `Dictionary.module.css` và component `shared/ui`; mỗi màn có trạng thái tải, rỗng, lỗi.
+
 ## Escape Hatch
 
 | Task | Lý do sửa tay | File:dòng | Bài học |

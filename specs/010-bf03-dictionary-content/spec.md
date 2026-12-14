@@ -10,7 +10,7 @@
 
 BF-03 đi trọn từ người tạo dữ liệu tới người dùng: Content Manager nạp kanji và từ, chia chủ đề, sửa nội dung → Guest và Learner tra cứu, học theo chủ đề → Learner báo lỗi → Content Manager xử lý.
 
-Phía người dùng (tra cứu, chi tiết, chủ đề, báo lỗi) đã nối API thật. Phía Content Manager (nhập file, biên tập, quản lý chủ đề) mới có giao diện xem trước lưu trong trình duyệt. Spec này ghi lại phần đã làm và chốt hợp đồng cho phần còn lại, để code theo spec.
+Phía người dùng (tra cứu, chi tiết, chủ đề, báo lỗi) đã nối API thật. Phía Content Manager (nhập file, biên tập, quản lý chủ đề) ban đầu chỉ có giao diện xem trước lưu trong trình duyệt; T006 đến T008 đã nối API thật. Spec này ghi lại phần đã làm và chốt hợp đồng cho phần còn lại, để code theo spec.
 
 ## 2. Actor
 
@@ -95,7 +95,7 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 | Mã | Tên | Route FE | Vai trò | FR | Endpoint | Hiện trạng |
 |---|---|---|---|---|---|---|
 | S08 | Tra cứu | `/<role>/dictionary/search` | Guest, Learner, Teacher | FR-202 | `GET /dictionary/items` | Xong |
-| S09, S10 | Chi tiết kanji, từ | (trong tra cứu) | Guest (kanji), Learner | FR-203, FR-204 | `GET /dictionary/items/{id}` | Một phần (R-02, R-03) |
+| S09, S10 | Chi tiết kanji, từ | (trong tra cứu) | Guest (kanji), Learner | FR-203, FR-204 | `GET /dictionary/items/{id}` | Xong (R-02, R-03) |
 | S11 | Chủ đề | `/<role>/dictionary/topics` | Learner, Teacher | FR-205 | `GET /dictionary/topics` | Xong (R-04) |
 | S57 | Báo lỗi | `/learner/dictionary/reports?kind=…&target=…`, mở từ nút "Báo lỗi" ở chi tiết mục từ, điểm ngữ pháp, bài tập ngữ pháp, phần xem lại lượt làm đề | Learner | FR-208 | `POST /dictionary/reports` | Xong (R-05) |
 | S46 | Xử lý báo lỗi | `/content-manager/dictionary/reports` | Content Manager, Admin | FR-208 | `/dictionary/reports/review…` | Xong (R-06); Admin vào cùng đường dẫn với vai trò admin |
@@ -104,7 +104,7 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 | S39 | Quản lý chủ đề | `/content-manager/dictionary/topics` | Content Manager | FR-210 | `/dictionary/manage/topics…` | Xong (T008) |
 | S53 | Nguồn dữ liệu | `/<role>/dictionary/credits` | Mọi người | FR-905 | (trang tĩnh) | Xong |
 
-Màn S62, S37–S39 đã có giao diện. Việc còn lại là thay `model/` đang lưu trong trình duyệt bằng `api/` gọi endpoint mới; trạng thái tải, rỗng, lỗi dùng `AsyncState` của `shared/ui`.
+Màn S62, S37–S39 gọi endpoint quản lý qua `api/catalogApi.js` (T006 đến T008); trạng thái tải, rỗng, lỗi dùng `AsyncState` của `shared/ui`.
 
 ## 8. Tiêu chí nghiệm thu
 
@@ -121,7 +121,7 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 - [x] R-14, R-15: tạo chủ đề mới của N5 → `sort_order` = số lớn nhất hiện có của N5 + 1; đảo thứ tự → `GET /dictionary/topics` trả thứ tự mới.
 - [x] R-16: gán một kanji N4 vào chủ đề N5 → 409 `TOPIC_LEVEL_MISMATCH`.
 - [x] R-17: gọi từng endpoint quản lý không cookie → 401; bằng tài khoản Learner → 403.
-- [ ] FE: ba màn S62, S38, S39 hiện dữ liệu từ API; tắt backend → hiện trạng thái lỗi, không mất dữ liệu đang nhập.
+- [x] FE: ba màn S62, S38, S39 hiện dữ liệu từ API; tắt backend → hiện trạng thái lỗi, không mất dữ liệu đang nhập.
 
 ## 9. Ngoài phạm vi
 
