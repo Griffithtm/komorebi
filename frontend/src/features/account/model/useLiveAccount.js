@@ -20,6 +20,7 @@ export function useLiveAccount(screen, href) {
   const [failure, setFailure] = useState(null)
   const [success, setSuccess] = useState('')
   const [pending, setPending] = useState(false)
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -90,7 +91,8 @@ export function useLiveAccount(screen, href) {
   }
 
   return {
-    result, failure, success, pending, submit, refresh, navigate,
+    result, failure, success, pending, passwordVisible, submit, refresh, navigate,
+    togglePassword: () => setPasswordVisible((visible) => !visible),
     closeSession: () => perform(async () => {
       await logout()
       globalThis.location.assign(href(null, null, 'guest'))

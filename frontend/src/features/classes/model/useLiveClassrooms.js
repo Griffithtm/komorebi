@@ -35,8 +35,10 @@ export function useLiveClassrooms(role) {
       const result = await operation()
       onSuccess(result)
       setFeedback({ busy: '', message, error: null })
+      return true
     } catch (error) {
       setFeedback({ busy: '', message: '', error })
+      return false
     } finally {
       busy.current = false
     }

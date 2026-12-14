@@ -4,26 +4,52 @@ import styles from './AccountFlow.module.css'
 
 export function PasswordResetPage({ href }) {
   const model = usePasswordReset()
-  if (model.complete) return <section className={styles.panel}>
-    <p role="status">Mật khẩu đã được đặt lại.</p>
-    <a href={href('account', 'login', 'guest')}>Đăng nhập bằng mật khẩu mới</a>
-  </section>
+  const login = href('account', 'login', 'guest')
+  const verification = Boolean(model.email)
 
-  return <section className={styles.panel}>
-    <form className={styles.form} onSubmit={model.send}>
-      <TextField label="Email" name="email" type="email" autoComplete="email" defaultValue={model.email} maxLength={254} required />
-      <div><Button type="submit" variant={model.email ? 'secondary' : 'primary'} disabled={model.pending}>
-        {model.email ? 'Gửi mã mới' : 'Gửi mã xác nhận'}
-      </Button></div>
-    </form>
-    {model.message && <p className={styles.success} role="status">{model.message}</p>}
-    {model.email && <form className={styles.form} onSubmit={model.confirm} key={model.email}>
-      <TextField label="Mã xác nhận" name="otp" inputMode="numeric" autoComplete="one-time-code"
-        pattern="[0-9]{6}" maxLength={6} required />
-      <TextField label="Mật khẩu mới" name="new_password" type="password" minLength={8}
-        autoComplete="new-password" maxLength={72} required />
-      <div><Button type="submit" disabled={model.pending}>Đặt lại mật khẩu</Button></div>
-    </form>}
-    {model.error && <p className={styles.error} role="alert">{model.error}</p>}
-  </section>
+  return <div className={styles.flow}>
+    <header className={styles.heading}>
+      <h1>{verification ? 'Đặt lại mật khẩu' : 'Tìm lại lối vào'}</h1>
+      {!model.complete && <p>{verification ? 'Xác nhận mã và chọn mật khẩu mới.' : 'Nhập email để yêu cầu mã khôi phục.'}</p>}
+    </header>
+    <section className={styles.panel}>
+      {model.complete ? (
+        <p className={styles.success} role="status">Mật khẩu đã được đặt lại.</p>
+      ) : verification ? (
+        <>
+          <div className={styles.resetProgress}>
+            <label htmlFor="recovery-progress">Khôi phục tài khoản <span>1/2</span></label>
+            <progress id="recovery-progress" value={1} max={2} />
+          </div>
+          <p className={styles.success} role="status">
+            {model.message || 'Nếu tài khoản phù hợp, mã khôi phục sẽ được gửi.'}
+          </p>
+          <form className={styles.form} onSubmit={model.confirm} key={model.email}>
+            <TextField label="Mã xác nhận" name="otp" inputMode="numeric" autoComplete="one-time-code"
+              pattern="[0-9]{6}" maxLength={6} required />
+            <TextField label="Mật khẩu mới" name="new_password" type="password" minLength={8}
+              autoComplete="new-password" maxLength={72} required />
+            {model.error && <p className={styles.error} role="alert">{model.error}</p>}
+            <div><Button type="submit" disabled={model.pending}>Đặt lại mật khẩu</Button></div>
+          </form>
+        </>
+      ) : (
+        <form className={styles.form} onSubmit={model.send}>
+          <TextField label="Email" name="email" type="email" autoComplete="email" maxLength={254} required />
+          {model.error && <p className={styles.error} role="alert">{model.error}</p>}
+          <div><Button type="submit" disabled={model.pending}>Gửi mã xác nhận</Button></div>
+        </form>
+      )}
+      <hr className={styles.divider} />
+      {verification && !model.complete ? (
+        <form className={styles.controls} onSubmit={model.send}>
+          <input type="hidden" name="email" value={model.email} />
+          <Button variant="text" type="submit" disabled={model.pending}>Gửi mã mới</Button>
+          <a href={href('account', 'recover', 'guest')}>Dùng email khác</a>
+        </form>
+      ) : (
+        <div><a href={login}>{model.complete ? 'Đăng nhập bằng mật khẩu mới' : 'Quay lại đăng nhập'}</a></div>
+      )}
+    </section>
+  </div>
 }

@@ -1,4 +1,5 @@
-import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
+import { useEffect, useRef, useState } from 'react'
+import { AsyncState, Badge, Button, Dialog } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { kanaFilters, kanaScripts } from '../model/kanaGrid.js'
 import { usePublicKana } from '../model/usePublicKana.js'
@@ -6,27 +7,69 @@ import { strokeReference } from '../model/usePracticePage.js'
 import styles from '../Practice.module.css'
 import grid from './PublicKanaPage.module.css'
 
+function KanaDetail({ model, href }) {
+  const { item, group, mastery, script } = model
+  const stroke = item.strokeSvgKey ? strokeReference(item.glyph, item.strokeSvgKey) : undefined
+
+  return (
+    <>
+      <span lang="ja" className={styles.glyph}>{item.glyph}</span>
+      <p>Romaji <strong>{item.romaji}</strong></p>
+      <div className={styles.row}>
+        <AudioCue key={item.id} item={item} />
+        {mastery !== null && <Badge>Mức thuộc {mastery}/5</Badge>}
+      </div>
+      {stroke ? <img src={stroke} className={grid.stroke} alt={'Thứ tự nét của ' + item.glyph} />
+        : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
+      {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +
+        new URLSearchParams({ item: item.glyph, script: script.toLowerCase() })}>Luyện viết chữ này</a>}
+    </>
+  )
+}
+
 export function PublicKanaPage({ role, href }) {
   const model = usePublicKana(role === 'guest')
-  const { item } = model
-  const stroke = item?.strokeSvgKey ? strokeReference(item.glyph, item.strokeSvgKey) : undefined
+  const [detail, setDetail] = useState(null)
+  const detailHeading = useRef(null)
+  const tile = useRef(null)
+  const hasDetail = detail?.id === model.item?.id && Boolean(detail)
+
+  useEffect(() => {
+    if (detail?.mode === 'inline') detailHeading.current?.focus()
+  }, [detail])
+
+  function openDetail(event, id) {
+    tile.current = event.currentTarget
+    model.select(id)
+    setDetail({ id, mode: globalThis.matchMedia?.('(max-width: 767px)')?.matches ? 'dialog' : 'inline' })
+  }
+
+  function closeDetail() {
+    setDetail(null)
+    tile.current?.focus()
+  }
 
   return (
     <div className={styles.flow}>
-      <header className={styles.heading}>
-        <h1>Bảng kana</h1>
-        <p className={styles.muted}>Chọn bảng chữ và nhóm âm để học cách đọc và xem nét viết.</p>
+      <header className={styles.headerActions}>
+        <div className={styles.heading}>
+          <h1>Bảng chữ Kana</h1>
+          <p className={styles.muted}>Từng hàng chữ, từng khởi đầu. Bạn có thể học theo bất kỳ thứ tự nào.</p>
+        </div>
+        <a className={styles.secondaryLink} href={role === 'guest' ? href('account', 'login', 'guest') : href('practice', 'quiz')}>
+          {role === 'guest' ? 'Đăng nhập để làm quiz' : 'Quiz Kana'}
+        </a>
       </header>
-      <div className={styles.grid}>
-        <section className={styles.panel} aria-label="Danh sách chữ Kana" aria-busy={model.loading}>
-          <div className={styles.grid}>
-            <Select label="Bảng chữ" value={model.script} onChange={model.changeScript}>
-              {kanaScripts.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </Select>
-            <Select label="Nhóm âm" value={model.group} onChange={model.changeGroup}>
-              {kanaFilters.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </Select>
-          </div>
+      <div className={styles.row} role="group" aria-label="Bảng chữ">
+        {kanaScripts.map(({ value, label }) => <Button key={value} variant={model.script === value ? 'primary' : 'secondary'}
+          aria-pressed={model.script === value} onClick={() => { setDetail(null); model.changeScript(value) }}>{label}</Button>)}
+      </div>
+      <section className={styles.panel} aria-label="Danh sách chữ Kana" aria-busy={model.loading}>
+        <div className={styles.row} role="group" aria-label="Nhóm âm">
+          {kanaFilters.map(({ value, label }) => <Button key={value} variant={model.group === value ? 'primary' : 'text'}
+            aria-pressed={model.group === value} onClick={() => { setDetail(null); model.changeGroup(value) }}>{label}</Button>)}
+        </div>
+        <div className={grid.table}>
           {model.loading ? <AsyncState state="loading" title="Đang tải bảng Kana…" /> :
             model.error ? <AsyncState state="error" title="Không thể tải bảng Kana" description={model.error}
               action={<Button variant="secondary" onClick={model.retry}>Thử lại</Button>} /> :
@@ -34,25 +77,29 @@ export function PublicKanaPage({ role, href }) {
                 model.rows.map(({ number, cells }) => (
                   <div key={number} className={grid.row} role="group" aria-label={'Hàng ' + number}>
                     {cells.map((entry, col) => entry ? (
-                      <Button key={entry.id} variant={entry.id === item?.id ? 'primary' : 'secondary'}
-                        aria-pressed={entry.id === item?.id} aria-label={entry.glyph + ' · ' + entry.romaji}
-                        onClick={() => model.select(entry.id)}><span lang="ja">{entry.glyph}</span></Button>
+                      <button key={entry.id} type="button" className={grid.tile} aria-pressed={detail?.id === entry.id}
+                        onClick={(event) => openDetail(event, entry.id)}>
+                        <span lang="ja" className={grid.letter}>{entry.glyph}</span>
+                        <span className={grid.reading}>{entry.romaji}</span>
+                      </button>
                     ) : <span key={'empty-' + col} aria-hidden="true" />)}
                   </div>
                 ))}
-        </section>
-        {item && <section className={styles.panel} aria-label="Chi tiết chữ Kana">
-          <h2>Chi tiết chữ</h2>
-          <span lang="ja" className={styles.glyph}>{item.glyph}</span>
-          <p>Romaji <strong>{item.romaji}</strong></p>
-          <AudioCue key={item.id} item={item} />
-          {model.mastery !== null && <Badge>Mức thuộc {model.mastery}/5</Badge>}
-          {stroke ? <img src={stroke} className={styles.board} alt={'Thứ tự nét của ' + item.glyph} />
-            : <p>{model.group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
-          {model.group !== 'COMBO' && <a className={styles.links} href={href('practice', 'writing') + '?' +
-            new URLSearchParams({ item: item.glyph, script: model.script.toLowerCase() })}>Luyện viết chữ này</a>}
-        </section>}
-      </div>
+        </div>
+      </section>
+      {hasDetail && detail.mode === 'inline' && <section className={styles.panel} aria-labelledby="kana-detail-title">
+        <div className={styles.headerActions}>
+          <h2 id="kana-detail-title" tabIndex={-1} ref={detailHeading}>Chi tiết chữ Kana</h2>
+          <Button variant="text" onClick={closeDetail}>Về bảng chữ</Button>
+        </div>
+        <KanaDetail model={model} href={href} />
+      </section>}
+      <Dialog open={hasDetail && detail.mode === 'dialog'} onClose={closeDetail} title="Chi tiết chữ Kana">
+        {hasDetail && detail.mode === 'dialog' && <>
+          <KanaDetail model={model} href={href} />
+          <div className={grid.close}><Button variant="secondary" onClick={closeDetail}>Về bảng chữ</Button></div>
+        </>}
+      </Dialog>
     </div>
   )
 }

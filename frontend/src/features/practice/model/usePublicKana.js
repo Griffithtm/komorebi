@@ -23,15 +23,17 @@ export function usePublicKana(guest) {
     return () => controller.abort()
   }, [script, group, key])
 
-  function changeScript(event) {
-    if (script !== event.target.value) setOutcome(null)
-    setScript(event.target.value)
+  function changeScript(value) {
+    if (script === value) return
+    setOutcome(null)
+    setScript(value)
     select(null)
   }
 
-  function changeGroup(event) {
-    if (group !== event.target.value) setOutcome(null)
-    setGroup(event.target.value)
+  function changeGroup(value) {
+    if (group === value) return
+    setOutcome(null)
+    setGroup(value)
     select(null)
   }
 

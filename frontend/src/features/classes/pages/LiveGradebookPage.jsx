@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AsyncState, Badge, Button, Select, Table } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, Dialog, Select, Table } from '../../../shared/ui/index.js'
 import { downloadGradebook, learnerGradeName, useGradebook } from '../model/useGradebook.js'
 import { submissionStatusLabels, useAssignmentList } from '../model/useLiveAssignments.js'
 import { useLiveClassrooms } from '../model/useLiveClassrooms.js'
@@ -11,7 +11,9 @@ const columns = [
   { key: 'streak', label: 'Chuỗi ngày học', numeric: true },
   { key: 'n5', label: 'Đã thuộc N5', numeric: true },
   { key: 'n4', label: 'Đã thuộc N4', numeric: true },
+  { key: 'detail', label: 'Chi tiết' },
 ]
+const formatScore = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 
 function RequestState({ state, retry, href }) {
   if (state.loading) return <AsyncState state="loading" />
@@ -28,6 +30,7 @@ function percent(value) {
 function AssignmentGradebook({ assignment, href }) {
   const model = useGradebook(assignment.class_id, assignment.id)
   const [filter, setFilter] = useState('')
+  const [learnerId, setLearnerId] = useState('')
   if (!model.data) return <RequestState state={model} retry={model.retry} href={href} />
   if (!model.data.items.length) return <AsyncState state="empty" title="Bài giao chưa có học viên" />
   const visible = model.data.items.filter((row) => filter === '' ||
@@ -38,32 +41,49 @@ function AssignmentGradebook({ assignment, href }) {
     score: row.exam_score == null ? '—' : row.exam_score + '/180',
     streak: row.progress ? row.progress.current_streak : '—',
     n5: percent(row.progress?.n5_percent), n4: percent(row.progress?.n4_percent),
+    detail: <Button variant="text" onClick={() => setLearnerId(row.learner_id)}
+      aria-label={'Nhận xét cho ' + learnerGradeName(row)}>Nhận xét</Button>,
   }))
-  return <section className={styles.panel}>
-    <Select label="Lọc trạng thái" value={filter} onChange={(event) => setFilter(event.target.value)}>
-      <option value="">Tất cả</option>
-      {Object.entries(submissionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      <option value="LATE">Nộp trễ</option>
-    </Select>
-    {rows.length ? <Table caption={'Kết quả ' + model.data.title} columns={columns} rows={rows} />
-      : <AsyncState state="empty" title="Không có bài làm ở trạng thái này" />}
-    <div className={styles.actions}>
+  const learner = model.data.items.find((row) => row.learner_id === learnerId)
+  const submitted = model.data.items.filter((row) => row.submission_status === 'SUBMITTED')
+  const scores = submitted.map((row) => row.exam_score).filter(Number.isFinite)
+  const average = scores.length ? formatScore.format(scores.reduce((total, score) => total + score, 0) / scores.length) : 'Chưa có điểm'
+  return <section className={styles.card}>
+    <h2>Theo dõi kết quả</h2>
+    <dl className={styles.metrics}>
+      <div><dt>Điểm trung bình</dt><dd>{average}</dd></div>
+      <div><dt>Lượt đã nộp</dt><dd>{submitted.length} / {model.data.items.length}</dd></div>
+      <div><dt>Nộp trễ</dt><dd>{submitted.filter((row) => row.is_late).length}</dd></div>
+    </dl>
+    <p className={styles.muted}>Điểm trung bình tính từ {scores.length} lượt có điểm của bài giao này.</p>
+    <div className={styles.titleRow}>
+      <Select label="Lọc trạng thái" value={filter} onChange={(event) => setFilter(event.target.value)}>
+        <option value="">Tất cả</option>
+        {Object.entries(submissionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        <option value="LATE">Nộp trễ</option>
+      </Select>
       <Button variant="secondary" disabled={model.feedback.busy} onClick={() => downloadGradebook(model.data)}>Xuất CSV</Button>
     </div>
+    {rows.length ? <Table caption={'Kết quả ' + model.data.title} columns={columns} rows={rows} />
+      : <AsyncState state="empty" title="Không có bài làm ở trạng thái này" />}
     {model.feedback.message && <p className={styles.status} role="status">{model.feedback.message}</p>}
-    {model.feedback.error && <p className={styles.error} role="alert">{model.feedback.error.message}</p>}
-    {visible.length > 0 && <details>
-      <summary className={styles.summary}>Nhận xét học viên</summary>
-      {visible.map((row) => <form className={styles.form} key={row.learner_id}
-        onSubmit={(event) => model.save(event, row.learner_id)}>
+    {learner && <Dialog title={'Nhận xét · ' + learnerGradeName(learner)} open onClose={() => setLearnerId('')}>
+      <p>{assignment.title} · {submissionStatusLabels[learner.submission_status]}</p>
+      <form className={styles.feedbackForm} key={learner.learner_id} onSubmit={async (event) => {
+        if (await model.save(event, learner.learner_id)) setLearnerId('')
+      }}>
         <div className={styles.longField}>
-          <label htmlFor={'grade-comment-' + row.learner_id}>Nhận xét cho {learnerGradeName(row)}</label>
-          <textarea id={'grade-comment-' + row.learner_id} name="comment" rows={2} maxLength={1000}
-            defaultValue={row.feedback.comment ?? ''} />
+          <label htmlFor="grade-comment">Nhận xét cho học viên</label>
+          <textarea id="grade-comment" name="comment" rows={4} maxLength={1000}
+            defaultValue={learner.feedback.comment ?? ''} />
         </div>
-        <Button variant="secondary" type="submit" disabled={model.feedback.busy}>Lưu nhận xét</Button>
-      </form>)}
-    </details>}
+        {model.feedback.error && <p className={styles.error} role="alert">{model.feedback.error.message}</p>}
+        <div className={styles.actions}>
+          <Button type="submit" disabled={model.feedback.busy}>Lưu nhận xét</Button>
+          <Button variant="text" disabled={model.feedback.busy} onClick={() => setLearnerId('')}>Đóng</Button>
+        </div>
+      </form>
+    </Dialog>}
   </section>
 }
 
@@ -72,11 +92,11 @@ function ClassGradebooks({ assignments, href }) {
   const active = assignments.find((item) => item.id === selectedId) ?? assignments[0]
   if (!active) return <AsyncState state="empty" title="Lớp chưa có bài giao" />
   return <>
-    <section className={styles.panel}>
+    <div className={styles.filters}>
       <Select label="Chọn bài giao" value={active.id} onChange={(event) => select(event.target.value)}>
         {assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>{assignment.title}</option>)}
       </Select>
-    </section>
+    </div>
     <AssignmentGradebook key={active.id} assignment={active} href={href} />
   </>
 }
@@ -90,11 +110,11 @@ export function LiveGradebookPage({ href }) {
     action={<a className={styles.link} href={href('classes', 'roster')}>Tạo lớp</a>} />
 
   return <>
-    <section className={styles.panel}>
+    <div className={styles.filters}>
       <Select label="Chọn lớp" value={classrooms.active.id} onChange={(event) => classrooms.select(event.target.value)}>
         {classrooms.items.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
       </Select>
-    </section>
+    </div>
     {assignments.loading || assignments.error ? <RequestState state={assignments} retry={assignments.retry} href={href} />
       : <ClassGradebooks key={classrooms.active.id} href={href}
         assignments={assignments.items.filter((item) => item.class_id === classrooms.active.id)} />}

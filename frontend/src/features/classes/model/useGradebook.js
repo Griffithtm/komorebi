@@ -57,8 +57,10 @@ export function useGradebook(classId, assignmentId) {
       setState((current) => ({ ...current, data: { ...current.data, items: current.data.items.map((row) =>
         row.learner_id === learnerId ? { ...row, feedback: result } : row) } }))
       setFeedback({ ...idle, message: comment ? 'Đã lưu nhận xét.' : 'Đã xóa nhận xét.' })
+      return true
     } catch (error) {
       setFeedback({ ...idle, error })
+      return false
     } finally {
       busy.current = false
     }

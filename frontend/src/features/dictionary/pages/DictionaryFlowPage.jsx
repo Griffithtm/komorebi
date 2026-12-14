@@ -18,7 +18,7 @@ const allowed = {
 }
 
 const titles = {
-  search: 'Từ điển Nhật–Việt',
+  search: 'Tra cứu',
   topics: 'Chủ đề học',
   import: 'Nhập nội dung từ điển',
   editor: 'Biên tập mục từ',
@@ -213,6 +213,13 @@ function CreditsPage() {
         <li>Mẫu nét Kana và Kanji từ <a href="https://github.com/KanjiVG/kanjivg/releases/tag/r20250816">KanjiVG r20250816</a>, © Ulrich Apel, theo <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. File SVG gốc được giữ nguyên.</li>
         <li>Âm thanh mẫu do nhóm tạo bằng Open JTalk và chuyển sang MP3. Giọng HTS Mei do MMDAgent Project Team phát hành, © 2009–2013 Department of Computer Science, Nagoya Institute of Technology, theo <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</li>
       </ul>
+      <h3>Ảnh trang chủ</h3>
+      <p>Ảnh văn hóa và phong cảnh dùng theo <a href="https://unsplash.com/license">giấy phép Unsplash</a>.</p>
+      <ul>
+        <li><a href="https://images.unsplash.com/photo-1522383225653-ed111181a951">Hoa anh đào</a></li>
+        <li><a href="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e">Phố cổ Kyoto</a></li>
+        <li><a href="https://images.unsplash.com/photo-1545569341-9eb8b30979d9">Mái chùa lúc hoàng hôn</a></li>
+      </ul>
       <h3>Tuyên bố độc lập</h3>
       <p>Komorebi là dự án học tập, không thuộc hoặc được bảo trợ bởi The Japan Foundation hay Japan Educational Exchanges and Services. Kết quả luyện tập không phải kết quả JLPT chính thức.</p>
     </article>
@@ -273,7 +280,10 @@ export function DictionaryFlowPage({ role, screen = 'search', href, onNotice }) 
   const liveReview = screen === 'reports' && role === 'content-manager'
   return (
     <div className={styles.flow}>
-      <header><h1>{titles[screen]}</h1></header>
+      <header>
+        <h1>{titles[screen]}</h1>
+        {screen === 'search' && <p className={styles.description}>Một chữ, nhiều điều để khám phá. Tìm bằng tiếng Nhật, romaji, nghĩa Việt hoặc âm Hán-Việt.</p>}
+      </header>
       {liveReports ? <DictionaryReportsPage itemId={preset.target} href={href} /> :
         liveReview ? <DictionaryReportReviewPage href={href} /> : <Page role={role} screen={screen} href={href} onNotice={onNotice} />}
     </div>

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AsyncState, Button, Select, TextField } from '../../../shared/ui/index.js'
+import { useEffect, useRef, useState } from 'react'
+import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
 import { dictionaryItemsPath, dictionaryTopicsPath } from '../api/catalogApi.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import { PublicDictionaryDetail } from './PublicDictionaryDetail.jsx'
@@ -18,27 +18,48 @@ function ErrorState({ request }) {
 function DictionaryResults({ filters, title, role, href }) {
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState(null)
+  const detailHeading = useRef(null)
+  const entryButton = useRef(null)
   const request = useCatalogRequest(dictionaryItemsPath({ ...filters, limit: pageSize, offset }))
   const items = request.data?.items ?? []
+
+  useEffect(() => {
+    if (selected) detailHeading.current?.focus()
+  }, [selected])
 
   function changePage(newOffset) {
     setSelected(null)
     setOffset(newOffset)
   }
 
+  function closeDetail() {
+    setSelected(null)
+    entryButton.current?.focus()
+  }
+
   return (
-    <div className={styles.columns}>
-      <section className={styles.panel}>
-        <h2>{title}</h2>
+    <div className={styles.flow}>
+      {selected && <section className={styles.flow} aria-labelledby="dictionary-detail-title">
+        <div className={styles.detailHeader}>
+          <h2 id="dictionary-detail-title" ref={detailHeading} tabIndex={-1}>Chi tiết mục từ</h2>
+          <Button variant="secondary" onClick={closeDetail}>Về kết quả tra cứu</Button>
+        </div>
+        <PublicDictionaryDetail id={selected} role={role} href={href} selectEntry={setSelected} />
+      </section>}
+      <section className={styles.results} aria-label={title}>
         {request.state === 'loading' && <AsyncState state="loading" />}
         {request.state === 'error' && <ErrorState request={request} />}
         {request.state === 'ready' && (items.length ? (
-          <ul className={styles.list}>{items.map((item) => (
-            <li key={item.id} className={styles.listItem}>
-              <button type="button" className={styles.linkButton} aria-current={selected === item.id} onClick={() => setSelected(item.id)}>
-                <span lang="ja">{item.text}</span>{item.meaning_vi && ` · ${item.meaning_vi}`}
-              </button>
-              <span className={styles.hint}>{item.reading && <><span lang="ja">{item.reading}</span> · </>}{item.level}</span>
+          <ul className={styles.resultGrid}>{items.map((item) => (
+            <li key={item.id} className={styles.resultCard}>
+              <div><Badge>{item.level} · {item.kind === 'KANJI' ? 'Kanji' : 'Từ vựng'}</Badge></div>
+              <h2><button type="button" className={styles.entryTitle} aria-current={selected === item.id}
+                onClick={(event) => { entryButton.current = event.currentTarget; setSelected(item.id) }}>
+                <span lang="ja">{item.text}</span>
+              </button></h2>
+              {item.meaning_vi && <p>{item.meaning_vi}</p>}
+              {item.reading && <p lang="ja" className={styles.hint}>{item.reading}</p>}
+              {item.meaning_vi && !item.meaning_vi_verified && <div><Badge tone="warning">Nghĩa chưa kiểm</Badge></div>}
             </li>
           ))}</ul>
         ) : <AsyncState state="empty" title={filters.topic_id ? 'Chủ đề chưa có mục từ' : 'Không tìm thấy mục từ'} />)}
@@ -50,13 +71,16 @@ function DictionaryResults({ filters, title, role, href }) {
           </nav>
         )}
       </section>
-      <PublicDictionaryDetail id={selected} role={role} href={href} selectEntry={setSelected} />
     </div>
   )
 }
 
 export function PublicDictionarySearch({ role, href }) {
-  const [filters, setFilters] = useState({})
+  const [filters, setFilters] = useState(() => {
+    const params = new URLSearchParams(globalThis.location?.search)
+    const q = (params.get('q') ?? '').trim().slice(0, 100)
+    return q ? { q } : {}
+  })
 
   function search(event) {
     event.preventDefault()
@@ -66,13 +90,12 @@ export function PublicDictionarySearch({ role, href }) {
 
   return (
     <>
-      <form className={styles.panel} onSubmit={search}>
-        <TextField name="q" label="Từ khóa" type="search" maxLength={100} hint="Chữ Nhật, kana, romaji, tiếng Việt hoặc âm Hán-Việt" />
-        <div className={styles.grid}>
-          <Select label="Loại mục" name="kind"><option value="">Kanji và từ vựng</option><option value="KANJI">Kanji</option><option value="WORD">Từ vựng</option></Select>
-          <LevelField />
-        </div>
-        <div><Button type="submit">Tra cứu</Button></div>
+      <form className={styles.filters} onSubmit={search}>
+        <TextField name="q" label="Bạn muốn tìm gì?" type="search" maxLength={100}
+          defaultValue={filters.q ?? ''} placeholder="Ví dụ: 山, yama, núi, Sơn" />
+        <Select label="Loại nội dung" name="kind"><option value="">Tất cả</option><option value="KANJI">Kanji</option><option value="WORD">Từ vựng</option></Select>
+        <LevelField />
+        <Button type="submit">Tra cứu</Button>
       </form>
       <DictionaryResults key={JSON.stringify(filters)} filters={filters} title="Kết quả tra cứu" role={role} href={href} />
     </>

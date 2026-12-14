@@ -18,11 +18,11 @@ function LoadingOrError({ state, retry, href }) {
 
 function AssignmentContentPicker({ model }) {
   return <>
-    <form className={styles.form} onSubmit={model.search}>
+    <form className={styles.filters} onSubmit={model.search}>
       <Select label="Loại bài giao" value={model.type} onChange={model.changeType}>
         {Object.entries(liveAssignmentTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
       </Select>
-      <TextField key={model.type} name="search" label="Tìm nội dung giao" maxLength={100} />
+      <TextField type="search" key={model.type} name="search" label="Tìm nội dung giao" maxLength={100} />
       <Button type="submit" variant="secondary">Tìm nội dung</Button>
     </form>
     {model.loading && <AsyncState state="loading" title="Đang tải nội dung…" />}
@@ -30,7 +30,7 @@ function AssignmentContentPicker({ model }) {
     {!model.loading && !model.error && model.items.length === 0 && <AsyncState state="empty" title="Không tìm thấy nội dung để giao" />}
     {model.items.length > 0 && <fieldset className={styles.publicFields}>
       <legend>{model.type === 'EXAM' ? 'Chọn một đề đã công bố' : 'Chọn các mục trong bộ'}</legend>
-      <div className={styles.choiceList}>
+      <div className={styles.choiceList} tabIndex={0} role="region" aria-label="Danh sách mục có thể giao">
         {model.items.map((item) => {
           const selected = model.selected.some(({ id }) => id === item.id)
           return <label className={styles.consent} key={item.id}>
@@ -69,14 +69,39 @@ function TeacherAssignmentsPage({ href }) {
   const content = useAssignmentContent()
   const actions = useAssignmentMutations(data.upsert)
   const [confirmId, setConfirmId] = useState('')
-  if (classState.loading || classState.error) return <LoadingOrError state={classState} retry={reload} href={href} />
-  if (data.loading || data.error) return <LoadingOrError state={data} retry={data.retry} href={href} />
-  if (!active) return <AsyncState state="empty" title="Bạn chưa tạo lớp nào"
-    action={<a className={styles.link} href={href('classes', 'roster')}>Tạo lớp</a>} />
+  const [showCreate, setShowCreate] = useState(false)
+  const header = <header className={styles.titleRow}>
+    <h1>Bài giao của lớp</h1>
+    {active?.status === 'ACTIVE' && !data.loading && !data.error && <Button onClick={() => setShowCreate(true)}>Tạo bài giao</Button>}
+  </header>
+  if (classState.loading || classState.error) return <>{header}<LoadingOrError state={classState} retry={reload} href={href} /></>
+  if (data.loading || data.error) return <>{header}<LoadingOrError state={data} retry={data.retry} href={href} /></>
+  if (!active) return <>{header}<AsyncState state="empty" title="Bạn chưa tạo lớp nào"
+    action={<a className={styles.link} href={href('classes', 'roster')}>Tạo lớp</a>} /></>
   const visible = data.items.filter(({ class_id }) => class_id === active.id)
 
+  if (showCreate && active.status === 'ACTIVE') return <>
+    <header className={styles.titleRow}>
+      <div className={styles.header}><h1>Một bài giao cho cả lớp</h1><p>{active.name}</p></div>
+      <Button variant="secondary" disabled={actions.feedback.busy} onClick={() => setShowCreate(false)}>Về bài đã giao</Button>
+    </header>
+    <section className={styles.card} aria-label="Tạo bài giao">
+      <AssignmentContentPicker model={content} />
+      <form className={styles.form} onSubmit={(event) => actions.create(event, active.id, content.type, content.selected, () => {
+        content.clear()
+        setShowCreate(false)
+      })}>
+        <TextField name="title" label="Tên bài giao" maxLength={200} required />
+        <TextField name="deadline" type="datetime-local" label="Hạn nộp (giờ Việt Nam)" required />
+        {actions.feedback.error && <p className={styles.error} role="alert">{actions.feedback.error}</p>}
+        <Button type="submit" disabled={actions.feedback.busy || content.selected.length === 0}>Giao bài</Button>
+      </form>
+    </section>
+  </>
+
   return <>
-    <section className={styles.panel}>
+    {header}
+    <section className={styles.filters}>
       <Select label="Chọn lớp" value={active.id} disabled={actions.feedback.busy} onChange={(event) => {
         select(event.target.value)
         setConfirmId('')
@@ -86,19 +111,10 @@ function TeacherAssignmentsPage({ href }) {
       {actions.feedback.message && <p className={styles.status} role="status">{actions.feedback.message}</p>}
       {actions.feedback.error && <p className={styles.error} role="alert">{actions.feedback.error}</p>}
     </section>
-    {active.status === 'ACTIVE' && <section className={styles.panel}>
-      <h2>Giao bài cho {active.name}</h2>
-      <AssignmentContentPicker model={content} />
-      <form className={styles.form} onSubmit={(event) => actions.create(event, active.id, content.type, content.selected, content.clear)}>
-        <TextField name="title" label="Tên bài giao" maxLength={200} required />
-        <TextField name="deadline" type="datetime-local" label="Hạn nộp (giờ Việt Nam)" required />
-        <Button type="submit" disabled={actions.feedback.busy || content.selected.length === 0}>Giao bài</Button>
-      </form>
-    </section>}
-    <section className={styles.panel}>
+    <section className={styles.stack}>
       <h2>Bài đã giao</h2>
       {!visible.length && <AsyncState state="empty" title="Lớp chưa có bài giao" />}
-      {visible.map((assignment) => <article className={styles.entry} key={assignment.id}>
+      {visible.map((assignment) => <article className={styles.card} key={assignment.id}>
         <AssignmentDetails assignment={assignment} />
         <Badge>{assignment.status === 'OPEN' ? 'Đang mở' : 'Đã đóng'}</Badge>
         {assignment.status === 'OPEN' && <p>Chưa nộp {assignment.pending_count}</p>}
@@ -122,27 +138,31 @@ function TeacherAssignmentsPage({ href }) {
 function LearnerAssignmentsPage({ href }) {
   const data = useAssignmentList('learner')
   const exam = useExamStart(href)
-  if (data.loading || data.error) return <LoadingOrError state={data} retry={data.retry} href={href} />
-  if (!data.items.length) return <AsyncState state="empty" title="Bạn chưa có bài được giao"
-    action={<a className={styles.link} href={href('classes', 'roster')}>Lớp của tôi</a>} />
+  const header = <header className={styles.header}><h1>Bài được giao</h1></header>
+  if (data.loading || data.error) return <>{header}<LoadingOrError state={data} retry={data.retry} href={href} /></>
+  if (!data.items.length) return <>{header}<AsyncState state="empty" title="Bạn chưa có bài được giao"
+    action={<a className={styles.link} href={href('classes', 'roster')}>Lớp của tôi</a>} /></>
 
-  return <section className={styles.panel}>
+  return <>
+    {header}
     {exam.error && <p className={styles.error} role="alert">{exam.error.message}</p>}
-    {data.items.map((assignment) => <article className={styles.entry} key={assignment.id}>
-      <AssignmentDetails assignment={assignment} grammarLink={
-        assignment.type === 'GRAMMAR_SET' && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED'
-          ? href('practice', 'grammar') : null} />
-      <div className={styles.actions}>
-        <Badge>{submissionStatusLabels[assignment.submission_status]}</Badge>
-        {assignment.is_late && <Badge>Trễ</Badge>}
-        {assignment.status === 'CLOSED' && <Badge>Bài đã đóng</Badge>}
-      </div>
-      {assignment.submitted_at && <p>Đã nộp {formatDeadline(assignment.submitted_at)}</p>}
-      {typeof assignment.exam_score === 'number' && <p>Điểm thi thử {assignment.exam_score}/180</p>}
-      {assignment.type === 'EXAM' && assignment.exam_id && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED' &&
-        <Button disabled={exam.busy} onClick={() => exam.start(assignment.exam_id, 'MOCK')}>Mở đề thi thử</Button>}
-    </article>)}
-  </section>
+    <section className={styles.browseGrid} aria-label="Danh sách bài được giao">
+      {data.items.map((assignment) => <article className={styles.card} key={assignment.id}>
+        <AssignmentDetails assignment={assignment} grammarLink={
+          assignment.type === 'GRAMMAR_SET' && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED'
+            ? href('practice', 'grammar') : null} />
+        <div className={styles.actions}>
+          <Badge>{submissionStatusLabels[assignment.submission_status]}</Badge>
+          {assignment.is_late && <Badge>Trễ</Badge>}
+          {assignment.status === 'CLOSED' && <Badge>Bài đã đóng</Badge>}
+        </div>
+        {assignment.submitted_at && <p>Đã nộp {formatDeadline(assignment.submitted_at)}</p>}
+        {typeof assignment.exam_score === 'number' && <p>Điểm thi thử {assignment.exam_score}/180</p>}
+        {assignment.type === 'EXAM' && assignment.exam_id && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED' &&
+          <Button disabled={exam.busy} onClick={() => exam.start(assignment.exam_id, 'MOCK')}>Mở đề thi thử</Button>}
+      </article>)}
+    </section>
+  </>
 }
 
 export function LiveAssignmentsPage({ role, href }) {

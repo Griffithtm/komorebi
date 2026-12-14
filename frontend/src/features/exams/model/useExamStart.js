@@ -22,5 +22,5 @@ export function useExamStart(href) {
     }
   }
 
-  return { start, busy, error }
+  return { start, busy, error, clearError: () => setError(null) }
 }
