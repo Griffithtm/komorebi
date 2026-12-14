@@ -56,7 +56,7 @@ function useGrammarRequest(value, request, field, status = '', keepPrevious = fa
     request({ [field]: value, status, signal }).then(
       (data) => {
         if (!signal.aborted) {
-          setPreviousData(data)
+          setPreviousData({ value, status, data })
           setOutcome({ key, data })
         }
       },
@@ -68,7 +68,7 @@ function useGrammarRequest(value, request, field, status = '', keepPrevious = fa
   const result = outcome?.key === key ? outcome : null
   return {
     loading: Boolean(key) && !result,
-    data: result?.data ?? (keepPrevious ? previousData : undefined),
+    data: result?.data ?? (keepPrevious && !result?.error && previousData?.value === value && previousData?.status === status ? previousData.data : undefined),
     error: result?.error,
     retry: () => setRevision((count) => count + 1),
   }
