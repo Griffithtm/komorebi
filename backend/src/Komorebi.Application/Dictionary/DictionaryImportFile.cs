@@ -234,8 +234,10 @@ public sealed record DictionaryImportError(int Row, string ErrorCode, string Mes
 public sealed record DictionaryImportParse(int TotalRows, IReadOnlyList<DictionaryImportRow> Rows,
     IReadOnlyList<DictionaryImportError> Errors);
 
-public sealed record DictionaryImportReport(int TotalRows, int Created, int Updated, int ProtectedFields,
-    IReadOnlyList<DictionaryImportError> Failed);
+/// <param name="WithoutTopic">Số mục trong tệp vẫn chưa có chủ đề sau khi nhập (BR-19: Content Manager gán tiếp ở màn Chủ đề).</param>
+/// <param name="NewKanji">Kanji vừa tạo; cần file nét trên máy chứa media (câu hỏi mở 1).</param>
+public sealed record DictionaryImportReport(int TotalRows, int Created, int Updated, int ProtectedFields, int WithoutTopic,
+    IReadOnlyList<string> NewKanji, IReadOnlyList<DictionaryImportError> Failed);
 
 public sealed class InvalidImportFileException(string message) : Exception(message);
 

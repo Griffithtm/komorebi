@@ -61,6 +61,10 @@ function ImportReport({ report }) {
         {report.total_rows} dòng · tạo mới {report.created} · cập nhật {report.updated} · {report.failed.length} dòng lỗi bị bỏ qua.
         {report.protected_fields > 0 && ` Giữ nguyên ${report.protected_fields} trường đã sửa tay hoặc nghĩa đã xác nhận.`}
       </p>
+      {report.without_topic > 0 && <p>{report.without_topic} mục trong tệp chưa có chủ đề. Gán chủ đề ở màn Chủ đề.</p>}
+      {report.new_kanji.length > 0 && <p className={styles.hint}>
+        Kanji mới: {report.new_kanji.join(', ')}. Nét chữ chỉ hiện khi máy chứa media có tệp <code>kanjivg/&lt;mã Unicode&gt;.svg</code> của chữ đó.
+      </p>}
       {report.failed.length > 0 && <Table caption="Dòng lỗi" columns={[
         { key: 'row', label: 'Dòng', numeric: true }, { key: 'message', label: 'Lỗi' },
       ]} rows={report.failed.map((failure) => ({ ...failure, id: failure.row }))} />}

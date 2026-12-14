@@ -35,6 +35,8 @@ public sealed class DictionaryImportDatabaseTests
         await import.ImportAsync(Csv("KANJI,鬱,N4,u uất,29,"), staffId, default);   // file ghi N4 vẫn giữ N5
 
         Assert.Equal(2, report.ProtectedFields);
+        Assert.Equal(1, report.WithoutTopic);   // tệp không có topic_id nên 鬱 vẫn chưa có chủ đề
+        Assert.Empty(report.NewKanji);   // 鬱 đã có, nên không phải kanji mới
         Assert.Equal("N5|u uất|manual", await ScalarAsync("""
             SELECT level_code || '|' || (SELECT meaning_vi FROM item_meaning m WHERE m.item_id = i.item_id AND sort_order = 1) || '|' || radical
             FROM study_item i WHERE item_type = 'KANJI' AND item_text = '鬱'

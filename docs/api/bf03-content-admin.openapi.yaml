@@ -260,7 +260,7 @@ components:
     ItemKind: { type: string, enum: [KANJI, WORD] }
     ImportReport:
       type: object
-      required: [total_rows, created, updated, failed]
+      required: [total_rows, created, updated, protected_fields, without_topic, new_kanji, failed]
       properties:
         total_rows: { type: integer, minimum: 0, example: 6 }
         created: { type: integer, minimum: 0, example: 4 }
@@ -269,6 +269,15 @@ components:
           type: integer
           minimum: 0
           description: Số trường bỏ qua vì đã sửa tay hoặc đã xác nhận
+        without_topic:
+          type: integer
+          minimum: 0
+          description: Số mục trong tệp vẫn chưa có chủ đề sau khi nhập (BR-19)
+        new_kanji:
+          type: array
+          items: { type: string }
+          description: Kanji vừa tạo; cần file nét kanjivg/<mã Unicode>.svg trên máy chứa media
+          example: [学, 山]
         failed:
           type: array
           items: { $ref: '#/components/schemas/ImportRowError' }

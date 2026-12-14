@@ -1,6 +1,6 @@
 # Spec: BF-03 Kanji, từ vựng và báo lỗi — CORE
 
-**Phiên bản:** 0.2.7 · **Trạng thái:** Approved · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.8 · **Trạng thái:** Approved · **Ngày:** 15/12/2026
 **Người viết:** Công Thành · **Người duyệt:** Công Thành (tự duyệt 14/12 do gấp tiến độ; spec được commit trước code để giữ thứ tự) · **Luồng:** BF-03
 **Nguồn:** requirement v1.3 mục 5 (BF-03), FR-202 đến FR-210, FR-905; BR-11, BR-12, BR-18, BR-19, BR-20, BR-21
 **Hợp đồng:** `docs/api/bf03-catalog.openapi.yaml`, `docs/api/bf03-content-reports.openapi.yaml` (đã có), `docs/api/bf03-content-admin.openapi.yaml` (spec này thêm)
@@ -153,3 +153,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 | 0.2.5 | 14/12/2026 | Khi làm T011: R-02 đến R-04 xong phía API. Người có mức thuộc = Learner và Teacher (cùng vai trò được học); Content Manager và Admin thấy null. Gợi ý bỏ qua chủ đề rỗng vì chủ đề không có mục thì không bao giờ đạt 100%. Guest xem chi tiết từ vựng nhận 401 |
 | 0.2.6 | 14/12/2026 | Khi làm T012: R-05, R-06 xong phía API. Một báo lỗi trỏ tới đúng một trong item_id (kanji, từ, điểm ngữ pháp), question_id, exam_id; kana không nhận báo lỗi. Hàng chờ chia theo vai trò: Content Manager thấy KANJI, WORD; Admin thấy GRAMMAR, QUESTION, EXAM; mở hoặc xử lý báo lỗi của vai trò kia nhận 403. Nghĩa sửa là tùy chọn và chỉ Content Manager gửi được. Admin gỡ nội dung ở màn hậu kiểm BF-04, BF-03 không gọi API gỡ |
 | 0.2.7 | 14/12/2026 | Khi làm T013: giao diện R-02 đến R-06. Nút báo lỗi đề và câu hỏi chỉ hiện ở phần xem lại sau khi làm xong đề, để người học không rời trang khi đồng hồ đang chạy. Chủ đề mở sẵn chủ đề gợi ý. Xóa màn báo lỗi xem trước lưu trong trình duyệt vì mọi vai trò đã dùng API thật |
+| 0.2.8 | 15/12/2026 | Khi chạy cổng L2 (T009): báo cáo nhập có thêm `without_topic` (mục 5) và `new_kanji` để ghi chú file nét (câu hỏi mở 1). Sửa các dòng còn ghi màn Content Manager là bản xem trước. |

@@ -27,6 +27,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             var failed = file.Errors.ToList();
             int created = 0, updated = 0, protectedFields = 0;
+            var writtenIds = new List<long>();   // mục được tạo hoặc khớp, để đếm mục chưa có chủ đề
+            var newKanji = new List<string>();
 
             foreach (var row in file.Rows)
             {
@@ -48,22 +50,26 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
                         continue;
                     }
 
-                    await CreateAsync(connection, transaction, row, staffId, cancellationToken);
+                    writtenIds.Add(await CreateAsync(connection, transaction, row, staffId, cancellationToken));
                     created++;
+                    if (row.Kind == "KANJI") newKanji.Add(row.Text);
                 }
                 else
                 {
+                    writtenIds.Add(existing.Id);
                     var (changedFields, skippedFields) = await UpdateAsync(connection, transaction, existing, level, row, staffId, cancellationToken);
                     if (changedFields > 0) updated++;
                     protectedFields += skippedFields;
                 }
             }
 
+            var withoutTopic = await CountWithoutTopicAsync(connection, transaction, writtenIds, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new DictionaryImportReport(file.TotalRows, created, updated, protectedFields, failed.OrderBy(error => error.Row).ToList());
+            return new DictionaryImportReport(file.TotalRows, created, updated, protectedFields, withoutTopic, newKanji,
+                failed.OrderBy(error => error.Row).ToList());
         }, cancellationToken);
 
-    private static async Task CreateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, DictionaryImportRow row,
+    private static async Task<long> CreateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, DictionaryImportRow row,
         long staffId, CancellationToken cancellationToken)
     {
         // Kanji mới: khóa file nét theo mã Unicode, giống dữ liệu kana (学 → kanjivg/05b66.svg).
@@ -95,6 +101,16 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         if (row.Reading is not null) changes.Add(new Change("READING", null, row.Reading));
         if (row.TopicId is { } topicId) changes.Add(new Change("TOPIC", null, topicId.ToString(CultureInfo.InvariantCulture)));
         await LogChangesAsync(connection, transaction, itemId, changes, "IMPORT", staffId, cancellationToken);
+        return itemId;
+    }
+
+    private static async Task<int> CountWithoutTopicAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        List<long> itemIds, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, "SELECT count(*)::int FROM public.study_item WHERE item_id = ANY(@ids) AND topic_id IS NULL");
+        command.Transaction = transaction;
+        Parameter(command, "ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, itemIds.ToArray());
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     /// <returns>Số trường đã đổi và số trường bỏ qua vì Content Manager đã sửa tay hoặc đã xác nhận nghĩa.</returns>

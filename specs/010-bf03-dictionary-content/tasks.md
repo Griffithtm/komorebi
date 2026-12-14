@@ -29,7 +29,7 @@ Một task một phiên AI. Xong task nào đánh dấu `[x]`, ghi commit. Sửa
 
 ## Kiểm và nộp
 
-- [ ] T009. Cổng L2: chạy prompt P4 (`docs/process/workflow.md`) so code với `spec.md`, dán kết quả vào mục Bằng chứng. `/ponytail-review` nếu có. ~15 phút.
+- [x] T009. Cổng L2: chạy prompt P4 (`docs/process/workflow.md`) so code với `spec.md`, dán kết quả vào mục Bằng chứng. `/ponytail-review` nếu có. ~15 phút.
 - [ ] T010. Chạy thật trên máy: nhập `import-sample.csv` → sửa một nghĩa → xem lịch sử → tạo và sắp chủ đề → tra cứu thấy dữ liệu mới. Chụp màn hình vào `specs/010-bf03-dictionary-content/evidence/`. ~20 phút.
 
 ## Bằng chứng (điền khi làm)
@@ -74,10 +74,10 @@ Prompt P4 (`docs/process/workflow.md`): so code với `spec.md`, không sửa co
 | R-17 401/403 endpoint quản lý | Đạt | `[Authorize]` trên `DictionaryManageController` | `EveryManageEndpointNeedsAnActiveContentManagerSession` |
 | FE: S62, S38, S39 dùng API; tắt backend → báo lỗi, giữ dữ liệu đang nhập | Đạt | ba màn trên | Trình duyệt, mọi request lưu thất bại như mất mạng: cả ba màn hiện "Không thể kết nối đến máy chủ.", giữ tệp `mau.csv`, nghĩa "trường học; ngôi trường", tên chủ đề "Gia đình" |
 
-**Chưa đạt (spec có, code chưa có):**
+**Chưa đạt lúc chạy cổng, đã làm thêm (commit "feat(bf03): report topicless items and new kanji after import"):**
 
-1. Mục 5 của spec: "báo cáo nhập đếm số mục chưa có chủ đề". `DictionaryImportReport` chỉ có `total_rows`, `created`, `updated`, `protected_fields`, `failed`.
-2. Câu hỏi mở 1 chốt "ghi chú trong báo cáo nhập" khi kanji mới chưa có file nét. Báo cáo chưa có ghi chú này.
+1. Mục 5 của spec: "báo cáo nhập đếm số mục chưa có chủ đề". Thêm `without_topic`: đếm trong CSDL các mục của tệp (tạo mới hoặc khớp) vẫn chưa có chủ đề. Test `ReimportKeepsN5VerifiedMeaningAndHandEditedField` kiểm `without_topic = 1`. Backend thật: nhập lại `import-sample.csv` → `without_topic 2` (山 và 山道 chưa có chủ đề, 学 và 学校 thuộc chủ đề 5).
+2. Câu hỏi mở 1 chốt "ghi chú trong báo cáo nhập" khi kanji mới chưa có file nét. Thêm `new_kanji` (kanji vừa tạo); màn nhập ghi "Kanji mới: 学, 山. Nét chữ chỉ hiện khi máy chứa media có tệp `kanjivg/<mã Unicode>.svg`". Không kiểm file tồn tại vì backend không đọc được máy chứa media.
 
 **Code có mà spec không ghi:** `protected_fields` trong báo cáo nhập (có trong OpenAPI); kiểm tệp quá 2 MB ở trình duyệt (vì ASP.NET chặn tệp quá lớn trước controller); nút báo lỗi ở màn ngữ pháp (BF-02) và lượt làm đề (BF-04), mỗi màn 1–3 dòng.
 
