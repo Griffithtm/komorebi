@@ -1,5 +1,5 @@
 import { PreviewPage } from '../features/ui-preview/index.js'
-import { AccountFlowPage, publishDemoNotice } from '../features/account/index.js'
+import { AccountFlowPage, AdminDashboardPage, publishDemoNotice } from '../features/account/index.js'
 import { ClassesFlowPage, findPreviewAssignment, recordAssignmentCompletion, recordAssignmentStart, TeacherApplicationReviewPage } from '../features/classes/index.js'
 import { DictionaryFlowPage } from '../features/dictionary/index.js'
 import { ExamsFlowPage } from '../features/exams/index.js'
@@ -44,7 +44,7 @@ export function AppRouter() {
       {!route || flow && !Page ? (
         <AsyncState state="empty" title="Không tìm thấy trang" action={<a href={href()}>Về trang chủ</a>} />
       ) : !flow ? (
-        <PortalHome role={role} href={href} />
+        roleId === 'admin' ? <AdminDashboardPage href={href} /> : <PortalHome role={role} href={href} />
       ) : !route.permitted ? (
         <AsyncState state="forbidden" description="Chọn vai trò phù hợp để xem phần này trong bản mẫu." action={<a href={href()}>Về trang vai trò</a>} />
       ) : hasAssignment && !assignment ? (

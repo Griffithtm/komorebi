@@ -20,7 +20,7 @@ public sealed class PasswordResetController(
     private const string ConfirmationRequested = "Nếu email đã đăng ký, Komorebi sẽ gửi mã xác nhận.";
     private const string InvalidCode = "Mã xác nhận sai hoặc hết hạn. Hãy thử lại hoặc yêu cầu mã mới.";
 
-    [HttpPost("request")]
+    [HttpPost]
     public async Task<IActionResult> RequestCode(ResetRequest body, CancellationToken ct)
     {
         var email = AccountController.ValidateEmail(body.Email);
@@ -54,7 +54,7 @@ public sealed class PasswordResetController(
         return StatusCode(202, new { Message = ConfirmationRequested });
     }
 
-    [HttpPost("confirm")]
+    [HttpPatch]
     public async Task<IActionResult> Confirm(ConfirmRequest body, CancellationToken ct)
     {
         var email = AccountController.ValidateEmail(body.Email);

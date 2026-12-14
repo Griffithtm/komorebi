@@ -17,12 +17,28 @@ internal static class AccountSession
     public const string ActivePolicy = "ActiveAccount";
     public const string LearnerPolicy = "LearnerAccess";
     public const string TeacherPolicy = "TeacherAccess";
+    public const string AdminPolicy = "AdminAccess";
 
     internal static void AddAccountSession(this IServiceCollection services, string? connectionString, bool development)
     {
         if (!string.IsNullOrWhiteSpace(connectionString))
             services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddScoped<IAccountStore>(sp => new PostgresAccountStore(sp.GetService<NpgsqlDataSource>()));
+        services.AddScoped<IAuditLogWriter>(sp => new PostgresAuditLogWriter(sp.GetService<NpgsqlDataSource>()));
+        services.AddScoped<INotificationWriter>(sp => new PostgresNotificationWriter(sp.GetService<NpgsqlDataSource>()));
+        services.AddScoped<IAdminStore>(sp => new PostgresAdminStore(
+            sp.GetService<NpgsqlDataSource>(), sp.GetRequiredService<IAuditLogWriter>()));
+        services.AddSingleton<IGoogleTokenVerifier>(sp =>
+            new GoogleTokenVerifier(sp.GetService<IConfiguration>()?["GoogleAuth:ClientId"]));
+        services.AddSingleton<IAvatarStorage>(sp =>
+            new LocalAvatarStorage(AvatarRoot(sp.GetService<IConfiguration>())));
+        services.AddHostedService(sp => new AccountPurgeJob(
+            sp.GetService<NpgsqlDataSource>(),
+            sp.GetRequiredService<IAvatarStorage>(),
+            sp.GetRequiredService<ILogger<AccountPurgeJob>>()));
+        services.AddHostedService(sp => new AuditLogPurgeJob(
+            sp.GetService<IConfiguration>()?.GetConnectionString("KomorebiAdmin"),
+            sp.GetRequiredService<ILogger<AuditLogPurgeJob>>()));
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
         {
@@ -63,6 +79,8 @@ internal static class AccountSession
                 .RequireClaim("password_ready").RequireRole("LEARNER", "TEACHER"));
             options.AddPolicy(TeacherPolicy, policy => policy.RequireAuthenticatedUser()
                 .RequireClaim("password_ready").RequireRole("TEACHER"));
+            options.AddPolicy(AdminPolicy, policy => policy.RequireAuthenticatedUser()
+                .RequireClaim("password_ready").RequireRole("ADMIN"));
         });
     }
 
@@ -85,6 +103,14 @@ internal static class AccountSession
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
-    private static string Stamp(Account account) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account.PasswordHash ?? "")));
+    internal static string AvatarRoot(IConfiguration? config)
+    {
+        var root = config?["Storage:AvatarRoot"];
+        return string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(Path.GetTempPath(), "komorebi-avatars")
+            : root;
+    }
+
+    internal static string Stamp(Account account) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account.PasswordHash ?? account.GoogleSub ?? "")));
 }

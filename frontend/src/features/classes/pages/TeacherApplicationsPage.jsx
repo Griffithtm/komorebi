@@ -82,22 +82,44 @@ export function OwnTeacherApplicationPage({ href }) {
 }
 
 export function TeacherApplicationReviewPage({ href }) {
-  const { id, select, pending, detail, mutation, decide } = useTeacherApplicationReview()
+  const {
+    id, select, statusFilter, setStatusFilter, query, setQuery,
+    decisionValue, setDecisionValue, pending, detail, mutation, decide,
+  } = useTeacherApplicationReview()
   const selected = detail.data
 
   return <div className={styles.stack}>
     <header className={styles.header}><h1>Xét đơn giáo viên</h1></header>
     <MutationFeedback mutation={mutation} />
+    <section className={styles.panel} aria-label="Bộ lọc đơn giáo viên">
+      <div className={styles.actions}>
+        <Select label="Trạng thái đơn" value={statusFilter}
+          onChange={(event) => { setStatusFilter(event.currentTarget.value); select('') }}>
+          <option value="PENDING">Đang chờ (PENDING)</option>
+          <option value="APPROVED">Đã duyệt (APPROVED)</option>
+          <option value="REJECTED">Từ chối (REJECTED)</option>
+          <option value="SUSPENDED">Tạm ngưng (SUSPENDED)</option>
+          <option value="WITHDRAWN">Đã rút (WITHDRAWN)</option>
+          <option value="ALL">Tất cả trạng thái</option>
+        </Select>
+        <TextField label="Tìm theo tên, chuyên môn hoặc khu vực" value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)} maxLength={100} />
+      </div>
+    </section>
+
     {pending.loading && <AsyncState state="loading" title="Đang tải danh sách đơn…" />}
     {pending.error && <RequestError error={pending.error} retry={pending.refresh} href={href} />}
-    {pending.data?.length === 0 && <AsyncState state="empty" title="Không có đơn chờ xét" />}
+    {pending.data?.length === 0 && <AsyncState state="empty" title="Không có đơn giáo viên khớp bộ lọc." />}
     {pending.data?.length > 0 && <div className={styles.panels}>
       <section className={styles.panel}>
-        <h2>Đơn chờ xét</h2>
-        {pending.data.map(({ id: applicationId, full_name: name, submitted_at: submittedAt }) => (
+        <h2>Danh sách đơn ({pending.data.length})</h2>
+        {pending.data.map(({ id: applicationId, full_name: name, submitted_at: submittedAt, status }) => (
           <article key={applicationId} className={styles.entry}>
-            <Button variant="secondary" aria-pressed={id === applicationId} disabled={mutation.busy}
-              onClick={() => select(applicationId)}>{name}</Button>
+            <div className={styles.actions}>
+              <Button variant="secondary" aria-pressed={id === applicationId} disabled={mutation.busy}
+                onClick={() => { select(applicationId); setDecisionValue('') }}>{name}</Button>
+              <Badge>{applicationStatus[status] ?? status}</Badge>
+            </div>
             <p>{formatDeadline(submittedAt)}</p>
           </article>
         ))}
@@ -109,15 +131,18 @@ export function TeacherApplicationReviewPage({ href }) {
           <ApplicationDetails application={selected} />
           {selected.previous_rejection_reason && <p>Lý do từ chối lần trước: {selected.previous_rejection_reason}</p>}
           {selected.status === 'PENDING' && <form className={styles.form} onSubmit={decide} key={selected.id}>
-            <Select name="decision" label="Quyết định" defaultValue="" required>
+            <Select name="decision" label="Quyết định" value={decisionValue}
+              onChange={(event) => setDecisionValue(event.currentTarget.value)} required>
               <option value="" disabled>Chọn quyết định</option>
               <option value="APPROVED">Duyệt đơn</option>
               <option value="REJECTED">Từ chối</option>
             </Select>
-            <label className={styles.longField}>Lý do (bắt buộc khi từ chối)
-              <textarea name="reason" rows={4} maxLength={1000} />
+            <label className={styles.longField}>Lý do {decisionValue === 'REJECTED' ? '(bắt buộc khi từ chối)' : '(tùy chọn)'}
+              <textarea name="reason" rows={4} maxLength={1000} required={decisionValue === 'REJECTED'} />
             </label>
-            <Button type="submit" disabled={mutation.busy}>{mutation.busy ? 'Đang cập nhật…' : 'Xác nhận quyết định'}</Button>
+            <Button type="submit" variant={decisionValue === 'REJECTED' ? 'danger' : 'primary'} disabled={mutation.busy || !decisionValue}>
+              {mutation.busy ? 'Đang cập nhật…' : decisionValue === 'REJECTED' ? 'Từ chối đơn' : 'Duyệt đơn'}
+            </Button>
           </form>}
         </>}
       </section>}

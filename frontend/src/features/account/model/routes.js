@@ -1,6 +1,7 @@
 import { roleLabels } from './accountDemo.js'
 
 const members = Object.keys(roleLabels).filter((role) => role !== 'guest')
+
 const routes = [
   { id: 'login', label: 'Đăng nhập', roles: ['guest'] },
   { id: 'register', label: 'Đăng ký', roles: ['guest'] },
@@ -9,11 +10,10 @@ const routes = [
   { id: 'profile', label: 'Hồ sơ và cài đặt', roles: members },
   { id: 'change-password', label: 'Đổi mật khẩu', roles: members },
   { id: 'notifications', label: 'Thông báo', roles: members },
-  { id: 'feedback', label: 'Góp ý', roles: members },
-  { id: 'admin', label: 'Quản trị tài khoản', roles: ['admin'] },
+  { id: 'dashboard', label: 'Dashboard Admin', roles: ['admin'] },
+  { id: 'admin', label: 'Quản lý tài khoản', roles: ['admin'] },
   { id: 'teacher-requests', label: 'Đơn giáo viên', roles: ['admin'] },
   { id: 'audit', label: 'Nhật ký thao tác', roles: ['admin'] },
-  { id: 'feedback-inbox', label: 'Hộp thư góp ý', roles: ['content-manager'] },
 ]
 
 export function findAccountRoute(screen, role) {
@@ -28,5 +28,5 @@ export function dashboardHref(href, role) {
   if (role === 'learner') return href('practice', 'progress', role)
   if (role === 'teacher') return href('classes', 'dashboard', role)
   if (role === 'content-manager') return href('dictionary', 'editor', role)
-  return href('account', 'admin', 'admin')
+  return href('account', 'dashboard', 'admin')
 }
