@@ -40,24 +40,31 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
     public Task<IActionResult> Withdraw(string id, CancellationToken cancellationToken) => WithStore(async () =>
         Ok(await applications.WithdrawAsync(AccountSession.UserId(User), ReadId(id), cancellationToken)));
 
-    [Authorize(Roles = "ADMIN", Policy = AccountSession.ActivePolicy)]
+    private static readonly HashSet<string> AllowedStatuses =
+        ["PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "SUSPENDED", "ALL"];
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
     [HttpGet("admin/teacher-applications")]
-    public Task<IActionResult> Pending(CancellationToken cancellationToken) => WithStore(async () =>
-        Ok(new { Items = await applications.ListPendingAsync(cancellationToken) }));
-
-    [Authorize(Roles = "ADMIN", Policy = AccountSession.ActivePolicy)]
-    [HttpGet("admin/teacher-applications/{id}")]
-    public Task<IActionResult> Detail(string id, CancellationToken cancellationToken) => WithStore(async () =>
-        Ok(await applications.FindForReviewAsync(ReadId(id), cancellationToken)
-            ?? throw new ApiFailureException(404, "APPLICATION_NOT_FOUND", "Không tìm thấy đơn giáo viên.")));
-
-    [Authorize(Roles = "ADMIN", Policy = AccountSession.ActivePolicy)]
-    [HttpPost("admin/teacher-applications/{id}/decision")]
-    public Task<IActionResult> Decide(string id, DecisionInput input, CancellationToken cancellationToken) => WithStore(async () =>
+    public Task<IActionResult> ListForAdmin(
+        [FromQuery] string? status = "PENDING",
+        [FromQuery] string? q = null,
+        CancellationToken cancellationToken = default) => WithStore(async () =>
     {
-        if (input.Decision is not ("APPROVED" or "REJECTED"))
-            throw Invalid("Chọn duyệt hoặc từ chối đơn.");
-        var approve = input.Decision == "APPROVED";
+        var normalized = string.IsNullOrWhiteSpace(status) ? "PENDING" : status.Trim().ToUpperInvariant();
+        if (!AllowedStatuses.Contains(normalized))
+            throw Invalid("Trạng thái đơn giáo viên không hợp lệ.");
+        var result = await applications.ListForAdminAsync(normalized, q, cancellationToken);
+        return Ok(new { result.Items, result.PendingCount });
+    });
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
+    [HttpPatch("admin/teacher-applications/{id}")]
+    public Task<IActionResult> Review(string id, ReviewInput input, CancellationToken cancellationToken) => WithStore(async () =>
+    {
+        var nextStatus = input.Status?.Trim().ToUpperInvariant();
+        if (nextStatus is not ("APPROVED" or "REJECTED"))
+            throw Invalid("Chọn duyệt (APPROVED) hoặc từ chối (REJECTED) đơn.");
+        var approve = nextStatus == "APPROVED";
         var reason = approve ? ReadOptionalText(input.Reason, 1000, "Lý do") : ReadText(input.Reason, 1000, "Lý do từ chối");
         return Ok(await applications.DecideAsync(AccountSession.UserId(User), ReadId(id), approve, reason, cancellationToken));
     });
@@ -92,5 +99,5 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
     public sealed record ApplicationInput(string? Experience, string? Certificate, string? Specialty, string? Region,
         string? ContactChannel, bool? IsExperiencePublic, bool? IsCertificatePublic, bool? IsContactPublic);
 
-    public sealed record DecisionInput(string? Decision, string? Reason);
+    public sealed record ReviewInput(string? Status, string? Reason);
 }

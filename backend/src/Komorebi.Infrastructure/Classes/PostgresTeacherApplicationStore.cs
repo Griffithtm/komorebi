@@ -46,6 +46,52 @@ internal sealed class PostgresTeacherApplicationStore(string? connectionString) 
         return items;
     }
 
+    public async Task<TeacherApplicationList> ListForAdminAsync(string? status, string? query, CancellationToken cancellationToken)
+    {
+        var statusFilter = string.IsNullOrWhiteSpace(status) || status == "ALL" ? null : status;
+        var q = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
+
+        await using var connection = await OpenAsync(cancellationToken);
+
+        int pendingCount;
+        await using (var countCmd = new NpgsqlCommand("""
+            SELECT count(*)::int
+            FROM public.teacher_application a JOIN public.user_account u ON u.user_id = a.applicant_id
+            WHERE a.status = 'PENDING' AND u.status = 'ACTIVE' AND u.account_type = 'LEARNER'
+            """, connection))
+        {
+            pendingCount = (int)(await countCmd.ExecuteScalarAsync(cancellationToken))!;
+        }
+
+        await using var cmd = new NpgsqlCommand("""
+            SELECT a.application_id::text, COALESCE(u.full_name, 'Đã xóa'), a.status, a.submitted_at, a.decided_at, a.decision_reason,
+                   (SELECT p.decision_reason FROM public.teacher_application p
+                    WHERE p.applicant_id = a.applicant_id AND p.status = 'REJECTED' AND p.application_id < a.application_id
+                    ORDER BY p.application_id DESC LIMIT 1),
+                   a.experience, a.certificate, a.specialty, a.region, a.contact_channel,
+                   a.is_experience_public, a.is_certificate_public, a.is_contact_public
+            FROM public.teacher_application a JOIN public.user_account u ON u.user_id = a.applicant_id
+            WHERE u.account_type = 'LEARNER'
+              AND (@status IS NULL OR a.status = @status)
+              AND (@q IS NULL
+                   OR public.f_unaccent(lower(COALESCE(u.full_name, ''))) LIKE '%' || public.f_unaccent(lower(@q)) || '%'
+                   OR public.f_unaccent(lower(a.specialty)) LIKE '%' || public.f_unaccent(lower(@q)) || '%'
+                   OR public.f_unaccent(lower(a.region)) LIKE '%' || public.f_unaccent(lower(@q)) || '%')
+            ORDER BY a.submitted_at DESC, a.application_id DESC
+            """, connection);
+        cmd.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, (object?)statusFilter ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("q", NpgsqlDbType.Varchar, (object?)q ?? DBNull.Value);
+
+        var items = new List<TeacherApplication>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            items.Add(new TeacherApplication(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetDateTime(3), reader.IsDBNull(4) ? null : reader.GetDateTime(4), Text(reader, 5), Text(reader, 6),
+                reader.GetString(7), Text(reader, 8), reader.GetString(9), reader.GetString(10), reader.GetString(11),
+                reader.GetBoolean(12), reader.GetBoolean(13), reader.GetBoolean(14)));
+        return new TeacherApplicationList(items, pendingCount);
+    }
+
     public async Task<TeacherApplication> SubmitAsync(long learnerId, TeacherApplicationDetails input,
         CancellationToken cancellationToken)
     {

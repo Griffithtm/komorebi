@@ -10,12 +10,15 @@ public sealed record TeacherApplication(string Id, string FullName, string Statu
     string Specialty, string Region, string ContactChannel, bool IsExperiencePublic, bool IsCertificatePublic,
     bool IsContactPublic);
 
+public sealed record TeacherApplicationList(IReadOnlyList<TeacherApplication> Items, int PendingCount);
+
 public interface ITeacherApplicationStore
 {
     Task<TeacherApplication?> FindOwnAsync(long learnerId, CancellationToken cancellationToken);
     Task<TeacherApplication> SubmitAsync(long learnerId, TeacherApplicationDetails input, CancellationToken cancellationToken);
     Task<TeacherApplication> WithdrawAsync(long learnerId, long applicationId, CancellationToken cancellationToken);
     Task<IReadOnlyList<PendingTeacherApplication>> ListPendingAsync(CancellationToken cancellationToken);
+    Task<TeacherApplicationList> ListForAdminAsync(string? status, string? query, CancellationToken cancellationToken);
     Task<TeacherApplication?> FindForReviewAsync(long applicationId, CancellationToken cancellationToken);
     Task<TeacherApplication> DecideAsync(long adminId, long applicationId, bool approve, string? reason,
         CancellationToken cancellationToken);

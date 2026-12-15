@@ -426,6 +426,111 @@
   accent-color: var(--color-primary);
 }
 
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font: var(--text-meta);
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.profileMeta {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.avatarFallback {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
+  border-radius: var(--radius-card);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font: var(--text-section);
+  font-weight: var(--weight-semibold);
+}
+
+.toolbar,
+.headingRow,
+.pagination {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--layout-card-min), 1fr));
+  gap: var(--space-4);
+}
+
+.metricCard {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5, var(--space-4));
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  align-content: start;
+}
+
+.metricValue {
+  margin: 0;
+  font: var(--text-page-title);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary);
+}
+
+.metricMetaList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-3);
+  font: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--layout-card-min), 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--layout-card-min), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.detailGrid dt {
+  font: var(--text-meta);
+  color: var(--color-text-muted);
+}
+
+.detailGrid dd {
+  margin: var(--space-1) 0 0;
+  font: var(--text-body);
+}
+
 @media (width < 768px) {
   .fields,
   .metrics {

@@ -3,6 +3,9 @@
     <UserSecretsId>Komorebi.Api.a6c08bce42b34215ae6c8ceb8d1f85b4</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Komorebi.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Komorebi.Application/Komorebi.Application.csproj" />
     <ProjectReference Include="../Komorebi.Infrastructure/Komorebi.Infrastructure.csproj" />
   </ItemGroup>

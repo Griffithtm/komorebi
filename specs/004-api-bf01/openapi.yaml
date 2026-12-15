@@ -1,0 +1,600 @@
+openapi: 3.0.3
+info:
+  title: Komorebi - BF-01 Minimal Resource-Oriented REST API
+  version: 3.0.0
+  description: >
+    Thiết kế tối giản kịch trần theo sách Google AIP (AIP-121, 131–135, 157, 158, 160, 164, 193) và OWASP API Top 10:
+    chỉ 12 URL paths · 18 HTTP operations thuần GET / POST / PATCH / DELETE (0 custom verb),
+    bao phủ trọn 60 DB transactions (T01–T60).
+servers:
+  - url: /
+paths:
+  # 1. Tài nguyên Accounts (Guest tự đăng ký — AIP-133 Create)
+  /api/v1/accounts:
+    post:
+      operationId: registerAccount
+      summary: Guest tạo tài khoản Learner mới (T01).
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [full_name, email, password]
+              properties:
+                full_name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '201': { description: Đã tạo Learner ACTIVE (email_verified = false). }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  # 2. Tài nguyên Session (Đăng nhập Email / Google / Hủy xóa 30 ngày & Đăng xuất)
+  /api/v1/auth/session:
+    post:
+      operationId: createSession
+      summary: Tạo phiên đăng nhập (Email/Mật khẩu hoặc Google; kèm cờ cancel_deletion hủy xóa 30 ngày — T02..T07, T27).
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, minLength: 8, maxLength: 72 }
+                google_credential: { type: string, minLength: 10, maxLength: 4096 }
+                cancel_deletion: { type: boolean, default: false, description: Đặt true để khôi phục tài khoản đang PENDING_DELETION (AIP-164). }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/PendingDeletion' }
+        '429': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteSession
+      summary: Hủy phiên đăng nhập hiện tại (idempotent — T10).
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      responses:
+        '204': { description: Phiên trình duyệt đã đóng. }
+
+  # 3. Tài nguyên Password Reset (OTP — T11..T14)
+  /api/v1/auth/password-reset:
+    post:
+      operationId: createPasswordReset
+      summary: Yêu cầu cấp mới hoặc gửi lại OTP 6 số qua email; không lộ tài khoản (T11, T12).
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202':
+          description: Phản hồi đồng nhất cho mọi email.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties: { message: { type: string } }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: completePasswordReset
+      summary: Xác thực OTP và cập nhật mật khẩu mới; tự xác minh email & mở khóa tạm (T13, T14).
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, otp, new_password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                otp: { type: string, pattern: '^[0-9]{6}$' }
+                new_password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '204': { description: Đã đặt lại mật khẩu. }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  # 4. Tài nguyên Singleton Account Me (AIP-131, 134, 135, 157, 164)
+  /api/v1/account/me:
+    get:
+      operationId: getMyAccount
+      summary: Đọc hồ sơ/cài đặt (view=BASIC) hoặc xuất gói JSON học tập 5 bảng (view=FULL theo AIP-157 — T08, T09, T18, T20, T24, T28).
+      security: [{ Session: [] }]
+      parameters:
+        - name: view
+          in: query
+          description: BASIC (mặc định) trả hồ sơ hiện tại; FULL chạy read-only snapshot xuất trọn gói dữ liệu học.
+          schema: { type: string, enum: [BASIC, FULL], default: BASIC }
+      responses:
+        '200':
+          description: Hồ sơ cá nhân (BASIC) hoặc gói dữ liệu xuất JSON (FULL).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Account'
+                  - $ref: '#/components/schemas/AccountFullExport'
+        '401': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateMyAccount
+      summary: Cập nhật từng phần (AIP-134) — họ tên, cài đặt học, đổi/tạo mật khẩu, hoặc xóa ảnh (avatar_key = null) (T15..T17, T19, T21, T23, T25).
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: softDeleteMyAccount
+      summary: Yêu cầu xóa mềm tài khoản chờ 30 ngày theo AIP-164 (idempotent — T26).
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      responses:
+        '200':
+          description: Đã chuyển sang PENDING_DELETION.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, deletion_requested_at]
+                properties:
+                  status: { type: string, enum: [PENDING_DELETION] }
+                  deletion_requested_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/account/me/avatar:
+    post:
+      operationId: uploadMyAvatar
+      summary: Tải tệp nhị phân ảnh đại diện JPG/PNG ≤ 2 MB, kiểm magic bytes (T22).
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # 5. Tài nguyên Notifications (Đúng 2 operations — T51..T55)
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: Danh sách thông báo kèm unread_count (truyền limit=0 nếu chỉ lấy số badge — T51, T52, T53).
+      security: [{ Session: [] }]
+      parameters:
+        - { name: unread_only, in: query, schema: { type: boolean, default: false } }
+        - { name: event_type, in: query, schema: { $ref: '#/components/schemas/NotificationEventType' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: Danh sách thông báo và số chưa đọc.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, unread_count]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                  unread_count: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: markNotificationsRead
+      summary: Đánh dấu đã đọc 1 thông báo (truyền notification_id) hoặc tất cả (all = true) (idempotent — T54, T55).
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                notification_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+                all: { type: boolean }
+      responses:
+        '200':
+          description: Trả lại số lượng chưa đọc còn lại.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unread_count]
+                properties: { unread_count: { type: integer, minimum: 0 } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  # 6. Tài nguyên Admin Dashboard (Singleton Read-only — T57..T60)
+  /api/v1/admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      summary: 5 nhóm chỉ số hệ thống và DAU theo giờ Việt Nam (T57–T60).
+      security: [{ Session: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30], default: 7 } }
+      responses:
+        '200':
+          description: Số liệu tổng quan quản trị.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboard' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # 7. Tài nguyên Admin Accounts (4 Standard Methods thuần AIP-131..134 — T30..T39)
+  /api/v1/admin/accounts:
+    get:
+      operationId: listAdminAccounts
+      summary: Danh sách tài khoản có tìm kiếm, lọc và phân trang (AIP-158/160 — T30..T33).
+      security: [{ Session: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: account_type, in: query, schema: { $ref: '#/components/schemas/AccountType' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/AccountStatus' } }
+        - { name: locked_only, in: query, schema: { type: boolean, default: false } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Trang danh sách tài khoản.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAccountPage' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createStaffAccount
+      summary: Tạo tài khoản nhân sự CONTENT_MANAGER / ADMIN và ghi audit_log (T35, T36).
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [full_name, email, account_type, temporary_password]
+              properties:
+                full_name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 254 }
+                account_type: { type: string, enum: [CONTENT_MANAGER, ADMIN] }
+                temporary_password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminAccount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/admin/accounts/{id}:
+    patch:
+      operationId: updateAdminAccount
+      summary: Cập nhật trạng thái ACTIVE / INACTIVE (kiểm BR-09) hoặc mở khóa tạm (unlock = true), ghi audit_log (AIP-134 — T37..T39).
+      security: [{ Session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/RequestMarker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                status: { type: string, enum: [ACTIVE, INACTIVE] }
+                unlock: { type: boolean }
+                reason: { type: string, nullable: true, maxLength: 1000, description: Bắt buộc khi status = INACTIVE. }
+      responses:
+        '200': { $ref: '#/components/responses/AdminAccount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  # 8. Tài nguyên Admin Teacher Applications & Audit Logs (3 operations — T40..T48)
+  /api/v1/admin/teacher-applications:
+    get:
+      operationId: listTeacherApplications
+      summary: Danh sách đầy đủ đơn GV theo 5 trạng thái, tìm kiếm và pending_count (T40..T42, T45).
+      security: [{ Session: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, WITHDRAWN, SUSPENDED, ALL], default: PENDING } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Danh sách đơn đầy đủ thông tin xét duyệt và số đơn đang PENDING.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pending_count]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TeacherApplication' } }
+                  pending_count: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/admin/teacher-applications/{id}:
+    patch:
+      operationId: reviewTeacherApplication
+      summary: Cập nhật trạng thái đơn APPROVED / REJECTED; ghi nguyên tử 3 bảng (AIP-134 — T43, T44).
+      security: [{ Session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/RequestMarker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string, nullable: true, maxLength: 1000, description: Bắt buộc khi status = REJECTED. }
+      responses:
+        '200':
+          description: Đơn đã cập nhật trạng thái.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeacherApplication' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/admin/audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: Tra cứu nhật ký thao tác chỉ đọc (lọc actor, action, target_user_id, from–to UTC+7, phân trang — T34, T46..T48).
+      security: [{ Session: [] }]
+      parameters:
+        - { name: actor, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: action, in: query, schema: { $ref: '#/components/schemas/AuditAction' } }
+        - { name: target_user_id, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Trang nhật ký thao tác.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLogPage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+    RequestMarker: { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+  responses:
+    Account:
+      description: Tài khoản hiện tại.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } }
+    AdminAccount:
+      description: Bản ghi tài khoản dành cho Admin.
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminAccount' } } }
+    PendingDeletion:
+      description: Tài khoản đang PENDING_DELETION trong hạn 30 ngày.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties: { deletion_requested_at: { type: string, format: date-time } }
+    Error:
+      description: Lỗi chuẩn ARCH-01 & AIP-193.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    AccountType: { type: string, enum: [LEARNER, CONTENT_MANAGER, ADMIN] }
+    AccountStatus: { type: string, enum: [ACTIVE, INACTIVE, PENDING_DELETION, DELETED] }
+    NotificationEventType:
+      type: string
+      enum: [APPLICATION_APPROVED, APPLICATION_REJECTED, TEACHER_SUSPENDED, TEACHER_RESTORED, CONTENT_TAKEN_DOWN, CONTENT_RESTORED, ASSIGNED_EXAM_TAKEN_DOWN, REPORT_HANDLED, ASSIGNMENT_CREATED, ASSIGNMENT_DUE_SOON, REMOVED_FROM_CLASS]
+    AuditAction:
+      type: string
+      enum: [CREATE_ACCOUNT, DEACTIVATE, REACTIVATE, UNLOCK, APPROVE, REJECT, SUSPEND, RESTORE, PUBLISH, MARK_REVIEWED, TAKE_DOWN, ARCHIVE]
+    AccountPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        full_name: { type: string, minLength: 1, maxLength: 100 }
+        avatar_key: { type: string, nullable: true, enum: [null], description: Truyền null để xóa ảnh đại diện về mặc định. }
+        current_password: { type: string, format: password, maxLength: 72, nullable: true }
+        new_password: { type: string, format: password, minLength: 8, maxLength: 72 }
+        current_level: { type: string, nullable: true, enum: [INTRO, N5, N4, null] }
+        daily_goal: { type: integer, minimum: 1, maximum: 20 }
+        show_furigana: { type: boolean }
+        show_han_viet: { type: boolean }
+        writing_grid: { type: string, enum: [CROSS, PLAIN] }
+        show_stroke_hint: { type: boolean }
+        sound_enabled: { type: boolean }
+    Account:
+      type: object
+      required: [user_id, email, full_name, role, email_verified, must_change_password, daily_goal, show_furigana, show_han_viet, writing_grid, show_stroke_hint, sound_enabled]
+      properties:
+        user_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        email: { type: string, format: email }
+        full_name: { type: string }
+        role: { type: string, enum: [LEARNER, TEACHER, CONTENT_MANAGER, ADMIN] }
+        is_teacher: { type: boolean }
+        has_password: { type: boolean }
+        avatar_url: { type: string, nullable: true }
+        email_verified: { type: boolean }
+        must_change_password: { type: boolean }
+        current_level: { type: string, nullable: true, enum: [INTRO, N5, N4, null] }
+        daily_goal: { type: integer, minimum: 1, maximum: 20 }
+        show_furigana: { type: boolean }
+        show_han_viet: { type: boolean }
+        writing_grid: { type: string, enum: [CROSS, PLAIN] }
+        show_stroke_hint: { type: boolean }
+        sound_enabled: { type: boolean }
+    AccountFullExport:
+      type: object
+      required: [exported_at, account, mastery, practice_attempts, exam_attempts, submissions]
+      properties:
+        exported_at: { type: string, format: date-time }
+        account: { $ref: '#/components/schemas/Account' }
+        mastery: { type: array, items: { type: object } }
+        practice_attempts: { type: array, items: { type: object } }
+        exam_attempts: { type: array, items: { type: object } }
+        submissions: { type: array, items: { type: object } }
+    Notification:
+      type: object
+      required: [notification_id, event_type, message, link_path, created_at, read_at]
+      properties:
+        notification_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        event_type: { $ref: '#/components/schemas/NotificationEventType' }
+        message: { type: string, maxLength: 500 }
+        link_path: { type: string, nullable: true, maxLength: 300 }
+        created_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time, nullable: true }
+    AdminDashboard:
+      type: object
+      required: [accounts, pending_teacher_applications, unreviewed_content, open_content_reports, daily_active_learners]
+      properties:
+        accounts:
+          type: object
+          required: [total, by_role, by_status]
+          properties:
+            total: { type: integer, minimum: 0 }
+            by_role: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+            by_status: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        pending_teacher_applications: { type: integer, minimum: 0 }
+        unreviewed_content:
+          type: object
+          required: [exams, grammar_versions]
+          properties:
+            exams: { type: integer, minimum: 0 }
+            grammar_versions: { type: integer, minimum: 0 }
+        open_content_reports: { type: integer, minimum: 0 }
+        daily_active_learners:
+          type: array
+          items:
+            type: object
+            required: [date, active_learners]
+            properties:
+              date: { type: string, format: date }
+              active_learners: { type: integer, minimum: 0 }
+    AdminAccount:
+      type: object
+      required: [user_id, account_type, status, email_verified, must_change_password, failed_login_count, created_at]
+      properties:
+        user_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        full_name: { type: string, nullable: true }
+        email: { type: string, format: email, nullable: true }
+        account_type: { $ref: '#/components/schemas/AccountType' }
+        status: { $ref: '#/components/schemas/AccountStatus' }
+        email_verified: { type: boolean }
+        must_change_password: { type: boolean }
+        failed_login_count: { type: integer, minimum: 0 }
+        locked_until: { type: string, format: date-time, nullable: true }
+        deletion_requested_at: { type: string, format: date-time, nullable: true }
+        last_login_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        teacher_application_status: { type: string, nullable: true, enum: [PENDING, APPROVED, REJECTED, WITHDRAWN, SUSPENDED, null] }
+    AdminAccountPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminAccount' } }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1, maximum: 50 }
+    TeacherApplication:
+      type: object
+      required: [id, full_name, status, experience, specialty, region, contact_channel, is_experience_public, is_certificate_public, is_contact_public, submitted_at]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        full_name: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED, WITHDRAWN, SUSPENDED] }
+        experience: { type: string, maxLength: 2000 }
+        certificate: { type: string, nullable: true, maxLength: 200 }
+        specialty: { type: string, maxLength: 200 }
+        region: { type: string, maxLength: 100 }
+        contact_channel: { type: string, maxLength: 300 }
+        is_experience_public: { type: boolean }
+        is_certificate_public: { type: boolean }
+        is_contact_public: { type: boolean }
+        submitted_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time, nullable: true }
+        decision_reason: { type: string, nullable: true }
+        previous_rejection_reason: { type: string, nullable: true }
+    AuditLogEntry:
+      type: object
+      required: [audit_log_id, actor_id, actor_name, action, target_type, target_id, target_label, created_at]
+      properties:
+        audit_log_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        actor_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        actor_name: { type: string }
+        actor_email: { type: string, format: email, nullable: true }
+        action: { $ref: '#/components/schemas/AuditAction' }
+        target_type: { type: string, enum: [USER, TEACHER_APPLICATION, EXAM, GRAMMAR_VERSION, QUESTION, QUESTION_GROUP] }
+        target_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        target_label: { type: string }
+        reason: { type: string, nullable: true, maxLength: 1000 }
+        created_at: { type: string, format: date-time }
+    AuditLogPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditLogEntry' } }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1, maximum: 50 }
+    Error:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
