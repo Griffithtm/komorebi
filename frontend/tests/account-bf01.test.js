@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cancelDeletion, getUnreadNotificationCount, login, loginGoogle, readAllNotifications } from '../src/features/account/api/accountApi.js'
+import { cancelDeletion, getUnreadNotificationCount, login, loginGoogle, readAllNotifications, resendVerificationOtp, verifyEmailOtp } from '../src/features/account/api/accountApi.js'
 import { createStaffAccount, deactivateAccount } from '../src/features/account/api/adminApi.js'
 import { notificationPath } from '../src/features/account/model/useLiveAccount.js'
 import { listTeacherApplicationsForReview } from '../src/features/classes/api/teacherApplicationsApi.js'
@@ -102,4 +102,21 @@ test('chặn open-redirect và javascript URI trong link_path thông báo (TC-BF
   assert.equal(notificationPath('//evil.example/phish'), null)
   assert.equal(notificationPath('javascript:alert(1)'), null)
   assert.equal(notificationPath('/bad\\path'), null)
+})
+
+test('xác minh email đăng ký bằng OTP 6 số và gửi lại mã qua PATCH /api/v1/accounts', async (t) => {
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = originalFetch })
+  const calls = []
+
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method, body: JSON.parse(init.body) })
+    return jsonResponse(200, { verified: true })
+  }
+
+  await verifyEmailOtp('learner@komorebi.test', '123456')
+  await resendVerificationOtp('learner@komorebi.test')
+
+  assert.deepEqual(calls[0], { url: '/api/v1/accounts', method: 'PATCH', body: { email: 'learner@komorebi.test', otp: '123456' } })
+  assert.deepEqual(calls[1], { url: '/api/v1/accounts', method: 'PATCH', body: { email: 'learner@komorebi.test', resend: true } })
 })

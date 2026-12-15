@@ -6,7 +6,9 @@ import styles from './AccountFlow.module.css'
 
 function AccessPage({ screen, model, href }) {
   const creating = screen === 'register'
-  const registered = !creating && new URLSearchParams(globalThis.location.search).has('registered')
+  const query = new URLSearchParams(globalThis.location.search)
+  const registered = !creating && query.has('registered')
+  const verified = !creating && query.has('verified')
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
   const googleButtonRef = useRef(null)
 
@@ -39,11 +41,32 @@ function AccessPage({ screen, model, href }) {
     <section className={styles.accessSide} aria-labelledby="access-title">
       <div className={creating ? styles.accessContent : styles.accessContent + ' ' + styles.accessLogin}>
         <header className={styles.accessHeading}>
-          <h1 id="access-title">{creating ? 'Tạo tài khoản' : 'Chào bạn trở lại'}</h1>
-          <p>{creating ? 'Bắt đầu học tiếng Nhật N5–N4 theo nhịp của bạn.'
-            : 'Đăng nhập để tiếp tục bài học và ôn những mục đến hạn.'}</p>
+          <h1 id="access-title">
+            {model.verificationEmail ? 'Xác nhận email' : creating ? 'Tạo tài khoản' : 'Chào bạn trở lại'}
+          </h1>
+          <p>
+            {model.verificationEmail
+              ? `Nhập mã OTP 6 số đã gửi tới ${model.verificationEmail} để kích hoạt tài khoản.`
+              : creating ? 'Bắt đầu học tiếng Nhật N5–N4 theo nhịp của bạn.'
+                : 'Đăng nhập để tiếp tục bài học và ôn những mục đến hạn.'}
+          </p>
         </header>
         {registered && <p role="status" className={styles.success}>Tạo tài khoản thành công. Hãy đăng nhập để bắt đầu.</p>}
+        {verified && <p role="status" className={styles.success}>Xác nhận email thành công. Hãy đăng nhập để bắt đầu.</p>}
+        {model.verificationEmail ? (
+          <form className={styles.form} onSubmit={model.submitEmailOtp}>
+            {model.success && <p role="status" className={styles.success}>{model.success}</p>}
+            {model.failure && <p role="alert" className={styles.error}>{model.failure.message}</p>}
+            <TextField name="otp" label="Mã xác nhận 6 số (OTP)" inputMode="numeric" pattern="[0-9]{6}"
+              minLength={6} maxLength={6} autoComplete="one-time-code"
+              hint="Mã có hiệu lực trong 10 phút. Kiểm tra cả thư mục Spam nếu chưa thấy." required />
+            <Button className={styles.accessSubmit} type="submit" disabled={model.pending}>Xác nhận tài khoản</Button>
+            <div className={styles.controls}>
+              <Button type="button" variant="secondary" disabled={model.pending} onClick={model.resendEmailOtp}>Gửi lại mã OTP</Button>
+              <Button type="button" variant="text" disabled={model.pending} onClick={model.dismissVerification}>Quay lại</Button>
+            </div>
+          </form>
+        ) : (
         <form className={styles.form} onSubmit={model.submit}>
           {creating && <TextField name="full_name" label="Họ và tên" autoComplete="name" maxLength={100} required />}
           <TextField name="email" label="Email" type="email" autoComplete="email" maxLength={254} required />
@@ -74,6 +97,7 @@ function AccessPage({ screen, model, href }) {
                 {creating ? 'Đăng ký bằng Google' : 'Tiếp tục với Google'}
               </Button>}
         </form>
+        )}
         <p className={styles.accessSwitch}>
           {creating ? 'Bạn đã có tài khoản?' : 'Bạn chưa có tài khoản?'}{' '}
           <a href={href('account', creating ? 'login' : 'register')}>{creating ? 'Đăng nhập' : 'Đăng ký'}</a>

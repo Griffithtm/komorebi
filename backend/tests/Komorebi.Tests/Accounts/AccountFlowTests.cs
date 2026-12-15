@@ -3,9 +3,12 @@ using Komorebi.Api.Accounts;
 using Komorebi.Api.Common;
 using Komorebi.Application.Accounts;
 using Komorebi.Infrastructure.Accounts;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
 using Password = BCrypt.Net.BCrypt;
@@ -51,7 +54,9 @@ public sealed class AccountFlowTests
             loginResult: new AuthResult(AuthOutcome.PendingDeletion, DeletionRequestedAt: pendingAt),
             googleResult: new AuthResult(AuthOutcome.StaffGoogleForbidden));
 
-        var controller = new AccountController(fakeStore, new StubGoogleVerifier(null), new StubAvatarStorage())
+        var emptyConfig = new ConfigurationBuilder().Build();
+        var fakeEnv = new StubHostEnvironment();
+        var controller = new AccountController(fakeStore, new StubGoogleVerifier(null), new StubAvatarStorage(), emptyConfig, fakeEnv, NullLogger<AccountController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -70,7 +75,7 @@ public sealed class AccountFlowTests
         Assert.Equal("ACCOUNT_PENDING_DELETION", doc.RootElement.GetProperty("error_code").GetString());
         Assert.Equal(pendingAt, doc.RootElement.GetProperty("deletion_requested_at").GetDateTime().ToUniversalTime());
 
-        var staffController = new AccountController(fakeStore, new StubGoogleVerifier(new GoogleIdentity("sub-1", "admin@test.com", "Admin")), new StubAvatarStorage())
+        var staffController = new AccountController(fakeStore, new StubGoogleVerifier(new GoogleIdentity("sub-1", "admin@test.com", "Admin")), new StubAvatarStorage(), emptyConfig, fakeEnv, NullLogger<AccountController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -510,10 +515,22 @@ public sealed class AccountFlowTests
         public Task DeleteAsync(string avatarKey, CancellationToken ct) => Task.CompletedTask;
     }
 
+    private sealed class StubHostEnvironment : IWebHostEnvironment
+    {
+        public string ApplicationName { get; set; } = "Komorebi.Tests";
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string WebRootPath { get; set; } = "";
+        public string EnvironmentName { get; set; } = "Development";
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
     private sealed class StubAccountStore(AuthResult loginResult, AuthResult googleResult) : IAccountStore
     {
         public Task<bool> RegisterAsync(string email, string name, string password, CancellationToken ct) => Task.FromResult(true);
-        public Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct) => Task.FromResult(loginResult);
+        public Task<string?> IssueEmailVerificationOtpAsync(string email, string hash, CancellationToken ct) => Task.FromResult<string?>(email);
+        public Task<bool> VerifyEmailOtpAsync(string email, string hash, CancellationToken ct) => Task.FromResult(true);
+        public Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct, bool requireEmailVerification = false) => Task.FromResult(loginResult);
         public Task<AuthResult> LoginWithGoogleAsync(GoogleIdentity identity, bool cancelDeletion, CancellationToken ct) => Task.FromResult(googleResult);
         public Task<Account?> FindAsync(long id, CancellationToken ct) => Task.FromResult<Account?>(null);
         public Task<AccountExport?> ExportAsync(long id, CancellationToken ct) => Task.FromResult<AccountExport?>(null);
