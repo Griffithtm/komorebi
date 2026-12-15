@@ -1,9 +1,29 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
+import { practiceHref } from '../model/paths.js'
 import styles from '../Practice.module.css'
 
+const QUIZ_LEVELS = new Set(['N5', 'N4'])
+
+function quizHref(href, item) {
+  if (!QUIZ_LEVELS.has(item.level_code) || !['KANJI', 'WORD'].includes(item.item_type)) return null
+  const mode = item.item_type === 'KANJI' ? 'KANJI_MEANING' : 'WORD_MEANING'
+  return practiceHref(href, 'quiz', { type: 'vocabulary', mode, level: item.level_code })
+}
+
+function reviewHref(href, item) {
+  if (item.item_type === 'KANA') return practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })
+  if (item.item_type === 'GRAMMAR' && QUIZ_LEVELS.has(item.level_code))
+    return practiceHref(href, 'grammar', { item: item.item_id, level: item.level_code, status: 'DUE' })
+  if (item.item_type === 'GRAMMAR') return null
+  return quizHref(href, item)
+}
+
 function Summary({ data, href }) {
+  const progressScopes = data.scopes.filter(({ scope_type }) => scope_type !== 'TOPIC')
+  const topicScopes = data.scopes.filter(({ scope_type }) => scope_type === 'TOPIC')
+  const currentTopic = topicScopes.find(({ percent }) => percent < 100)
   return <div className={styles.grid}>
     <section className={styles.panel}>
       <h2>Nhịp học</h2>
@@ -20,14 +40,22 @@ function Summary({ data, href }) {
       <a className={styles.secondaryLink} href={href('practice', 'review')}>Ôn hôm nay · {data.due_count} mục đến hạn</a>
     </section>
     <section className={styles.panel}>
-      <h2>Mức thuộc từng nhóm</h2>
-      {data.scopes.filter(({ scope_type }) => scope_type !== 'TOPIC').map((scope) => {
+      <h2>Mức thuộc theo bảng chữ và cấp</h2>
+      {progressScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu mức thuộc.</p>}
+      {progressScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key
         return <div className={styles.stackSmall} key={scope.scope_type + scope.scope_key}>
           <span>{label} · {scope.percent}% ({scope.mastered_count}/{scope.item_count})</span>
           <progress className={styles.progress} aria-label={label} value={scope.percent} max="100" />
         </div>
       })}
+    </section>
+    <section className={styles.panel}>
+      <h2>Chủ đề đang học</h2>
+      {currentTopic ? <div className={styles.stackSmall}>
+        <span>{currentTopic.scope_key} · {currentTopic.percent}% ({currentTopic.mastered_count}/{currentTopic.item_count})</span>
+        <progress className={styles.progress} aria-label={currentTopic.scope_key} value={currentTopic.percent} max="100" />
+      </div> : <p className={styles.muted}>Chưa có chủ đề đang học.</p>}
     </section>
   </div>
 }
@@ -37,13 +65,15 @@ function Review({ items, href }) {
   if (!items.length) return <AsyncState state="empty" title="Hôm nay bạn không có mục đến hạn" />
   const visible = kind ? items.filter((item) => item.item_type === kind) : items
   const word = items.find((item) => item.item_type === 'KANJI' || item.item_type === 'WORD')
+  const wordReview = word && quizHref(href, word)
   return <section className={styles.panel}>
     <div className={styles.headerActions}>
       <h2>Mục cần ôn</h2>
       <div className={styles.row}>
-        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink} href={href('practice', 'quiz')}>Ôn Kana đến hạn</a>}
-        {word && <a className={styles.secondaryLink} href={href('practice', 'quiz') + '?type=vocabulary&level=' + word.level_code}>
-          Ôn Kanji và từ vựng</a>}
+        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink}
+          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</a>}
+        {wordReview && <a className={styles.secondaryLink} href={wordReview}>
+          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>}
       </div>
     </div>
     <div className={styles.row} role="group" aria-label="Loại mục cần ôn">
@@ -58,11 +88,13 @@ function Review({ items, href }) {
           <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
           <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
         </div>
-        {item.item_type === 'GRAMMAR' && <a href={href('practice', 'grammar') + '?' + new URLSearchParams({
-          item: item.item_id, level: item.level_code, status: 'DUE',
-        })}>Ôn điểm ngữ pháp</a>}
+        {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
+          {item.item_type === 'KANA' ? 'Ôn Kana · chọn bảng' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
+            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
+          : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>
+    {items.length >= 100 && <p className={styles.muted} role="status">Danh sách ôn hôm nay hiển thị tối đa 100 mục.</p>}
   </section>
 }
 
@@ -77,6 +109,8 @@ function StudyState({ failure, retry, href }) {
 
 export function LearnerDashboardPage({ href }) {
   const { result, failure, retry } = useStudyProgress('progress')
+  const nextLevel = result?.scopes.find(({ scope_type, percent }) => scope_type === 'LEVEL' && percent < 100)
+  const nextTopic = result?.scopes.find(({ scope_type, percent }) => scope_type === 'TOPIC' && percent < 100)
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>Hôm nay của bạn</h1>
@@ -103,13 +137,37 @@ export function LearnerDashboardPage({ href }) {
       </div>
       <div className={styles.dashboardGrid}>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Chặng học tiếp theo</h2>
-          <p>Ôn lại hiragana và katakana theo nhịp của bạn.</p>
+          <h2>Cấp học tiếp theo</h2>
+          {nextLevel ? <>
+            <strong className={styles.goalCount}>{nextLevel.scope_key}</strong>
+            <p>{nextLevel.percent}% đã thuộc · {nextLevel.mastered_count}/{nextLevel.item_count} mục</p>
+            <progress className={styles.progress} aria-label={'Tiến độ ' + nextLevel.scope_key}
+              value={nextLevel.percent} max="100" />
+          </> : <p>Chưa có dữ liệu cấp học tiếp theo.</p>}
           <ButtonLink href={href('practice', 'kana')}>Mở bảng Kana</ButtonLink>
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Bài được giao</h2>
-          <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
+          <h2>Chủ đề tiếp theo</h2>
+          {nextTopic ? <>
+            <strong>{nextTopic.scope_key}</strong>
+            <p>{nextTopic.percent}% đã thuộc · {nextTopic.mastered_count}/{nextTopic.item_count} mục</p>
+            <progress className={styles.progress} aria-label={'Tiến độ ' + nextTopic.scope_key}
+              value={nextTopic.percent} max="100" />
+          </> : <p>Chưa có chủ đề đang học.</p>}
+        </section>
+      </div>
+      <section className={styles.panel + ' ' + styles.dashboardCard}>
+        <h2>Bài được giao</h2>
+        <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
+      </section>
+      <div className={styles.dashboardGrid}>
+        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Thống kê hoạt động">
+          <h2>Thống kê hoạt động</h2>
+          <AsyncState state="empty" title="Chưa có dữ liệu thống kê chính thức" />
+        </section>
+        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Huy hiệu">
+          <h2>Huy hiệu</h2>
+          <AsyncState state="empty" title="Huy hiệu sẽ hiển thị sau khi có nguồn award chính thức" />
         </section>
       </div>
       <div className={styles.grid}>

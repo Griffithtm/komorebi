@@ -1,27 +1,26 @@
 import { useEffect, useState } from 'react'
 import { listPublicKana } from '../api/kanaApi.js'
-import { readItemMastery } from '../api/studyApi.js'
 import { groupKanaRows } from './kanaGrid.js'
+import { useItemMastery } from './useItemMastery.js'
 
 export function usePublicKana(guest) {
   const [script, setScript] = useState('HIRAGANA')
   const [group, setGroup] = useState('BASIC')
   const [selectedId, select] = useState(null)
-  const [retry, setRetry] = useState(0)
+  const [catalogRevision, setCatalogRevision] = useState(0)
   const [outcome, setOutcome] = useState(null)
-  const [mastery, setMastery] = useState(null)
-  const key = script + ':' + group + ':' + retry
+  const catalogKey = script + ':' + group + ':' + catalogRevision
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
 
     listPublicKana({ script, group, signal }).then(
-      (items) => { if (!signal.aborted) setOutcome({ key, items }) },
-      (error) => { if (!signal.aborted) setOutcome({ key, error: error.message }) },
+      (items) => { if (!signal.aborted) setOutcome({ key: catalogKey, items }) },
+      (error) => { if (!signal.aborted) setOutcome({ key: catalogKey, error }) },
     )
     return () => controller.abort()
-  }, [script, group, key])
+  }, [script, group, catalogRevision, catalogKey])
 
   function changeScript(value) {
     if (script === value) return
@@ -37,29 +36,17 @@ export function usePublicKana(guest) {
     select(null)
   }
 
-  const result = outcome?.key === key ? outcome : null
+  const result = outcome?.key === catalogKey ? outcome : null
   const items = result?.items ?? []
-  const item = items.find(({ id }) => id === selectedId) ?? items[0]
-  const masteryId = !guest && group !== 'COMBO' ? item?.id : null
-
-  useEffect(() => {
-    if (!masteryId) return undefined
-    const controller = new AbortController()
-    const { signal } = controller
-    readItemMastery(masteryId, signal).then((value) => {
-      if (!signal.aborted) setMastery({ id: masteryId, level: value.mastery_level })
-    }, () => {
-      if (!signal.aborted) setMastery(null)
-    })
-    return () => controller.abort()
-  }, [masteryId])
+  const item = selectedId === null ? items[0] : items.find(({ id }) => id === selectedId)
+  const mastery = useItemMastery(item?.id, !guest && group !== 'COMBO')
 
   return {
     script, group, item, select, changeScript, changeGroup,
     rows: groupKanaRows(items),
     loading: !result,
     error: result?.error,
-    retry: () => setRetry((count) => count + 1),
-    mastery: mastery && mastery.id === masteryId ? mastery.level : null,
+    retry: () => setCatalogRevision((count) => count + 1),
+    mastery,
   }
 }

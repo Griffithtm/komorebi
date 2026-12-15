@@ -54,7 +54,8 @@ export function PublishedGrammarPage({ href }) {
         {detail.data && <GrammarDetail detail={detail.data} />}
       </section>}
       {detail.data && <GrammarExercises key={detail.data.id + ':' + detail.data.version_no}
-        id={detail.data.id} version={detail.data.version_no} reload={detail.retry} href={href} />}
+        id={detail.data.id} version={detail.data.version_no} reload={detail.retry} href={href}
+        onSubmitted={list.retry} />}
     </div>
   )
 }
