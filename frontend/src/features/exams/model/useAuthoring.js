@@ -83,13 +83,14 @@ export function useAuthoring(screen) {
     }
   }
 
-  const data = outcome?.key === dataKey ? outcome.value : null
+  const refreshing = Boolean(outcome?.value && outcome.key.startsWith(screen + ':') && outcome.key !== dataKey)
+  const data = outcome?.key === dataKey || refreshing ? outcome.value : null
   const loadError = outcome?.key === dataKey ? outcome.error : null
   const grammar = grammarOutcome?.key === grammarKey ? grammarOutcome.value : null
   const grammarError = grammarOutcome?.key === grammarKey ? grammarOutcome.error : null
 
   return {
-    data, loadError, grammar, grammarError, grammarId, message, busy, refresh,
+    data, loadError, grammar, grammarError, grammarId, message, busy: busy || refreshing, refresh,
     selectGrammar: (id) => { setGrammarId(id); setMessage(null) },
     createGrammarPoint: (body) => perform(() => createGrammarPoint(body), 'Đã tạo điểm ngữ pháp và bản nháp.', (result) => setGrammarId(result.id)),
     createGrammarVersion: (body) => perform(() => createGrammarVersion(grammarId, body), 'Đã tạo phiên bản nháp.'),
