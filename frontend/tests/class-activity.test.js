@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { assignmentItemHref } from '../src/features/classes/model/classView.js'
 import * as api from '../src/features/classes/api/classActivityApi.js'
 import { reportColumns, reportKeys, reportTitles, reportValue } from '../src/features/classes/model/useClassActivity.js'
 
@@ -50,4 +51,17 @@ test('Personal results use the current session and propagate cancellation', asyn
     return Response.json({ items: [] })
   })
   assert.deepEqual(await api.submissionReceipt('9', signal), { items: [] })
+})
+
+test('Assigned characters and grammar use the selected item only for open learner work', () => {
+  const href = (flow, screen) => '/' + flow + '/' + screen
+  const item = { id: '190', level: 'N5' }
+  const assignment = { type: 'KANA_SET', status: 'OPEN', submission_status: 'NOT_STARTED' }
+  const link = (changes) => assignmentItemHref(href, { ...assignment, ...changes }, item)
+  assert.equal(link({}), '/practice/writing?item_id=190')
+  assert.equal(link({ type: 'KANJI_SET', submission_status: 'IN_PROGRESS' }), '/practice/writing?item_id=190')
+  assert.equal(link({ type: 'GRAMMAR_SET' }), '/practice/grammar?item=190&level=N5')
+  assert.equal(link({ status: 'CLOSED' }), null)
+  assert.equal(link({ submission_status: 'SUBMITTED' }), null)
+  assert.equal(assignmentItemHref(undefined, assignment, item), null)
 })

@@ -1,5 +1,6 @@
 using Komorebi.Application.Classes;
 using Komorebi.Infrastructure.Curriculum;
+using Komorebi.Infrastructure.Practice;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -32,8 +33,10 @@ internal sealed class PostgresAssignmentStore(string? connectionString) : IAssig
          WHERE x.assignment_id = a.assignment_id AND m.status = 'ACTIVE' AND x.status IN ('NOT_STARTED', 'IN_PROGRESS'))
         """ + Sources;
     private const string AssignableItem = """
-        i.item_type = @item_type AND (i.stroke_svg_key IS NOT NULL OR (i.item_type = 'GRAMMAR' AND EXISTS (
-            SELECT 1 FROM public.grammar_version g WHERE g.item_id = i.item_id AND g.status = 'PUBLISHED')))
+        i.item_type = @item_type AND (
+            (i.stroke_svg_key = ANY(@keys) AND (i.item_type = 'KANJI' OR i.kana_group IN ('BASIC','VOICED')))
+            OR (i.item_type = 'GRAMMAR' AND EXISTS (
+                SELECT 1 FROM public.grammar_version g WHERE g.item_id = i.item_id AND g.status = 'PUBLISHED')))
         """;
 
     public async Task<IReadOnlyList<AssignmentContent>> ListContentAsync(string type, string search, CancellationToken ct)
@@ -51,7 +54,11 @@ internal sealed class PostgresAssignmentStore(string? connectionString) : IAssig
             """;
         await using var command = new NpgsqlCommand(statement, db);
         command.Parameters.AddWithValue("search", search);
-        if (!isExam) command.Parameters.AddWithValue("item_type", type[..^4]);
+        if (!isExam)
+        {
+            command.Parameters.AddWithValue("item_type", type[..^4]);
+            command.Parameters.AddWithValue("keys", PostgresWritingStore.ReferenceKeys);
+        }
         await using var reader = await command.ExecuteReaderAsync(ct);
         var items = new List<AssignmentContent>();
         while (await reader.ReadAsync(ct))
@@ -188,6 +195,7 @@ internal sealed class PostgresAssignmentStore(string? connectionString) : IAssig
                       " ORDER BY i.item_id FOR SHARE OF i";
             await using var items = new NpgsqlCommand(sql, db, tx);
             items.Parameters.AddWithValue("item_type", input.Type[..^4]);
+            items.Parameters.AddWithValue("keys", PostgresWritingStore.ReferenceKeys);
             items.Parameters.AddWithValue("items", input.ItemIds);
             await using var reader = await items.ExecuteReaderAsync(ct);
             var count = 0;

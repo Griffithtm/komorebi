@@ -6,7 +6,10 @@ import { createServer } from 'vite'
 
 let server, readLearningSettings, LearningText, AudioCue
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  server = await createServer({
+    server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  })
   ;({ readLearningSettings } = await server.ssrLoadModule('/src/features/practice/api/learningSettingsApi.js'))
   ;({ LearningText } = await server.ssrLoadModule('/src/features/practice/components/LearningText.jsx'))
   ;({ AudioCue } = await server.ssrLoadModule('/src/features/practice/components/AudioCue.jsx'))

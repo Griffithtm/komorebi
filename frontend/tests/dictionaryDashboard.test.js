@@ -53,7 +53,10 @@ test('dictionary flow itself blocks dashboard for other roles', async () => {
   const { createServer } = await import('vite')
   const { createElement } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
-  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const server = await createServer({
+    server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  })
   try {
     const { DictionaryFlowPage } = await server.ssrLoadModule('/src/features/dictionary/pages/DictionaryFlowPage.jsx')
     for (const role of ['guest', 'learner', 'teacher', 'admin']) {

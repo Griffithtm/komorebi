@@ -219,7 +219,7 @@ paths:
       operationId: withdrawMyReport
       summary: Người gửi rút báo lỗi OPEN; người khác nhận 404
       responses:
-        '204': { description: Đã rút báo lỗi, không tạo thông báo. }
+        '204': { description: "Đã rút báo lỗi, không tạo thông báo." }
         '400':
           description: INVALID_REPORT_INPUT. Mã báo lỗi sai.
           content:

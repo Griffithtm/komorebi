@@ -215,4 +215,62 @@ public sealed class WritingPostgresTests(PracticeDatabase db) : IClassFixture<Pr
         var missing = await Assert.ThrowsAsync<WritingFailure>(() => store.ReferenceAsync(long.MaxValue, default));
         Assert.Equal("WRITING_ITEM_NOT_FOUND", missing.Code);
     }
+
+    [LocalPostgresFact]
+    public async Task Writing_sets_count_only_passing_recalls_after_assignment_while_open()
+    {
+        var teacher = await db.Learner();
+        var learner = await db.Learner();
+        var store = Store();
+        var first = await db.Kana();
+        var second = (long)(await db.Scalar("SELECT item_id FROM study_item WHERE item_type='KANA' AND kana_group='BASIC' AND item_id<>@item ORDER BY item_id LIMIT 1", ("item", first)))!;
+        var kanji = (long)(await db.Scalar("SELECT item_id FROM study_item WHERE item_type='KANJI' AND item_text='日'"))!;
+        var a = await store.ReferenceAsync(first, default);
+        var b = await store.ReferenceAsync(second, default);
+        var c = await store.ReferenceAsync(kanji, default);
+        var prior = Input(b);
+        await store.SaveAsync(learner, prior, default);
+
+        var classroom = (long)(await db.Scalar("""
+            INSERT INTO classroom(teacher_id,class_name,join_code) VALUES(@teacher,'Writing integration','WR0502') RETURNING classroom_id
+            """, ("teacher", teacher)))!;
+        await db.Execute("INSERT INTO class_member(classroom_id,learner_id) VALUES(@class,@learner)",
+            ("class", classroom), ("learner", learner));
+        async Task<long> Assign(string type, params long[] items)
+        {
+            var id = (long)(await db.Scalar("""
+                INSERT INTO assignment(classroom_id,assignment_type,title,due_at)
+                VALUES(@class,@type,'Writing set',now()+interval '1 day') RETURNING assignment_id
+                """, ("class", classroom), ("type", type)))!;
+            await db.Execute("""
+                INSERT INTO assignment_item(assignment_id,item_id) SELECT @id,unnest(@items);
+                INSERT INTO submission(assignment_id,classroom_id,learner_id) VALUES(@id,@class,@learner)
+                """, ("class", classroom), ("learner", learner), ("id", id), ("items", items));
+            return id;
+        }
+
+        Task<object?> Status(long id) => db.Scalar(
+            "SELECT status FROM submission WHERE assignment_id=@id AND learner_id=@learner", ("id", id), ("learner", learner));
+        var kanaSet = await Assign("KANA_SET", first, second);
+        var kanjiSet = await Assign("KANJI_SET", kanji);
+        var closed = await Assign("KANJI_SET", kanji);
+        await db.Execute("UPDATE assignment SET status='CLOSED',closed_at=now() WHERE assignment_id=@id", ("id", closed));
+        await store.SaveAsync(teacher, Input(c), default);
+        await store.SaveAsync(learner, Input(a, "TRACE"), default);
+        Assert.Equal("NOT_STARTED", await Status(kanaSet));
+        Assert.Equal("NOT_STARTED", await Status(kanjiSet));
+
+        await store.SaveAsync(learner, Input(a), default);
+        await store.SaveAsync(learner, prior, default);
+        Assert.Equal("IN_PROGRESS", await Status(kanaSet));
+        var failed = Input(b);
+        await store.SaveAsync(learner, failed with { Events = [new("HINT"), ..failed.Events] }, default);
+        Assert.Equal("IN_PROGRESS", await Status(kanaSet));
+        await store.SaveAsync(learner, Input(b), default);
+        Assert.Equal("SUBMITTED", await Status(kanaSet));
+
+        await store.SaveAsync(learner, Input(c), default);
+        Assert.Equal("SUBMITTED", await Status(kanjiSet));
+        Assert.Equal("NOT_STARTED", await Status(closed));
+    }
 }

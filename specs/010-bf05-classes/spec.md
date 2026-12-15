@@ -25,7 +25,7 @@ Nguồn nghiệp vụ là [requirement v1.3](../../docs/requirements/requirement
 
 ## Phụ thuộc
 
-Bộ chữ cần BF-02 ghi lượt viết được chấm và xác thực trong `practice_attempt`. Tiến độ luyện viết lưu trong trình duyệt chưa đủ để chốt điểm lớp. FR-710 là email tùy chọn. Trạng thái gửi email và chạy nhắc hạn cần được xác định trước khi triển khai ở môi trường dùng chung.
+BF-02 chấm Nhớ viết và cập nhật bài giao trong cùng giao dịch PostgreSQL. Chỉ cho giao chữ có mẫu nét khả dụng. Lượt Tô, kết quả lưu riêng trên trình duyệt và lượt làm ngoài khoảng bài mở không được tính. FR-710 là email tùy chọn. Trạng thái gửi email và chạy nhắc hạn cần được xác định trước khi triển khai ở môi trường dùng chung.
 
 ## Mở rộng hoạt động lớp học
 

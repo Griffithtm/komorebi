@@ -4,8 +4,18 @@ namespace Komorebi.Infrastructure.Classes;
 
 internal static class StudyAssignmentCompletion
 {
-    public static async Task RecordGrammarAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        long learnerId, long itemId, CancellationToken cancellationToken)
+    public static Task RecordGrammarAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long learnerId, long itemId, CancellationToken cancellationToken) =>
+        RecordAsync(connection, transaction, learnerId, itemId, ["GRAMMAR_SET"], ["GRAMMAR"], cancellationToken);
+
+    public static Task RecordWritingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long learnerId, long itemId, CancellationToken cancellationToken) =>
+        RecordAsync(connection, transaction, learnerId, itemId, ["KANA_SET", "KANJI_SET"],
+            ["RECALL", "CHALLENGE", "LISTEN_WRITE"], cancellationToken);
+
+    // BR-31: only attempts after assignment count, and a closed assignment cannot be submitted.
+    private static async Task RecordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long learnerId, long itemId, string[] types, string[] activities, CancellationToken cancellationToken)
     {
         // Take the assignment lock before reading eligibility so a concurrent hide is seen in the next statement.
         await using var locked = new NpgsqlCommand("""
@@ -13,26 +23,27 @@ internal static class StudyAssignmentCompletion
             FROM public.assignment a
             JOIN public.assignment_item i ON i.assignment_id = a.assignment_id
             JOIN public.submission s ON s.assignment_id = a.assignment_id AND s.learner_id = @learner
-            WHERE i.item_id = @item AND a.assignment_type = 'GRAMMAR_SET' AND a.status = 'OPEN'
+            WHERE i.item_id = @item AND a.assignment_type = ANY(@types) AND a.status = 'OPEN'
               AND s.status IN ('NOT_STARTED', 'IN_PROGRESS')
             ORDER BY a.assignment_id FOR SHARE OF a
             """, connection, transaction);
         locked.Parameters.AddWithValue("learner", learnerId);
         locked.Parameters.AddWithValue("item", itemId);
+        locked.Parameters.AddWithValue("types", types);
         await locked.ExecuteNonQueryAsync(cancellationToken);
 
         await using var update = new NpgsqlCommand("""
             WITH relevant AS MATERIALIZED (
-                SELECT a.assignment_id, a.assigned_at
+                SELECT a.assignment_id, a.assigned_at, a.assignment_type
                 FROM public.assignment a
                 JOIN public.assignment_item current_item ON current_item.assignment_id = a.assignment_id
                 JOIN public.class_member m ON m.classroom_id = a.classroom_id AND m.learner_id = @learner
                 JOIN public.submission s ON s.assignment_id = a.assignment_id AND s.learner_id = @learner
-                WHERE a.assignment_type = 'GRAMMAR_SET' AND a.status = 'OPEN' AND current_item.item_id = @item
+                WHERE a.assignment_type = ANY(@types) AND a.status = 'OPEN' AND current_item.item_id = @item
                   AND m.status = 'ACTIVE' AND s.status IN ('NOT_STARTED','IN_PROGRESS')
                   AND EXISTS (
                       SELECT 1 FROM public.practice_attempt p
-                      WHERE p.learner_id = @learner AND p.item_id = @item AND p.activity = 'GRAMMAR'
+                      WHERE p.learner_id = @learner AND p.item_id = @item AND p.activity = ANY(@activities)
                         AND p.practiced_at > a.assigned_at
                   )
                 ORDER BY a.assignment_id FOR SHARE OF m
@@ -40,20 +51,20 @@ internal static class StudyAssignmentCompletion
                 SELECT a.assignment_id, min(p.practiced_at) AS started_at, max(p.practiced_at) AS last_attempt,
                        NOT EXISTS (
                           SELECT 1 FROM public.assignment_item required
-                          WHERE required.assignment_id = a.assignment_id AND EXISTS (
+                          WHERE required.assignment_id = a.assignment_id AND (a.assignment_type <> 'GRAMMAR_SET' OR EXISTS (
                               SELECT 1 FROM public.grammar_version g
                               WHERE g.item_id = required.item_id AND g.status = 'PUBLISHED'
-                          ) AND NOT EXISTS (
+                          )) AND NOT EXISTS (
                               SELECT 1 FROM public.practice_attempt pass
                               WHERE pass.learner_id = @learner AND pass.item_id = required.item_id
-                                AND pass.activity = 'GRAMMAR' AND pass.is_passed AND pass.practiced_at > a.assigned_at
+                                AND pass.activity = ANY(@activities) AND pass.is_passed AND pass.practiced_at > a.assigned_at
                           )
                        ) AS complete
                 FROM relevant a
                 JOIN public.assignment_item i ON i.assignment_id = a.assignment_id
                 JOIN public.practice_attempt p ON p.learner_id = @learner AND p.item_id = i.item_id
-                                                AND p.activity = 'GRAMMAR' AND p.practiced_at > a.assigned_at
-                GROUP BY a.assignment_id, a.assigned_at
+                                                AND p.activity = ANY(@activities) AND p.practiced_at > a.assigned_at
+                GROUP BY a.assignment_id, a.assigned_at, a.assignment_type
             )
             UPDATE public.submission s
             SET status = CASE WHEN p.complete THEN 'SUBMITTED' ELSE 'IN_PROGRESS' END,
@@ -64,6 +75,8 @@ internal static class StudyAssignmentCompletion
             """, connection, transaction);
         update.Parameters.AddWithValue("learner", learnerId);
         update.Parameters.AddWithValue("item", itemId);
+        update.Parameters.AddWithValue("types", types);
+        update.Parameters.AddWithValue("activities", activities);
         await update.ExecuteNonQueryAsync(cancellationToken);
     }
 

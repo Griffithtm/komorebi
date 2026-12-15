@@ -6,7 +6,10 @@ import { createServer } from 'vite'
 
 let server, KanaQuizPage, PublicKanaPage
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  server = await createServer({
+    server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  })
   ;({ KanaQuizPage } = await server.ssrLoadModule('/src/features/practice/pages/KanaQuizPage.jsx'))
   ;({ PublicKanaPage } = await server.ssrLoadModule('/src/features/practice/pages/PublicKanaPage.jsx'))
 })

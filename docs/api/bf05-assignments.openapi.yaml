@@ -43,7 +43,7 @@ paths:
       description: Bộ ngữ pháp được nộp tự động khi người học hoàn tất mọi điểm còn công bố sau lúc giao.
       responses:
         '200':
-          description: Bài giao và trạng thái riêng của người đang đăng nhập.
+          description: Bài giao và trạng thái riêng của người đang đăng nhập. Bộ Kana và Kanji tự nộp khi học viên đạt Nhớ viết cho từng chữ sau lúc giao và trước lúc đóng. Lượt Tô không được tính.
           content:
             application/json:
               schema:

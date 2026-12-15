@@ -6,7 +6,10 @@ import { createServer } from 'vite'
 
 let server, GrammarMastery
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  server = await createServer({
+    server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  })
   ;({ GrammarMastery } = await server.ssrLoadModule('/src/features/practice/components/GrammarMastery.jsx'))
 })
 after(async () => { await server?.close() })

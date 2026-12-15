@@ -5,7 +5,7 @@
 - [x] T003 Nối sinh đề riêng của lớp. Kiểm số câu theo phần, nhóm câu, quyền học viên, lỗi thiếu dữ liệu và bảng điểm.
 - [x] T004 Hoàn thiện lượt đấu nhóm công bằng cho Kana và Kanji.
 - [x] T005 Chạy hồi quy trên PostgreSQL local với dữ liệu kiểm thử riêng.
-- [ ] T006 Nối tự hoàn tất bộ chữ khi BF-02 có bộ chấm và ghi lượt viết được xác thực ở backend.
+- [x] T006 Tự nộp bộ chữ từ lượt Nhớ viết được máy chủ chấm. Kiểm tra bằng WritingPostgresTests và bước 14 trong docs/api/README.md.
 - [ ] T007 Xác định cơ chế gửi email bài mới và trước hạn 24 giờ cho FR-710.
 
 ## Mở rộng cục bộ T28–T52

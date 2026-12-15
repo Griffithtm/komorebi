@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Komorebi.Application.Practice;
 using Komorebi.Domain.Practice;
+using Komorebi.Infrastructure.Classes;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using NpgsqlTypes;
@@ -12,6 +13,7 @@ namespace Komorebi.Infrastructure.Practice;
 public sealed class PostgresWritingStore(NpgsqlDataSource source, IConfiguration configuration) : IWritingStore
 {
     private static readonly Dictionary<string, double[][][]> Resources = LoadResources();
+    internal static string[] ReferenceKeys => Resources.Keys.ToArray();
     private static Dictionary<string, double[][][]> LoadResources()
     {
         using var stream = typeof(PostgresWritingStore).Assembly.GetManifestResourceStream(
@@ -77,7 +79,11 @@ public sealed class PostgresWritingStore(NpgsqlDataSource source, IConfiguration
         insert.Parameters.AddWithValue("errors", (short)grade.StrokeErrorCount); insert.Parameters.AddWithValue("hint", grade.UsedHint);
         insert.Parameters.AddWithValue("xp", input.Activity == "TRACE" ? 2 : grade.IsPassed == true ? 10 : 0);
         await insert.ExecuteNonQueryAsync(ct);
-        if (input.Activity == "RECALL") await PostgresPracticeMastery.ApplyAsync(db, tx, learner, input.ItemId, grade.IsPassed == true, ct);
+        if (input.Activity == "RECALL")
+        {
+            await PostgresPracticeMastery.ApplyAsync(db, tx, learner, input.ItemId, grade.IsPassed == true, ct);
+            await StudyAssignmentCompletion.RecordWritingAsync(db, tx, learner, input.ItemId, ct);
+        }
         var saved = (await Read(db, tx, learner, input.ClientAttemptId, ct))!;
         await tx.CommitAsync(ct);
         return new(saved, true);

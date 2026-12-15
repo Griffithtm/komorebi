@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
 import { useExamStart } from '../../exams/index.js'
-import { formatDeadline, toVietnamInput } from '../model/classView.js'
+import { assignmentItemHref, formatDeadline, toVietnamInput } from '../model/classView.js'
 import {
   liveAssignmentTypes, submissionStatusLabels, useAssignmentContent, useAssignmentList, useAssignmentMutations,
 } from '../model/useLiveAssignments.js'
@@ -73,16 +73,19 @@ function GeneratedExamFields() {
   </fieldset>
 }
 
-function AssignmentDetails({ assignment, grammarLink }) {
+function AssignmentDetails({ assignment, href }) {
   return <>
     <h3>{assignment.title}</h3>
     <p>{liveAssignmentTypes[assignment.type] ?? 'Đề tự sinh'} · {assignment.class_name}</p>
     <p>Hạn nộp <time dateTime={assignment.due_at}>{formatDeadline(assignment.due_at)}</time></p>
     {assignment.exam_title && assignment.exam_title !== assignment.title && <p>{assignment.exam_title}</p>}
     {assignment.items.length > 0 && <details><summary className={styles.summary}>Nội dung bài giao</summary>
-      <ul>{assignment.items.map((item) => <li key={item.id}>{grammarLink
-        ? <a className={styles.link} href={grammarLink + '?' + new URLSearchParams({ item: item.id, level: item.level })}>{item.title}</a>
-        : item.title} · {item.level}</li>)}</ul>
+      <ul>{assignment.items.map((item) => {
+        const link = assignmentItemHref(href, assignment, item)
+        return <li key={item.id}>
+          {link ? <a className={styles.link} href={link}>{item.title}</a> : item.title} · {item.level}
+        </li>
+      })}</ul>
     </details>}
   </>
 }
@@ -186,9 +189,7 @@ function LearnerAssignmentsPage({ href }) {
     {exam.error && <p className={styles.error} role="alert">{exam.error.message}</p>}
     <section className={styles.browseGrid} aria-label="Danh sách bài được giao">
       {data.items.map((assignment) => <article className={styles.card} key={assignment.id}>
-        <AssignmentDetails assignment={assignment} grammarLink={
-          assignment.type === 'GRAMMAR_SET' && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED'
-            ? href('practice', 'grammar') : null} />
+        <AssignmentDetails assignment={assignment} href={href} />
         <div className={styles.actions}>
           <Badge>{submissionStatusLabels[assignment.submission_status]}</Badge>
           {assignment.is_late && <Badge>Trễ</Badge>}
@@ -199,10 +200,8 @@ function LearnerAssignmentsPage({ href }) {
         {assignment.submitted_at && <p>Đã nộp {formatDeadline(assignment.submitted_at)}</p>}
         {typeof assignment.exam_score === 'number' && <p>Điểm thi thử {assignment.exam_score}/180</p>}
         {['KANA_SET', 'KANJI_SET'].includes(assignment.type) && assignment.status === 'OPEN' &&
-          assignment.submission_status !== 'SUBMITTED' && <>
-          <p className={styles.muted}>Bạn có thể luyện thử. Kết quả luyện viết chưa được lưu vào bảng điểm lớp.</p>
-          <a className={styles.secondaryLink} href={href('practice', 'writing')}>Mở trang luyện viết</a>
-        </>}
+          assignment.submission_status !== 'SUBMITTED' &&
+          <p className={styles.muted}>Mở “Nội dung bài giao” và chọn từng chữ. Bài tự nộp khi bạn đạt Nhớ viết cho tất cả các chữ sau lúc được giao. Lượt Tô chỉ để luyện tập.</p>}
         {['EXAM', 'GENERATED_EXAM'].includes(assignment.type) && assignment.exam_id && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED' &&
           <Button disabled={exam.busy} onClick={() => exam.start(assignment.exam_id, 'MOCK')}>Mở đề thi thử</Button>}
       </article>)}
