@@ -31,6 +31,8 @@ export function ContentModerationPage({ href }) {
       <header className={styles.heading}>
         <h1>Hậu kiểm nội dung</h1>
         <p>Hậu kiểm sau xuất bản. Nội dung có AI hỗ trợ được ưu tiên, sau đó đến nội dung đăng sớm hơn.</p>
+        <p><a href={href('dictionary', 'reports', 'admin')}>Mở hàng chờ báo lỗi nội dung</a></p>
+        <p>Báo lỗi không tự gỡ nội dung. Kiểm tra nội dung trước khi gỡ hoặc khôi phục tại đây.</p>
       </header>
       <section className={styles.shell} aria-label="Hàng chờ hậu kiểm" aria-busy={!queue}>
         <div className={styles.filters}>

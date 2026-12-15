@@ -11,6 +11,7 @@
 - [x] T009. Frontend: nối UI Admin cho hậu kiểm câu/nhóm; hiển thị đề bị ảnh hưởng, xác nhận thao tác và test.
 - [x] T010. Kiểm tra tích hợp BF-04 với BF-02, rà hợp đồng/ranh giới import, cập nhật `docs/api/README.md` và chạy toàn bộ lệnh kiểm chứng.
 - [x] T011. Mở soạn, nhân bản, đăng và lưu trữ đề FULL N5/N4 theo cấu trúc đã chốt; thêm kiểm thử kiểm quyền và cấu trúc. Kiểm thử PostgreSQL cần `KOMOREBI_TEST_ADMIN`.
+- [x] T012. Kiểm tra báo lỗi đề, câu hỏi, ngữ pháp qua BF-03; nối hàng chờ từ màn hậu kiểm BF-04 và kiểm thử tích hợp PostgreSQL.
 
 ## Thứ tự và điều kiện
 

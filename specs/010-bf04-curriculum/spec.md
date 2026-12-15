@@ -48,7 +48,7 @@ Không đổi endpoint, JSON, error code hoặc schema. Không gọi HTTP trực
 
 ## Ngoài phạm vi
 
-- Báo lỗi đề/câu/ngữ pháp, xử lý báo lỗi và thông báo kết quả: hợp đồng BF-03 hiện chỉ hỗ trợ Kanji/từ vựng; người dùng yêu cầu giữ phạm vi BF-04. Chờ hợp đồng được duyệt trước khi tích hợp.
+- Báo lỗi và thông báo do BF-03 cung cấp. BF-04 dùng hợp đồng hiện có, nối màn học và hậu kiểm, không sửa BF-03.
 - Sửa API/OpenAPI, migration/schema, code BF-02/BF-03, upload media, hoặc thành phần `shared` thuộc chủ sở hữu khác.
 - Thay thế các màn Learner đã live nếu không phát hiện lỗi cụ thể.
 
