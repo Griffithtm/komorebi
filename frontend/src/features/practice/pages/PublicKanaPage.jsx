@@ -45,7 +45,7 @@ function KanaDetail({ model, href, settings }) {
         entry={{ item: { text: item.glyph }, stroke_svg_key: item.strokeSvgKey }} />
         : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
       {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +
-        new URLSearchParams({ item: item.glyph, script: script.toLowerCase() })}>Luyện viết chữ này</a>}
+        new URLSearchParams({ item_id: item.id })}>Luyện viết chữ này</a>}
     </>
   )
 }

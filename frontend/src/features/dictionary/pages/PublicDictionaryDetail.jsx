@@ -134,7 +134,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         </>
       )}
       <div className={styles.row}>
-        {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams({ kind, item: item.text, level: item.level })}>Luyện viết</a>}
+        {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams(isKanji ? { item_id: item.id } : { kind, item: item.text, level: item.level, preview: '1' })}>Luyện viết</a>}
         {canPractice && <a href={href('practice', 'quiz') + '?' + new URLSearchParams({ type: 'vocabulary',
           mode: isKanji ? 'KANJI_MEANING' : 'WORD_MEANING', item_id: item.id, level: item.level })}>Làm quiz</a>}
         {canPractice && <a href={reportHref((flow, screen) => href(flow, screen, 'learner'), kind, item.id, item.text)}>Báo lỗi nội dung</a>}

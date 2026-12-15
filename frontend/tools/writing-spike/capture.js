@@ -38,7 +38,7 @@ function point(event) {
   return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))]
 }
 board.addEventListener('pointerdown', (event) => {
-  if (active || !event.isPrimary || event.button !== 0) return
+  if (event.pointerType !== 'mouse' || active || !event.isPrimary || event.button !== 0) return
   board.setPointerCapture(event.pointerId)
   active = { pointer_id: event.pointerId, pointer_type: event.pointerType, points: [point(event)] }
   redraw()

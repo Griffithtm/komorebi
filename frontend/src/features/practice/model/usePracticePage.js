@@ -71,7 +71,7 @@ export function usePracticePage({ role, assignment, onComplete, onStart }) {
     return [100 * (event.clientX - box.left) / box.width, 100 * (event.clientY - box.top) / box.height]
   }
   function pointerStart(event) {
-    if (event.button !== 0 || drag.current) return
+    if (event.pointerType !== 'mouse' || !event.isPrimary || event.button !== 0 || drag.current) return
     event.currentTarget.setPointerCapture(event.pointerId)
     setStartedAt((previous) => previous || Date.now())
     onStart?.()

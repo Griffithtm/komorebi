@@ -35,7 +35,7 @@ function setup() {
     } },
     crypto: { randomUUID: () => 'test-sample' },
   })
-  const pointer = (overrides = {}) => ({ pointerId: 1, pointerType: 'pen', isPrimary: true,
+  const pointer = (overrides = {}) => ({ pointerId: 1, pointerType: 'mouse', isPrimary: true,
     button: 0, clientX: 112, clientY: 122, ...overrides })
   const stroke = () => {
     get('board').fire('pointerdown', pointer())
@@ -53,7 +53,7 @@ test('human capture preserves device, normalized raw coordinates and independent
   assert.equal(sample.split, 'holdout')
   assert.equal(sample.reviewer_label, null)
   assert.equal(sample.reviewer, null)
-  assert.equal(sample.strokes[0].pointer_type, 'pen')
+  assert.equal(sample.strokes[0].pointer_type, 'mouse')
   assert.deepEqual(sample.strokes[0].points, [[0.25, 0.25], [0.75, 0.25]])
 })
 test('cancel, lost capture, taps and secondary pointers cannot create human strokes', () => {
@@ -77,4 +77,14 @@ test('storage failure retains drawing; changing target resets the whole sample',
   get('glyph').fire('change')
   assert.equal(get('board').children.length, 0)
   assert.equal(get('target').textContent, '日')
+})
+
+test('mouse scope rejects touch, pen, right button and non-primary input', () => {
+  for (const overrides of [{ pointerType: 'touch' }, { pointerType: 'pen' }, { button: 2 }, { isPrimary: false }]) {
+    const { get, pointer, samples } = setup()
+    get('board').fire('pointerdown', pointer(overrides))
+    get('board').fire('pointerup', pointer({ ...overrides, clientX: 312 }))
+    get('save').fire('click')
+    assert.equal(samples().length, 0)
+  }
 })

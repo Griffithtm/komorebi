@@ -11,6 +11,7 @@ import { PublicKanaPage } from './PublicKanaPage.jsx'
 import { PublishedGrammarPage } from './PublishedGrammarPage.jsx'
 import { StudyProgressPage } from './StudyProgressPage.jsx'
 import { KanaQuizPage } from './KanaQuizPage.jsx'
+import { MouseWritingPage } from './MouseWritingPage.jsx'
 import styles from '../Practice.module.css'
 
 const titles = {kana:'Bảng kana',writing:'Luyện viết',quiz:'Quiz nhận diện',review:'Ôn hôm nay',grammar:'Học ngữ pháp',progress:'Tiến độ học',pronunciation:'Hướng dẫn phát âm',game:'Trò chơi kana'}
@@ -62,7 +63,7 @@ function WritingPage({model, assignment, href, settings}) {
     </div>
     <div className={styles.board}>
       {showGuide && <img src={guide} className={styles.guide} alt="" />}
-      <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột, ngón tay hoặc bút" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
+      <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
         {gridMode === 'CROSS' && <path d="M0 50H100M50 0V100" className={styles.boardLine} />}
         {model.paths.map((line,index) => <polyline key={index} points={line.map(([x,y]) => x + ',' + y).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />)}
       </svg>
@@ -187,6 +188,9 @@ function ConfiguredPractice(props) {
 }
 
 function PracticeContent(props) {
+  if (props.screen === 'writing' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
+    return <MouseWritingPage {...props} />
+  }
   if (!props.screen || props.screen === 'kana') return <PublicKanaPage {...props} />
   if (props.screen === 'grammar' && !props.assignment) return <PublishedGrammarPage href={props.href} settings={props.settings} />
   if (props.screen === 'quiz' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {

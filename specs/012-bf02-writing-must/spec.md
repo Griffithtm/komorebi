@@ -1,6 +1,6 @@
 # Writing Must — spec được duyệt
 
-Người dùng duyệt cả 5 điểm ngày 15/12/2026 trong chat. Contract: docs/api/bf02-writing.openapi.yaml. Trạng thái: SPEC APPROVED, IMPLEMENTATION GATED ON SPIKE. Không duyệt ngầm kết quả bộ chấm hoặc tính hoàn thành FR.
+Người dùng duyệt cả 5 điểm ngày 15/12/2026 trong chat. Contract: docs/api/bf02-writing.openapi.yaml. Trạng thái: SPEC APPROVED, IMPLEMENTATION PREPARED; PRODUCTION WRITES GATED ON SPIKE. Không duyệt ngầm kết quả bộ chấm hoặc tính hoàn thành FR.
 
 ## 1. Căn cứ và phạm vi
 
@@ -15,7 +15,7 @@ Người dùng duyệt cả 5 điểm ngày 15/12/2026 trong chat. Contract: doc
 
 | Mã | Tiêu chí nghiệm thu |
 |---|---|
-| W01 — FR-301 | Tô hiện mẫu nét mờ, nhận pointer chuột/chạm/bút, đi từng nét theo thứ tự mẫu. Chỉ hoàn tất Tô khi mọi nét đã được chấp nhận. |
+| W01 — FR-301 | Tô hiện mẫu nét mờ, nhận pointer chuột, đi từng nét theo thứ tự mẫu. Chỉ hoàn tất Tô khi mọi nét đã được chấp nhận. |
 | W02 — FR-302 | Nhớ viết không hiện nét chuẩn ban đầu. Người học vẫn thấy ký tự đích; không đồng nhất việc thấy chữ in với xem gợi ý nét. |
 | W03 — FR-305 | Sau mỗi nét, hiện đúng/sai; nét sai không chuyển sang nét tiếp theo. Đếm mỗi lần thử sai là một lỗi, giữ tổng lỗi toàn lượt và số lỗi tại nét hiện tại. |
 | W04 — BR-14 | Ba lần sai cùng nét tự hiện gợi ý; used_hint=true và RECALL không đạt. Không tự xóa bộ đếm khi thử lại nét. |
@@ -45,8 +45,8 @@ Frontend và backend dùng cùng bộ dữ liệu resample và thông số; cầ
 - Parse SVG an toàn: cấm external entity/DTD resolution, không fetch URL bất kỳ từ client; bỏ phần khai báo DTD khi xử lý tài nguyên gốc theo cách an toàn. Thiếu/không parse được mẫu thì báo unavailable, không chấm đạt.
 - Resample mỗi đường theo độ dài thành 32 điểm, đưa về hệ tọa độ viewBox chuẩn [0,1] x [0,1]; không tự co/di chuyển riêng từng nét làm mất vị trí tương đối.
 - So với nét kế tiếp: kiểm tra vị trí đầu/cuối, độ dài và khoảng cách trung bình điểm theo chiều vẽ. Đường quá ngắn/đảo hướng/sai thứ tự phải bị loại.
-- Ngưỡng thử nghiệm: trung bình khoảng cách <=0.10 đường chéo viewBox, đầu/cuối <=0.15 đường chéo, tỷ lệ chiều dài 0.5–1.8. Đây là ứng viên đo trong spike, không phải ngưỡng nghiệm thu đã chứng minh.
-- Spike 10 Kana +10 Kanji: mỗi chữ có mẫu đúng bằng chuột/chạm/bút và mẫu sai vị trí/hướng/thứ tự, thiếu nét, nét ngẫu nhiên. Báo tỷ lệ nhận đúng/từ chối sai và lỗi theo chữ/thiết bị. Đề xuất cổng thử nghiệm >=90% nhận mẫu đúng, >=95% từ chối mẫu sai, không chấp nhận thiếu nét để đạt. Người duyệt quyết định tập mẫu và ngưỡng cuối.
+- Ứng viên hiện tại theo đợt KanjiVG/Tomoe: trung bình khoảng cách <=0.12 đường chéo viewBox, đầu/cuối <=0.18, tỷ lệ chiều dài 0.3–1.8, cosine hướng cục bộ >=0.5; từ chối nét khác gần hơn ít nhất 0.01 đường chéo. Đây là ứng viên đo trong spike, không phải ngưỡng nghiệm thu đã chứng minh. Phiên bản JS/C#: writing-mouse-v1-candidate; phải đổi phiên bản khi đổi thuật toán/ngưỡng.
+- Spike 10 Kana +10 Kanji: mỗi chữ có mẫu đúng bằng chuột và mẫu sai vị trí/hướng/thứ tự, thiếu nét, nét ngẫu nhiên. Báo tỷ lệ nhận đúng/từ chối sai và lỗi theo chữ và môi trường chuột. Đề xuất cổng thử nghiệm >=90% nhận mẫu đúng, >=95% từ chối mẫu sai, không chấp nhận thiếu nét để đạt. Người duyệt quyết định tập mẫu và ngưỡng cuối.
 - Nếu ứng viên không đạt, dừng chốt implementation; đề xuất điều chỉnh thuật toán hoặc quy trình sửa requirement cho fallback. Không tự bật fallback.
 
 ## 5. API A — mẫu luyện viết

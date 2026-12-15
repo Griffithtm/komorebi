@@ -42,6 +42,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddScoped<IPasswordResetStore, PostgresPasswordResetStore>();
     builder.Services.AddScoped<IStudyProgress, PostgresStudyProgress>();
     builder.Services.AddScoped<IKanaQuizStore, PostgresKanaQuizStore>();
+    builder.Services.AddScoped<IWritingStore, PostgresWritingStore>();
 }
 builder.Services.AddClasses(connectionString);
 builder.Services.AddCurriculum(connectionString);

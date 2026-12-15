@@ -19,9 +19,10 @@ const server = await createServer({ configFile: false,
         import { PracticeFlowPage } from '/src/features/practice/pages/PracticeFlowPage.jsx';
         import { useLearningSettings } from '/src/features/practice/model/useLearningSettings.js';
         import { PublicDictionaryDetail } from '/src/features/dictionary/pages/PublicDictionaryDetail.jsx';
+        import { MouseWritingPage } from '/src/features/practice/pages/MouseWritingPage.jsx';
         import '/src/styles/tokens.css'; import '/src/styles/globals.css';
         (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail);`
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage);`
     },
     configureServer(vite) {
       vite.middlewares.use('/__bf02_tests', async (_request, response) => {
@@ -40,7 +41,7 @@ console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
 process.once('SIGINT', async () => { await server.close(); process.exit(0) })
 
 async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail) {
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
@@ -297,6 +298,77 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
       await act(() => click('Xem thứ tự nét'))
       check(document.getElementById('fixture').textContent.includes('Nét 3/3'), 'reduced motion did not reveal complete reference')
     } finally { globalThis.matchMedia = originalMatchMedia }
+  })
+  const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
+    grader_version: 'writing-mouse-v1-candidate', strokes: [{ index: 0,
+      points: Array.from({ length: 32 }, (_, i) => [.1 + .7 * i / 31, .5]) }] }
+  async function mountWriting(role) {
+    history.replaceState(null, '', '?item_id=42')
+    await mount(() => React.createElement(MouseWritingPage, { role, href, settings: preferences }))
+    await reply(requests.find((r) => r.url.includes('writing-reference')), writingReference)
+    if (role !== 'guest') await reply(requests.find((r) => r.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
+  }
+  async function drawMouse({ reversed = false, pointerType = 'mouse', cancel = false } = {}) {
+    const board = document.querySelector('#fixture svg[aria-label="Ô viết bằng chuột trái"]')
+    const rect = board.getBoundingClientRect()
+    // Synthetic pointer dispatch tests the React handlers; native pointer capture is tested separately by hand.
+    board.setPointerCapture = () => {}; board.releasePointerCapture = () => {}
+    const dispatch = (type, x) => board.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7,
+      pointerType, isPrimary: true, button: 0, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * .5 }))
+    await act(() => dispatch('pointerdown', reversed ? .8 : .1))
+    await act(() => dispatch(cancel ? 'pointercancel' : 'pointerup', reversed ? .1 : .8))
+  }
+  await test('Writing mouse-only: ignores touch/pen/cancel, advances correct stroke, guest never writes', async () => {
+    await mountWriting('guest')
+    await drawMouse({ pointerType: 'touch' }); await drawMouse({ pointerType: 'pen' }); await drawMouse({ cancel: true })
+    check(document.getElementById('fixture').textContent.includes('Đúng 0/1 nét'), 'non-mouse/cancel counted')
+    await drawMouse()
+    check(document.getElementById('fixture').textContent.includes('Đúng 1/1 nét'), 'correct mouse stroke did not advance')
+    await act(() => click('Kết thúc lượt luyện'))
+    check(!requests.some((r) => r.options.method === 'POST'), 'guest submitted a writing attempt')
+    check(!document.getElementById('fixture').textContent.includes('Đã lưu:'), 'guest saw saved result')
+  })
+  await test('Writing Recall: third failure reveals hint, save failure retains body/UUID, retry trusts server and refreshes mastery', async () => {
+    await mountWriting('learner')
+    const mode = [...document.querySelectorAll('#fixture select')].find((s) => s.value === 'TRACE')
+    await act(() => { mode.value = 'RECALL'; mode.dispatchEvent(new Event('change', { bubbles: true })) })
+    check(!document.querySelector('#fixture svg polyline'), 'Recall displayed initial guides')
+    await drawMouse({ reversed: true }); await drawMouse({ reversed: true }); await drawMouse({ reversed: true })
+    check(document.getElementById('fixture').textContent.includes('Lỗi: 3') &&
+      document.getElementById('fixture').textContent.includes('Đã dùng gợi ý'), 'automatic hint/error counter missing')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const first = requests.find((r) => r.url.endsWith('writing-attempts'))
+    check(first && body(first).events.length === 4 && !('xp_awarded' in body(first)), 'transcript missing or client supplied grade')
+    await reply(first, { message: 'Fixture unavailable' }, 503)
+    check(!document.getElementById('fixture').textContent.includes('Đã lưu:'), '503 became saved success')
+    await act(() => click('Gửi lại cùng lượt'))
+    const retry = requests.filter((r) => r.url.endsWith('writing-attempts'))[1]
+    check(retry.options.body === first.options.body, 'retry changed UUID or body')
+    await reply(retry, { practice_attempt_id: '81', client_attempt_id: body(first).client_attempt_id, item_id: '42',
+      activity: 'RECALL', is_passed: false, stroke_error_count: 3, used_hint: true, xp_awarded: 0, practiced_at: '2026-12-15T03:00:00Z' }, 201)
+    check(document.getElementById('fixture').textContent.includes('Đã lưu: Chưa đạt'), 'server result missing')
+    check(requests.filter((r) => r.url.endsWith('/42/mastery')).length === 2, 'mastery not refreshed after save')
+    await reply(requests.filter((r) => r.url.endsWith('/42/mastery'))[1], { mastery_level: 0, due_on: null })
+  })
+  await test('Writing version conflict reloads canonical reference and starts a fresh attempt', async () => {
+    await mountWriting('learner')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const first = requests.find((r) => r.url.endsWith('writing-attempts'))
+    await reply(first, { error_code: 'WRITING_REFERENCE_CHANGED', message: 'Fixture reference changed' }, 409)
+    await act(() => click('Tải mẫu mới và bắt đầu lại'))
+    const reload = requests.filter((r) => r.url.includes('writing-reference'))[1]
+    check(reload, 'version conflict did not reload reference')
+    await reply(reload, { ...writingReference, reference_version: 'fixture-new-reference' })
+    await reply(requests.filter((r) => r.url.endsWith('/42/mastery'))[1], { mastery_level: 0, due_on: null })
+    check(document.getElementById('fixture').textContent.includes('Đúng 0/1 nét'), 'reload retained old drawing')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const second = requests.filter((r) => r.url.endsWith('writing-attempts'))[1]
+    check(body(first).client_attempt_id !== body(second).client_attempt_id && body(second).reference_version === 'fixture-new-reference',
+      'new reference reused old attempt/version')
+    await reply(second, { message: 'Fixture gate closed' }, 503)
   })
   if (root) await act(() => root.unmount())
   globalThis.fetch = originalFetch

@@ -51,7 +51,7 @@ const positiveTotal = results.reduce((s, r) => s + r.synthetic_positive.accepted
 const negativeTotal = results.reduce((s, r) => s + r.synthetic_negative.total, 0)
 const falseAccepts = results.reduce((s, r) => s + r.synthetic_negative.accepted, 0)
 console.log(JSON.stringify({ fixture_type: 'synthetic_from_KanjiVG_not_human',
-  human_mouse_touch_pen_tested: false, xp_database_calls: 0,
+  human_mouse_tested: false, input_scope: 'mouse_only', xp_database_calls: 0,
   summary: { glyphs: results.length, positive, positiveTotal, negativeTotal, falseAccepts,
     businessPass: results.every((r) => r.business_pass),
     wrongOrderAccepted: results.filter((r) => r.swapped_order_passed).map((r) => r.glyph) }, results }, null, 2))
