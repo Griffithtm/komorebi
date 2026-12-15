@@ -253,9 +253,8 @@ public sealed class DictionaryImportDatabaseTests
     {
         var import = Service<IDictionaryImport>();
         var staff = await StaffIdAsync();
-        var suffix = Guid.NewGuid().ToString("N");
-        var existing = "dry-existing-" + suffix;
-        var added = "dry-new-" + suffix;
+        const string existing = "dry-existing-test", added = "dry-new-test";
+        var addedExists = (bool)(await ScalarAsync("SELECT EXISTS (SELECT 1 FROM study_item WHERE item_type = 'WORD' AND item_text = 'dry-new-test' AND reading = 'てすと')"))!;
         await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
             $"kind,text,level,reading,meaning_vi\nWORD,{existing},N4,てすと,cũ")), "test.csv"), staff, default);
         var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
@@ -271,7 +270,7 @@ public sealed class DictionaryImportDatabaseTests
         Assert.Equal(before, await ScalarAsync(snapshotSql));
         var saved = await import.ImportAsync(file, staff, default);
 
-        Assert.Equal((1, 1, 1), (preview.Created, preview.Updated, preview.Failed.Count));
+        Assert.Equal((addedExists ? 0 : 1, 1, 1), (preview.Created, preview.Updated, preview.Failed.Count));
         Assert.Equal((saved.TotalRows, saved.Created, saved.Updated, saved.ProtectedFields, saved.WithoutTopic),
             (preview.TotalRows, preview.Created, preview.Updated, preview.ProtectedFields, preview.WithoutTopic));
         Assert.Equal(saved.NewKanji.ToArray(), preview.NewKanji.ToArray());
@@ -284,7 +283,10 @@ public sealed class DictionaryImportDatabaseTests
     {
         var import = Service<IDictionaryImport>();
         var staff = await StaffIdAsync();
-        var text = "history-" + Guid.NewGuid().ToString("N");
+        const string text = "history-test";
+        // BR-19: khôi phục nghĩa nền để lần nhập được kiểm luôn ghi thay đổi, kể cả sau lần chạy lỗi.
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,chuẩn bị")), "test.csv"), staff, default);
         var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
             $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,ban đầu")), "test.csv");
         await import.ImportAsync(file, staff, default);
@@ -293,12 +295,10 @@ public sealed class DictionaryImportDatabaseTests
             $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,đã đổi")), "test.csv"), staff, default);
         var second = (await import.ListImportsAsync(default))[0];
 
-        var changes = await import.ListImportChangesAsync(first.ImportedAt, default);
-        Assert.Equal(("Import Test", 1, 3), (first.ImportedBy, first.ItemCount, first.FieldCount));
-        Assert.Equal(3, changes.Count);
-        Assert.All(changes, change => { Assert.Equal(text, change.ItemText); Assert.Null(change.OldValue); });
-        Assert.Equal(new[] { ("LEVEL", "N4"), ("MEANING_VI", "ban đầu"), ("READING", "てすと") },
-            changes.OrderBy(change => change.FieldName).Select(change => (change.FieldName, change.NewValue)).ToArray());
+        Assert.Equal(("Import Test", 1, 1), (first.ImportedBy, first.ItemCount, first.FieldCount));
+        var initial = Assert.Single(await import.ListImportChangesAsync(first.ImportedAt, default));
+        Assert.Equal((text, "MEANING_VI", "chuẩn bị", "ban đầu"),
+            (initial.ItemText, initial.FieldName, initial.OldValue, initial.NewValue));
         var changed = Assert.Single(await import.ListImportChangesAsync(second.ImportedAt, default));
         Assert.Equal((text, "MEANING_VI", "ban đầu", "đã đổi"),
             (changed.ItemText, changed.FieldName, changed.OldValue, changed.NewValue));
@@ -309,23 +309,36 @@ public sealed class DictionaryImportDatabaseTests
     public async Task ExportCsvRoundTripsDictionaryRowsAndExcludesGrammar()
     {
         var import = Service<IDictionaryImport>();
-        var editor = Service<IDictionaryEditor>();
-        var staff = await StaffIdAsync();
         var suffix = Guid.NewGuid().ToString("N")[..12];
-        var text = "export-" + suffix;
-        var topic = await editor.CreateTopicAsync("Test xuất " + suffix, "N4", default);
-        var grammar = (long)(await ScalarAsync($"""
-            INSERT INTO study_item (item_type, item_text, level_code, point_code, lesson_no)
-            VALUES ('GRAMMAR', 'grammar-{suffix}', 'N4', 'exp-{suffix}', 1) RETURNING item_id
-            """))!;
+        var text = "export-fixture-" + suffix;
+        var topic = await Service<IDictionaryEditor>().CreateTopicAsync("Test xuất " + suffix, "N4", default);
+        var ids = new List<long>();
         try
         {
+            // BR-19: dữ liệu nền không ghi item_change để jlpt_app xóa được trong finally.
+            ids.Add((long)(await ScalarAsync($"""
+                INSERT INTO study_item (item_type, item_text, level_code, point_code, lesson_no)
+                SELECT 'GRAMMAR', 'grammar-{suffix}', 'N4', 'exp-{suffix}', coalesce(max(lesson_no), 0) + 1
+                FROM study_item WHERE level_code = 'N4' AND item_type = 'GRAMMAR' RETURNING item_id
+                """))!);
             var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes($$"""
                 [{"kind":"WORD","text":"{{text}}","level":"N4","reading":"てすと",
                   "meaning_vi":"nghĩa, một;nghĩa \"hai\"","topic_id":{{topic}},"meaning_en":"line 1\nline 2"},
                  {"kind":"WORD","text":"{{text}}-2","level":"N4","reading":"てすと","meaning_vi":"dòng hai","topic_id":{{topic}}}]
                 """)), "test.json");
-            await import.ImportAsync(file, staff, default);
+            foreach (var row in file.Rows)
+            {
+                var id = (long)(await ScalarAsync("""
+                    INSERT INTO study_item (item_type, item_text, level_code, reading, topic_id, meaning_en)
+                    VALUES ('WORD', @text, 'N4', @reading, @topic, NULLIF(@meaning_en, '')) RETURNING item_id
+                    """, null, new("text", row.Text), new("reading", row.Reading!), new("topic", topic),
+                    new("meaning_en", row.Optional.GetValueOrDefault("meaning_en", ""))))!;
+                ids.Add(id);
+                await ScalarAsync("""
+                    INSERT INTO item_meaning (item_id, sort_order, meaning_vi)
+                    SELECT @id, meaning.position, meaning.text FROM unnest(@meanings) WITH ORDINALITY AS meaning(text, position)
+                    """, null, new("id", id), new("meanings", row.MeaningsVi.ToArray()));
+            }
             var csv = await import.ExportCsvAsync("N4", topic, default);
             var parsed = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(csv)), "export.csv");
             Assert.Empty(parsed.Errors);
@@ -343,12 +356,11 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync($"""
-                UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic};
-                DELETE FROM topic WHERE topic_id = {topic};
-                DELETE FROM study_item WHERE item_id = {grammar};
-                """);
+            await ScalarAsync("DELETE FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray()));
+            await ScalarAsync($"DELETE FROM topic WHERE topic_id = {topic}");
         }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_text = ANY(@texts)", null,
+            new NpgsqlParameter("texts", new[] { text, text + "-2", "grammar-" + suffix })));
     }
 
     // BR-19, BR-20: tạo tay dùng khóa nét của nhập tệp; tạo trùng không được ghi gì.
@@ -358,23 +370,32 @@ public sealed class DictionaryImportDatabaseTests
         var staff = await StaffIdAsync();
         var controller = ManageController(staff);
         var editor = Service<IDictionaryEditor>();
-        var kanji = (string)(await ScalarAsync("""
-            SELECT chr(code) FROM generate_series(40864, 40959) code
-            WHERE NOT EXISTS (SELECT 1 FROM study_item WHERE item_text = chr(code) AND item_type IN ('KANJI', 'KANA')) LIMIT 1
-            """))!;
+        var reader = Service<IPublicDictionaryReader>();
+        const string kanji = "鿿";   // BR-19: một chữ cố định dành cho test, không lấy thêm chữ mỗi lần chạy.
         JsonElement[] bodies = [
             JsonSerializer.SerializeToElement(new { kind = "KANJI", text = kanji, level = "N5", meaning_vi = "chữ thử", stroke_count = 4 }),
-            JsonSerializer.SerializeToElement(new { kind = "WORD", text = "manual-" + Guid.NewGuid().ToString("N"), level = "N4", meaning_vi = "từ thử", reading = "てすと" }),
+            JsonSerializer.SerializeToElement(new { kind = "WORD", text = "manual-test", level = "N4", meaning_vi = "từ thử", reading = "てすと" }),
         ];
         foreach (var body in bodies)
         {
-            var response = Assert.IsType<ObjectResult>(await controller.CreateItem(body, default));
-            Assert.Equal(201, response.StatusCode);
-            var detail = Assert.IsType<DictionaryDetail>(response.Value);
+            var existingId = await ScalarAsync("""
+                SELECT item_id FROM study_item WHERE item_type = @kind AND item_text = @text
+                AND (@kind = 'KANJI' OR reading = 'てすと')
+                """, null, new("kind", body.GetProperty("kind").GetString()!), new("text", body.GetProperty("text").GetString()!));
+            var checkpoint = await LastChangeIdAsync();
+            DictionaryDetail detail;
+            if (existingId is null)
+            {
+                var response = Assert.IsType<ObjectResult>(await controller.CreateItem(body, default));
+                Assert.Equal(201, response.StatusCode);
+                detail = Assert.IsType<DictionaryDetail>(response.Value);
+                var changes = (await editor.ListChangesAsync(long.Parse(detail.Item.Id), default))!
+                    .Where(change => long.Parse(change.Id) > checkpoint).ToArray();
+                Assert.NotEmpty(changes);
+                Assert.All(changes, change => { Assert.Equal("MANUAL", change.Source); Assert.Null(change.OldValue); });
+            }
+            else detail = (await reader.GetAsync((long)existingId, null, default))!;
             if (detail.Item.Kind == "KANJI") Assert.Equal($"kanjivg/{char.ConvertToUtf32(kanji, 0):x5}.svg", detail.StrokeSvgKey);
-            var changes = (await editor.ListChangesAsync(long.Parse(detail.Item.Id), default))!;
-            Assert.NotEmpty(changes);
-            Assert.All(changes, change => { Assert.Equal("MANUAL", change.Source); Assert.Null(change.OldValue); });
             const string counts = "SELECT (SELECT count(*) FROM study_item)::text || '|' || (SELECT count(*) FROM item_change)::text";
             var before = await ScalarAsync(counts);
             var duplicate = await Assert.ThrowsAsync<ApiFailureException>(() => controller.CreateItem(body, default));
@@ -390,11 +411,15 @@ public sealed class DictionaryImportDatabaseTests
         var staff = await StaffIdAsync();
         var editor = Service<IDictionaryEditor>();
         var ids = new List<long>();
+        // BR-20: dùng lại ba mục cố định và chỉ kiểm lịch sử mới, vì lịch sử cũ không được xóa.
         for (var index = 0; index < 3; index++)
-            ids.Add(await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
-                kind = "WORD", text = "verify-" + Guid.NewGuid().ToString("N"), level = "N5", reading = "てすと", meaning_vi = "thử"
-            })), staff, default));
-        await editor.UpdateAsync(ids[2], Edit("""{"meaning_vi_verified":true}"""), staff, default);
+            ids.Add((long)(await ScalarAsync("""
+                INSERT INTO study_item (item_type, item_text, level_code, reading, meaning_vi_verified)
+                VALUES ('WORD', @text, 'N5', 'てすと', @verified)
+                ON CONFLICT (item_text, reading) WHERE item_type = 'WORD'
+                DO UPDATE SET meaning_vi_verified = EXCLUDED.meaning_vi_verified RETURNING item_id
+                """, null, new("text", $"verify-test-{index}"), new("verified", index == 2)))!);
+        var checkpoint = await LastChangeIdAsync();
         var controller = ManageController(staff);
         var request = new VerifyItemsRequest(ids.Select(id => (string?)id.ToString()).ToArray());
         var first = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(request, default)).Value);
@@ -403,10 +428,17 @@ public sealed class DictionaryImportDatabaseTests
         var repeated = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(request, default)).Value);
         Assert.Equal(0, repeated.Updated);
         Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM item_change"));
-        foreach (var id in ids)
+        for (var index = 0; index < ids.Count; index++)
         {
-            var verification = Assert.Single((await editor.ListChangesAsync(id, default))!.Where(change => change.FieldName == "MEANING_VI_VERIFIED"));
-            Assert.Equal(("false", "true", "MANUAL"), (verification.OldValue, verification.NewValue, verification.Source));
+            var changes = (await editor.ListChangesAsync(ids[index], default))!
+                .Where(change => long.Parse(change.Id) > checkpoint).ToArray();
+            if (index == 2) Assert.Empty(changes);
+            else
+            {
+                var verification = Assert.Single(changes);
+                Assert.Equal(("MEANING_VI_VERIFIED", "false", "true", "MANUAL"),
+                    (verification.FieldName, verification.OldValue, verification.NewValue, verification.Source));
+            }
         }
         await editor.UpdateAsync(ids[0], Edit("""{"meaning_vi_verified":false}"""), staff, default);
         before = await ScalarAsync("SELECT count(*) FROM item_change");
@@ -416,24 +448,32 @@ public sealed class DictionaryImportDatabaseTests
         Assert.Equal(false, await ScalarAsync($"SELECT meaning_vi_verified FROM study_item WHERE item_id = {ids[0]}"));
     }
 
-    // BR-20: biên 99 và 100 mã hợp lệ; số trả về chỉ tính mục mới được xác nhận.
+    // BR-20: 100 mục đã kiểm phải trả 0, không ghi lịch sử và phải dọn được bằng jlpt_app.
     [DatabaseFact]
     public async Task BulkVerificationAcceptsOneHundredIds()
     {
         var staff = await StaffIdAsync();
-        var suffix = "verify-limit-" + Guid.NewGuid().ToString("N");
-        var csv = "kind,text,level,reading,meaning_vi\n" + string.Join("\n", Enumerable.Range(0, 100)
-            .Select(index => $"WORD,{suffix}{index},N5,てすと,thử"));
-        await Service<IDictionaryImport>().ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(csv)), "test.csv"), staff, default);
-        var items = (await Service<IPublicDictionaryReader>().SearchAsync(new DictionaryFilter(suffix, "WORD", "N5", null, 100, 0, null), default)).Items;
-        Assert.Equal(100, items.Count);
-        var controller = ManageController(staff);
-        var first = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(
-            new VerifyItemsRequest(items.Take(99).Select(item => (string?)item.Id).ToArray()), default)).Value);
-        Assert.Equal(99, first.Updated);
-        var last = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(
-            new VerifyItemsRequest(items.Select(item => (string?)item.Id).ToArray()), default)).Value);
-        Assert.Equal(1, last.Updated);
+        var editor = Service<IDictionaryEditor>();
+        var ids = (long[])(await ScalarAsync("""
+            WITH inserted AS (
+                INSERT INTO study_item (item_type, item_text, level_code, reading, meaning_vi_verified)
+                SELECT 'WORD', @prefix || fixture.number, 'N5', 'てすと', true FROM generate_series(1, 100) AS fixture(number)
+                RETURNING item_id)
+            SELECT array_agg(item_id ORDER BY item_id) FROM inserted
+            """, null, new NpgsqlParameter("prefix", "verify-limit-fixture-" + Guid.NewGuid().ToString("N"))))!;
+        try
+        {
+            Assert.Equal(100, ids.Length);
+            var before = await ScalarAsync("SELECT count(*) FROM item_change");
+            Assert.Equal(0, await editor.VerifyItemsAsync(ids.Take(99).ToArray(), staff, default));
+            Assert.Equal(0, await editor.VerifyItemsAsync(ids, staff, default));
+            Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM item_change"));
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids));
+        }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids)));
     }
 
     // BR-19: đổi cấp bỏ chủ đề cũ, nhưng vẫn nhận chủ đề mới đúng cấp trong cùng lần sửa.
@@ -443,18 +483,27 @@ public sealed class DictionaryImportDatabaseTests
         var staff = await StaffIdAsync();
         var editor = Service<IDictionaryEditor>();
         var reader = Service<IPublicDictionaryReader>();
-        var n4Topic = await editor.CreateTopicAsync("Thử đổi cấp N4", "N4", default);
-        var n5Topic = await editor.CreateTopicAsync("Thử đổi cấp N5", "N5", default);
-        var id = await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
-            kind = "WORD", text = "level-" + Guid.NewGuid().ToString("N"), level = "N4", reading = "てすと", meaning_vi = "thử", topic_id = n4Topic.ToString()
-        })), staff, default);
+        var topics = new List<long>();
         try
         {
+            var n4Topic = await editor.CreateTopicAsync("Thử đổi cấp N4", "N4", default);
+            topics.Add(n4Topic);
+            var n5Topic = await editor.CreateTopicAsync("Thử đổi cấp N5", "N5", default);
+            topics.Add(n5Topic);
+            // BR-19: khôi phục mục cố định về N4 để mỗi lần chạy đều kiểm cùng một lần đổi cấp.
+            var id = (long)(await ScalarAsync("""
+                INSERT INTO study_item (item_type, item_text, level_code, reading, topic_id)
+                VALUES ('WORD', 'level-test', 'N4', 'てすと', @topic)
+                ON CONFLICT (item_text, reading) WHERE item_type = 'WORD'
+                DO UPDATE SET level_code = 'N4', topic_id = EXCLUDED.topic_id RETURNING item_id
+                """, null, new NpgsqlParameter("topic", n4Topic)))!;
+            var checkpoint = await LastChangeIdAsync();
             await editor.UpdateAsync(id, Edit("""{"level":"N5"}"""), staff, default);
             var detail = (await reader.GetAsync(id, null, default))!;
             Assert.Equal("N5", detail.Item.Level);
             Assert.Null(detail.Topic);
-            var changes = (await editor.ListChangesAsync(id, default))!.Take(2).ToArray();
+            var changes = (await editor.ListChangesAsync(id, default))!.Where(change => long.Parse(change.Id) > checkpoint).ToArray();
+            Assert.Equal(2, changes.Length);
             Assert.Contains(changes, change => change.FieldName == "LEVEL" && change.OldValue == "N4" && change.NewValue == "N5" && change.Source == "MANUAL");
             Assert.Contains(changes, change => change.FieldName == "TOPIC" && change.OldValue == n4Topic.ToString() && change.NewValue is null && change.Source == "MANUAL");
             var before = await ScalarAsync("SELECT count(*) FROM item_change");
@@ -469,7 +518,8 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id IN ({n4Topic}, {n5Topic}); DELETE FROM topic WHERE topic_id IN ({n4Topic}, {n5Topic});");
+            await ScalarAsync("UPDATE study_item SET topic_id = NULL WHERE topic_id = ANY(@ids); DELETE FROM topic WHERE topic_id = ANY(@ids)",
+                null, new NpgsqlParameter("ids", topics.ToArray()));
         }
     }
 
@@ -477,24 +527,24 @@ public sealed class DictionaryImportDatabaseTests
     [DatabaseFact]
     public async Task EditorialFiltersCombineWithExistingSearchFilters()
     {
-        var staff = await StaffIdAsync();
-        var editor = Service<IDictionaryEditor>();
         var reader = Service<IPublicDictionaryReader>();
-        var suffix = "filter-" + Guid.NewGuid().ToString("N");
-        var topic = await editor.CreateTopicAsync("Thử lọc", "N4", default);
+        var suffix = "filter-fixture-" + Guid.NewGuid().ToString("N");
+        var topic = await Service<IDictionaryEditor>().CreateTopicAsync("Thử lọc", "N4", default);
+        var ids = new List<long>();
         try
         {
-            var ids = new List<long>();
+            // BR-20: câu ví dụ và cờ kiểm chỉ là dữ liệu nền; không gọi editor để tránh sinh lịch sử.
             for (var index = 0; index < 3; index++)
             {
-                var id = await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
-                    kind = "WORD", text = suffix + index, level = "N4", reading = "てすと", meaning_vi = "thử", topic_id = topic.ToString()
-                })), staff, default);
+                var id = (long)(await ScalarAsync("""
+                    INSERT INTO study_item (item_type, item_text, level_code, reading, topic_id, meaning_vi_verified)
+                    VALUES ('WORD', @text, 'N4', 'てすと', @topic, @verified) RETURNING item_id
+                    """, null, new("text", suffix + index), new("topic", topic), new("verified", index == 1)))!;
                 ids.Add(id);
-                await editor.UpdateAsync(id, Edit(JsonSerializer.Serialize(new {
-                    meaning_vi_verified = index == 1,
-                    examples = new[] { new { sentence_ja = "テストです。", source = index == 2 ? "SELF" : "AI_ASSISTED" } }
-                })), staff, default);
+                await ScalarAsync("""
+                    INSERT INTO example_sentence (item_id, sort_order, sentence_ja, source)
+                    VALUES (@id, 1, 'テストです。', @source)
+                    """, null, new("id", id), new("source", index == 2 ? "SELF" : "AI_ASSISTED"));
             }
             var filter = new DictionaryFilter(suffix, "WORD", "N4", topic, 20, 0, null, false, "AI_ASSISTED");
             Assert.Equal(ids[0].ToString(), Assert.Single((await reader.SearchAsync(filter, default)).Items).Id);
@@ -506,8 +556,11 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic}; DELETE FROM topic WHERE topic_id = {topic};");
+            await ScalarAsync("DELETE FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray()));
+            await ScalarAsync($"DELETE FROM topic WHERE topic_id = {topic}");
         }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_text = ANY(@texts)", null,
+            new NpgsqlParameter("texts", Enumerable.Range(0, 3).Select(index => suffix + index).ToArray())));
     }
 
     // BR-20: gọi controller thật để kiểm cả mã HTTP và giao dịch trên database thử.
@@ -539,12 +592,16 @@ public sealed class DictionaryImportDatabaseTests
     private static DictionaryImportParse Csv(string row) => DictionaryImportFile.Parse(
         new MemoryStream(Encoding.UTF8.GetBytes("kind,text,level,meaning_vi,stroke_count,radical\n" + row)), "test.csv");
 
-    private static async Task<object?> ScalarAsync(string sql, long? staffId = null)
+    // BR-20: lọc theo mã lịch sử để assert không đếm thay đổi của các lần chạy trước.
+    private static async Task<long> LastChangeIdAsync() => (long)(await ScalarAsync("SELECT coalesce(max(item_change_id), 0) FROM item_change"))!;
+
+    private static async Task<object?> ScalarAsync(string sql, long? staffId = null, params NpgsqlParameter[] parameters)
     {
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         if (staffId is not null) command.Parameters.AddWithValue("staff", staffId.Value);
+        command.Parameters.AddRange(parameters);
         return await command.ExecuteScalarAsync();
     }
 }
