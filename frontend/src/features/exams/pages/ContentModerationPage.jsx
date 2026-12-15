@@ -7,6 +7,7 @@ import { useContentModeration } from '../model/useContentModeration.js'
 import styles from './ExamsFlowPage.module.css'
 
 const sourceNames = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', REFERENCE: 'Tham khảo', TATOEBA: 'Tatoeba' }
+const statusNames = { DRAFT: 'Nháp', PUBLISHED: 'Đã đăng', HIDDEN: 'Đã gỡ', ARCHIVED: 'Đã lưu trữ' }
 const formatDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 const columns = [
   { key: 'title', label: 'Nội dung' }, { key: 'status', label: 'Trạng thái' },
@@ -64,6 +65,7 @@ export function ContentModerationPage({ href }) {
           <Button variant="text" disabled={model.busy} onClick={() => model.select(null)}>Đóng chi tiết</Button>
         </section>
       </Dialog>}
+      {model.itemTarget && <QuestionModerationDialog key={model.itemTarget.kind + ':' + model.itemTarget.id} model={model} href={href} />}
     </div>
   )
 }
@@ -96,7 +98,8 @@ function ReviewDetail({ detail, model }) {
       </li>)}
     </ul></div>}
     {questions.length > 0 && <div><h3>{entry.kind === 'exams' ? 'Câu hỏi' : 'Bài tập'}</h3>
-      {questions.map((question, index) => <ReviewQuestion key={question.id} question={question} number={index + 1} />)}
+      {questions.map((question, index) => <ReviewQuestion key={question.id} question={question} number={index + 1}
+        canModerate={entry.kind === 'exams'} onModerate={(kind, id) => model.openItem({ kind, id })} />)}
     </div>}
     <div className={styles.row}>
       {!entry.reviewed_at && <Button disabled={model.busy} onClick={() => model.change('review')}>Đánh dấu đã kiểm</Button>}
@@ -128,7 +131,7 @@ function EntryBadges({ entry }) {
   </div>
 }
 
-function ReviewQuestion({ question, number }) {
+function ReviewQuestion({ question, number, canModerate, onModerate }) {
   return <details className={styles.entry}>
     <summary>Câu {number}{question.section && ' · ' + examSections[question.section]}</summary>
     {question.group && <>
@@ -143,7 +146,77 @@ function ReviewQuestion({ question, number }) {
     </li>)}</ol>
     {question.explanation && <p><Furigana text={question.explanation} /></p>}
     {question.source && <p>Nguồn câu hỏi {sourceNames[question.source]}{question.source_note && ' · ' + question.source_note}</p>}
+    {canModerate && <div className={styles.row}>
+      <Button variant="secondary" onClick={() => onModerate('QUESTION', question.id)}>Hậu kiểm câu hỏi</Button>
+      {question.group && <Button variant="secondary" onClick={() => onModerate('QUESTION_GROUP', question.group.id)}>Hậu kiểm nhóm câu</Button>}
+    </div>}
   </details>
+}
+
+function QuestionModerationDialog({ model, href }) {
+  const [confirm, setConfirm] = useState(false)
+  const target = model.itemTarget
+  const detail = model.itemDetail?.value
+  const error = model.itemDetail?.error
+  const item = target.kind === 'QUESTION' ? detail?.question : detail?.group
+  const hidden = Boolean(item?.taken_down_at)
+
+  async function submit(event) {
+    event.preventDefault()
+    const reason = new FormData(event.currentTarget).get('reason')
+    if (await model.changeItem(hidden ? 'restore' : 'hide', reason)) setConfirm(false)
+  }
+
+  return <Dialog open onClose={model.closeItem}
+    title={target.kind === 'QUESTION' ? 'Hậu kiểm câu hỏi' : 'Hậu kiểm nhóm câu hỏi'}>
+    <section className={styles.reviewDrawer} aria-busy={!model.itemDetail}>
+      {!model.itemDetail && <AsyncState state="loading" title="Đang tải chi tiết và đề bị ảnh hưởng…" />}
+      {error && <ModerationError error={error} href={href} retry={model.refresh} />}
+      {item && <>
+        <p>{target.kind === 'QUESTION' ? item.prompt : 'Nhóm ' + item.id}</p>
+        <div className={styles.row}>
+          <Badge>{hidden ? 'Đã gỡ' : 'Đang sử dụng'}</Badge>
+          {item.level && <Badge>{item.level}</Badge>}
+          {item.section && <Badge>{examSections[item.section]}</Badge>}
+        </div>
+        {item.take_down_reason && <p>Lý do gỡ: {item.take_down_reason}</p>}
+        {target.kind === 'QUESTION' && <ol>{item.options.map((option) =>
+          <li key={option.option_no}>{option.text}{option.is_correct && ' · Đáp án đúng'}</li>)}</ol>}
+        {target.kind === 'QUESTION_GROUP' && <>
+          {item.passage && <p>{item.passage}</p>}
+          {item.audio_key && <ExamMedia audioKey={item.audio_key} />}
+          {item.image_key && <ExamMedia imageKey={item.image_key} />}
+          <h3>Câu trong nhóm</h3>
+          {detail.questions.map((question) => <p key={question.id}>{question.prompt}</p>)}
+        </>}
+        <h3>Đề bị ảnh hưởng</h3>
+        {!detail.affected_exams.length && <AsyncState state="empty" title="Không có đề bị ảnh hưởng" />}
+        {detail.affected_exams.map((exam) => <p key={exam.id}>
+          {exam.title} · {exam.level} · {exam.exam_type === 'GENERATED' ? 'Đề sinh' : exam.exam_type}
+          {exam.status ? ' · ' + (statusNames[exam.status] ?? exam.status) : ' · Đề sinh'}
+        </p>)}
+        {model.itemMessage && <p role={model.itemMessage.success ? 'status' : 'alert'}>{model.itemMessage.text}</p>}
+        {!confirm
+          ? <div className={styles.row}>
+            <Button variant="secondary" disabled={model.itemBusy} onClick={model.closeItem}>Đóng</Button>
+            <Button variant={hidden ? 'primary' : 'danger'} disabled={model.itemBusy} onClick={() => setConfirm(true)}>
+              {hidden ? 'Khôi phục nội dung' : 'Gỡ nội dung'}
+            </Button>
+          </div>
+          : <form className={styles.form} onSubmit={submit}>
+            <p>{hidden ? 'Xác nhận khôi phục nội dung này?' : 'Gỡ sẽ chặn nội dung khỏi đề mới; các đề hiện có giữ nguyên trạng thái.'}</p>
+            {!hidden && <TextField name="reason" label="Lý do gỡ" required maxLength={1000} />}
+            <div className={styles.row}>
+              <Button type="button" variant="secondary" disabled={model.itemBusy} onClick={() => setConfirm(false)}>Hủy</Button>
+              <Button type="submit" variant={hidden ? 'primary' : 'danger'} disabled={model.itemBusy}>
+                {hidden ? 'Xác nhận khôi phục' : 'Xác nhận gỡ'}
+              </Button>
+            </div>
+          </form>}
+      </>}
+      <Button variant="text" disabled={model.itemBusy} onClick={model.closeItem}>Đóng chi tiết câu/nhóm</Button>
+    </section>
+  </Dialog>
 }
 
 function ModerationError({ error, href, retry }) {
