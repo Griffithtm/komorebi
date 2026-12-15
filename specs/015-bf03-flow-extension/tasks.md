@@ -1,0 +1,79 @@
+# Tasks: 015 BF-03 mở rộng luồng
+
+Mỗi task là **một lát dọc theo một bước của luồng** (spec mục 3): OpenAPI → backend → test → giao diện của bước đó. Làm đúng thứ tự, một task một phiên Codex. Hướng dẫn cho Codex: `codex-brief.md`.
+
+Sau mỗi task: Codex commit trên nhánh `015-bf03-flow-extension` (không push) và in báo cáo theo mẫu ở `codex-brief.md` mục 6. Claude Code kiểm lại (review diff, chạy test) rồi mới sang task sau.
+
+## Bước 1 · Nạp dữ liệu (S62)
+
+- [ ] T001. X01 kiểm thử tệp, X02 lịch sử các lần nhập, X03 chi tiết một lần nhập, X04 xuất CSV.
+  - Backend: `DictionaryManageController.cs`, `PostgresDictionaryStore.Import.cs`; interface trong `Komorebi.Application/Dictionary/`.
+  - Test: X01 CSDL không đổi sau khi gọi; X03 trả đúng các dòng của lần nhập; X04 xuất rồi `DictionaryImportFile.Parse` đọc lại đúng; 401/403 cho 3 endpoint mới.
+  - Giao diện `DictionaryImportPage.jsx`: nút "Kiểm thử tệp" cạnh "Nhập tệp" (cùng biểu mẫu, cùng báo cáo, ghi rõ "Chưa ghi gì vào từ điển"); bảng "Các lần nhập" bấm một dòng để xem chi tiết; khối "Xuất CSV" chọn cấp và chủ đề.
+
+## Bước 2 · Kiểm và sửa (S37, S38)
+
+- [ ] T002. X05 lọc chưa kiểm, X06 lọc ví dụ AI hỗ trợ, X07 tạo mục bằng tay, X08 xác nhận nhiều mục, X09 đổi cấp.
+  - Backend: tham số `verified`, `example_source` trong tìm kiếm (`PostgresDictionaryStore.cs`, `IPublicDictionaryReader.cs`, `DictionaryController.cs`); `POST /manage/items`, `POST /manage/items/verify`, trường `level` trong PATCH (`DictionaryItemEdit.cs`, `PostgresDictionaryStore.Edit.cs`). X07 dùng lại luật kiểm dòng và hàm tạo mục của nhập tệp.
+  - Test: X07 trùng → 409 `ITEM_EXISTS`, tạo xong có lịch sử `MANUAL`; X08 chỉ đổi mục chưa kiểm; X09 đổi cấp bỏ chủ đề khác cấp và ghi `LEVEL`, `TOPIC`.
+  - Giao diện `DictionaryEditorPage.jsx`: hai ô lọc; nút "Thêm mục" mở biểu mẫu tạo; ô chọn nhiều mục + "Xác nhận nghĩa các mục đã chọn"; ô chọn cấp trong biểu mẫu sửa.
+- [ ] T003. X10 lọc lịch sử, X11 hoàn tác.
+  - Backend: tham số `source`, `field` cho `GET /manage/items/{id}/changes`; `POST .../changes/{change_id}/revert`.
+  - Test: hoàn tác đúng; `CHANGE_OUTDATED`; `REVERT_NOT_SUPPORTED` với `EXAMPLE`; hoàn tác `TOPIC` khác cấp → `TOPIC_LEVEL_MISMATCH`.
+  - Giao diện: bộ lọc trên bảng lịch sử; nút "Hoàn tác" ở mỗi dòng có thể hoàn tác, hỏi xác nhận trước khi gửi.
+
+## Bước 3 · Chia chủ đề (S39)
+
+- [ ] T004. X12 mục chưa có chủ đề, X13 gán nhiều mục, X14 gỡ mục, X15 xóa chủ đề rỗng, X16 thống kê chủ đề.
+  - Backend: tham số `without_topic`; `DELETE /manage/topics/{id}/items/{item_id}`; `DELETE /manage/topics/{id}`; `GET /manage/topics/stats` (`PostgresDictionaryStore.Topics.cs`).
+  - Test: gỡ ghi lịch sử `TOPIC`; xóa chủ đề còn mục → 409 `TOPIC_NOT_EMPTY`; xóa xong thứ tự còn liền 1, 2, 3.
+  - Giao diện `DictionaryTopicManagePage.jsx`: khối "Mục chưa có chủ đề" có ô chọn nhiều và "Gán các mục đã chọn"; nút "Gỡ" ở bảng mục; nút "Xóa" chỉ bật khi chủ đề 0 mục, hỏi xác nhận; số kanji, từ, chưa kiểm cạnh tên chủ đề.
+
+## Bước 4 · Tra cứu (S08 đến S10)
+
+- [ ] T005. X17 bộ thủ, X18 số nét, X19 kanji trong từ, X20 lọc theo trạng thái thuộc.
+  - Backend: tham số `radical`, `stroke_count`, `mastery`; trường `kanji_parts` ở chi tiết từ.
+  - Test: `mastery` khi chưa đăng nhập → 401; `NEW`, `LEARNING`, `MASTERED` đúng ngưỡng; `kanji_parts` đúng thứ tự.
+  - Giao diện `PublicDictionaryPage.jsx`, `PublicDictionaryDetail.jsx`: ô bộ thủ, ô số nét; ô trạng thái thuộc chỉ hiện khi đã đăng nhập; danh sách "Kanji trong từ này" bấm mở chi tiết kanji.
+
+## Bước 5 · Học theo chủ đề (S11)
+
+- [ ] T006. X21 mục đến hạn ôn trong chủ đề, X22 tiến độ theo cấp.
+  - Backend: tham số `due`; `GET /dictionary/progress`.
+  - Test: đến hạn tính theo ngày giờ Việt Nam; phần trăm làm tròn xuống; Guest → 401.
+  - Giao diện trang chủ đề trong `PublicDictionaryPage.jsx`: thanh tiến độ N5, N4 ở đầu trang; nút "Chỉ mục đến hạn ôn" trong danh sách mục của chủ đề.
+
+## Bước 6 · Báo lỗi (S57)
+
+- [ ] T007. X23 lọc theo trạng thái, X24 sửa mô tả, X25 rút báo lỗi.
+  - Backend: `DictionaryReportsController.cs`, `PostgresDictionaryStore.Reports.cs`.
+  - Test: chỉ người gửi; chỉ khi `OPEN`; người khác → 404; đã xử lý → 409.
+  - Giao diện `DictionaryReportsPage.jsx`: ô lọc trạng thái; nút "Sửa" và "Rút" chỉ ở báo lỗi `OPEN`, "Rút" hỏi xác nhận.
+
+## Bước 7 · Xử lý báo lỗi (S46)
+
+- [ ] T008. X26 lọc theo loại, X27 đã xử lý, X28 báo lỗi khác cùng nội dung.
+  - Backend: tham số `kind`, `status`, `item_id`, `question_id`, `exam_id` cho `GET /dictionary/reports/review` (`PostgresDictionaryStore.ReportReview.cs`).
+  - Test: vẫn chỉ thấy loại của vai trò; `status=ALL` lấy mọi trạng thái.
+  - Giao diện `DictionaryReportReviewPage.jsx`: ô lọc loại và trạng thái; ở chi tiết báo lỗi có liên kết "Các báo lỗi khác của nội dung này".
+
+## Bước 8 · Tổng quan biên tập (S63, màn mới)
+
+- [ ] T009. X29 số liệu tổng quan, X30 thay đổi gần đây của tôi, X31 nội dung của tôi bị gỡ.
+  - Backend: `GET /manage/dashboard`, `GET /manage/changes/mine`, `GET /manage/taken-down`.
+  - Test: số liệu đúng trên dữ liệu thử; 401/403.
+  - Giao diện: trang mới `DictionaryDashboardPage.jsx`, thêm `dashboard` vào bảng `pages` của `DictionaryFlowPage.jsx`, thêm mục "Tổng quan" vào menu Content Manager trong `frontend/src/app/portalRoutes.js`. Mỗi thẻ là liên kết sang màn ở bước 2, 3, 7 với bộ lọc trong URL.
+
+## Kiểm và nộp
+
+- [ ] T010. Claude Code kiểm cuối: chạy trọn luồng mục 3 trên máy, chụp ảnh vào `evidence/`, đối chiếu code với spec (cổng L2), đếm lại 50 transaction.
+
+## Bằng chứng (điền khi làm)
+
+| Task | Commit | Đã kiểm | Ghi chú |
+|---|---|---|---|
+
+## Escape Hatch
+
+| Task | Lý do | File và dòng sửa tay | Bài học |
+|---|---|---|---|
