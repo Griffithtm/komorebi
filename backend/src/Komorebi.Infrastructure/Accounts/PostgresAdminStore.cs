@@ -184,15 +184,29 @@ public sealed class PostgresAdminStore(NpgsqlDataSource? dataSource, IAuditLogWr
 
         string? currentType = null;
         string? currentStatus = null;
-        await using (var lockCmd = new NpgsqlCommand(
-            "SELECT account_type, status FROM public.user_account WHERE user_id = @id FOR UPDATE", db, tx))
+        // Lock the target and the active administrators in one consistent order (BR-09).
+        var activeAdmins = 0;
+        await using (var lockCmd = new NpgsqlCommand("""
+            SELECT user_id, account_type, status
+            FROM public.user_account
+            WHERE user_id = @id
+               OR (@deactivate AND account_type = 'ADMIN' AND status = 'ACTIVE'
+                   AND EXISTS (SELECT 1 FROM public.user_account WHERE user_id = @id AND account_type = 'ADMIN'))
+            ORDER BY user_id FOR NO KEY UPDATE
+            """, db, tx))
         {
             lockCmd.Parameters.AddWithValue("id", targetId);
+            lockCmd.Parameters.AddWithValue("deactivate", status == "INACTIVE");
             await using var r = await lockCmd.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct))
+            while (await r.ReadAsync(ct))
             {
-                currentType = r.GetString(0);
-                currentStatus = r.GetString(1);
+                var type = r.GetString(1);
+                var state = r.GetString(2);
+                if (type == "ADMIN" && state == "ACTIVE")
+                    activeAdmins++;
+                if (r.GetInt64(0) != targetId) continue;
+                currentType = type;
+                currentStatus = state;
             }
         }
 
@@ -206,19 +220,7 @@ public sealed class PostgresAdminStore(NpgsqlDataSource? dataSource, IAuditLogWr
 
             if (currentType == "ADMIN")
             {
-                if (targetId == actorId)
-                    return new AdminPatchResult(AdminPatchOutcome.LastActiveAdmin);
-
-                var activeAdmins = 0;
-                await using (var adminLock = new NpgsqlCommand(
-                    "SELECT user_id FROM public.user_account WHERE account_type = 'ADMIN' AND status = 'ACTIVE' FOR UPDATE", db, tx))
-                await using (var r = await adminLock.ExecuteReaderAsync(ct))
-                {
-                    while (await r.ReadAsync(ct))
-                        activeAdmins++;
-                }
-
-                if (activeAdmins <= 1)
+                if (targetId == actorId || activeAdmins <= 1)
                     return new AdminPatchResult(AdminPatchOutcome.LastActiveAdmin);
             }
 
