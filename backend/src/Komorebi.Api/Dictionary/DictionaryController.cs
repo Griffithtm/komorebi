@@ -15,17 +15,24 @@ namespace Komorebi.Api.Dictionary;
 public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger<DictionaryController> logger) : ControllerBase
 {
     [HttpGet("items")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<DictionaryPage>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Search(CancellationToken cancellationToken)
     {
+        // BR-18: Guest không được gửi bộ lọc cá nhân, kể cả giá trị sai hoặc rỗng.
+        if (Request.Query.ContainsKey("mastery") && User.Identity?.IsAuthenticated != true)
+            return Unauthorized(Error("AUTHENTICATION_REQUIRED", "Đăng nhập để lọc trạng thái thuộc."));
         if (!ReadSingle("q", out var query) || query?.Length > 100 || query?.Any(char.IsControl) == true ||
             !ReadSingle("kind", out var kind) || kind is not (null or "KANJI" or "WORD") ||
             !ReadLevel(out var level) || !ReadSingle("topic_id", out var topicId) ||
             !ReadSingle("without_topic", out var withoutTopic) || withoutTopic is not (null or "true" or "false") ||
             !ReadSingle("verified", out var verified) || verified is not (null or "true" or "false") ||
             !ReadSingle("example_source", out var exampleSource) || exampleSource is not (null or "TATOEBA" or "SELF" or "AI_ASSISTED") ||
+            !ReadSingle("radical", out var radical) || radical is { Length: < 1 or > 10 } || radical?.Any(char.IsControl) == true || string.IsNullOrWhiteSpace(radical) && radical is not null ||
+            !ReadSingle("stroke_count", out var strokes) || strokes is not null && (!int.TryParse(strokes, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count is < 1 or > 30) ||
+            !ReadSingle("mastery", out var mastery) || mastery is not (null or "NEW" or "LEARNING" or "MASTERED") ||
             !ReadNumber("limit", 30, 1, 100, out var limit) || !ReadNumber("offset", 0, 0, int.MaxValue, out var offset))
             return InvalidFilter();
 
@@ -38,7 +45,7 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
 
         var search = string.IsNullOrWhiteSpace(query) ? null : query.Trim().Normalize(NormalizationForm.FormKC);
         return await ReadAsync(async () => Ok(await reader.SearchAsync(new DictionaryFilter(search, kind, level,
-            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource, withoutTopic == "true"), cancellationToken)));
+            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource, withoutTopic == "true", radical, strokes is null ? null : int.Parse(strokes, CultureInfo.InvariantCulture), mastery), cancellationToken)));
     }
 
     [HttpGet("items/{item_id}")]

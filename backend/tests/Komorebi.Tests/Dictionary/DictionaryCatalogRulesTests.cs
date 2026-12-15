@@ -75,6 +75,54 @@ public sealed class DictionaryCatalogRulesTests
         Assert.Equal(("WORD", "N4"), (reader.LastFilter.Kind, reader.LastFilter.Level));
     }
 
+    // BR-18: Guest bị chặn trước truy vấn, kể cả tham số không hợp lệ.
+    [Theory]
+    [InlineData("?mastery=NEW")]
+    [InlineData("?mastery=")]
+    [InlineData("?mastery=BAD")]
+    public async Task GuestCannotFilterMastery(string query)
+    {
+        var controller = Controller(Guest);
+        controller.Request.QueryString = new QueryString(query);
+        Assert.IsType<UnauthorizedObjectResult>(await controller.Search(default));
+    }
+
+    // BR-12, BR-18: các biên và giá trị enum được kiểm trước khi vào CSDL.
+    [Theory]
+    [InlineData("?stroke_count=0")]
+    [InlineData("?stroke_count=31")]
+    [InlineData("?stroke_count=1.5")]
+    [InlineData("?stroke_count=")]
+    [InlineData("?stroke_count=1&stroke_count=2")]
+    [InlineData("?radical=")]
+    [InlineData("?radical=12345678901")]
+    [InlineData("?radical=%0A")]
+    [InlineData("?radical=日&radical=月")]
+    [InlineData("?mastery=BAD")]
+    [InlineData("?mastery=")]
+    [InlineData("?mastery=NEW&mastery=LEARNING")]
+    public async Task RejectsInvalidLearningFilters(string query)
+    {
+        var controller = Controller(Learner);
+        controller.Request.QueryString = new QueryString(query);
+        Assert.IsType<BadRequestObjectResult>(await controller.Search(default));
+    }
+
+    // BR-12, BR-18: chuyển đúng giá trị hai đầu khoảng số nét và bộ thủ nguyên vẹn.
+    [Theory]
+    [InlineData(1, "NEW")]
+    [InlineData(30, "MASTERED")]
+    public async Task PassesLearningFiltersToReader(int strokes, string mastery)
+    {
+        var reader = new FakeReader("KANJI");
+        var controller = new DictionaryController(reader, NullLogger<DictionaryController>.Instance) {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Learner } }
+        };
+        controller.Request.QueryString = new QueryString("?radical=木&stroke_count=" + strokes + "&mastery=" + mastery);
+        Assert.IsType<OkObjectResult>(await controller.Search(default));
+        Assert.Equal(("木", (int?)strokes, mastery, (long?)7), (reader.LastFilter!.Radical, reader.LastFilter.StrokeCount, reader.LastFilter.Mastery, reader.LastFilter.LearnerId));
+    }
+
     private static DictionaryController Controller(ClaimsPrincipal user, string kind = "KANJI") =>
         new(new FakeReader(kind), NullLogger<DictionaryController>.Instance)
         {
@@ -94,7 +142,7 @@ public sealed class DictionaryCatalogRulesTests
         public Task<DictionaryDetail?> GetAsync(long id, long? learnerId, CancellationToken cancellationToken) =>
             Task.FromResult<DictionaryDetail?>(new DictionaryDetail(
                 new DictionaryItem("1", kind, "学", "N5", null, "học", false, learnerId is null ? null : 0),
-                ["học"], null, null, null, null, null, null, null, null, null, null, null, [], []));
+                ["học"], null, null, null, null, null, null, null, null, null, null, null, [], [], []));
 
         public Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken)
         {

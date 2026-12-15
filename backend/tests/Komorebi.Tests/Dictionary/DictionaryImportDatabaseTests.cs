@@ -874,6 +874,83 @@ public sealed class DictionaryImportDatabaseTests
         } }
     };
 
+    // BR-18: một mục có mức khác nhau ở hai người vẫn chỉ lọc theo người đang xem.
+    [DatabaseFact]
+    public async Task MasteryFiltersUseOnlyCurrentLearnerAndCombineWithKanjiFilters()
+    {
+        var ids = new List<long>();
+        var learner = await LearnerIdAsync();
+        var other = await StaffIdAsync();
+        var prefix = "learning-filter-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            for (var index = 0; index < 5; index++)
+                ids.Add(await DictionaryFixtureAsync("KANJI", prefix + index, "N4", "木", index == 4 ? 30 : 1));
+            await ScalarAsync("""
+                INSERT INTO mastery (learner_id, item_id, mastery_level, due_on)
+                VALUES (@learner, @one, 1, vn_date(now())), (@learner, @three, 3, vn_date(now())),
+                       (@learner, @four, 4, vn_date(now())), (@learner, @five, 5, vn_date(now())),
+                       (@other, @new, 5, vn_date(now())), (@other, @four, 2, vn_date(now()))
+                """, null, new NpgsqlParameter("learner", learner), new NpgsqlParameter("other", other),
+                new NpgsqlParameter("new", ids[0]), new NpgsqlParameter("one", ids[1]), new NpgsqlParameter("three", ids[2]),
+                new NpgsqlParameter("four", ids[3]), new NpgsqlParameter("five", ids[4]));
+            var reader = Service<IPublicDictionaryReader>();
+            var filter = new DictionaryFilter(prefix, "KANJI", "N4", null, 100, 0, learner, Radical: "木", Mastery: "NEW");
+            Assert.Equal(ids.Take(1).Select(id => id.ToString()), (await reader.SearchAsync(filter, default)).Items.Select(item => item.Id));
+            Assert.Equal(ids.Skip(1).Take(2).Select(id => id.ToString()), (await reader.SearchAsync(filter with { Mastery = "LEARNING" }, default)).Items.Select(item => item.Id));
+            Assert.Equal(ids.Skip(3).Select(id => id.ToString()), (await reader.SearchAsync(filter with { Mastery = "MASTERED" }, default)).Items.Select(item => item.Id));
+            Assert.Equal(ids[4].ToString(), Assert.Single((await reader.SearchAsync(filter with { Mastery = "MASTERED", StrokeCount = 30 }, default)).Items).Id);
+            Assert.Empty((await reader.SearchAsync(filter with { Radical = "木木" }, default)).Items);
+            Assert.Equal(ids[0].ToString(), Assert.Single((await reader.SearchAsync(filter with { LearnerId = other, Mastery = "MASTERED" }, default)).Items).Id);
+        }
+        finally
+        {
+            await DeleteDictionaryFixturesAsync(ids);
+        }
+    }
+
+    // FR-204: chữ ngoài BMP, lặp và kana không làm sai thứ tự các kanji có trong từ điển.
+    [DatabaseFact]
+    public async Task WordKanjiPartsAreUniqueInFirstAppearanceOrderAndKanjiHasNoParts()
+    {
+        var ids = new List<long>();
+        try
+        {
+            ids.Add(await DictionaryFixtureAsync("KANJI", "𫝀", "N4", "木", 1));
+            ids.Add(await DictionaryFixtureAsync("KANJI", "𫝁", "N5", "水", 2));
+            ids.Add(await DictionaryFixtureAsync("WORD", "𫝁あ𫝀𫝁" + Guid.NewGuid().ToString("N"), "N4"));
+            await ScalarAsync("INSERT INTO item_meaning (item_id, sort_order, meaning_vi) VALUES (@id, 1, 'nghĩa thử')", null, new NpgsqlParameter("id", ids[1]));
+            var reader = Service<IPublicDictionaryReader>();
+            var parts = (await reader.GetAsync(ids[2], null, default))!.KanjiParts;
+            Assert.Equal(new[] { ids[1].ToString(), ids[0].ToString() }, parts.Select(part => part.Id));
+            Assert.Equal(("𫝁", "nghĩa thử", "N5"), (parts[0].Text, parts[0].MeaningVi, parts[0].Level));
+            Assert.Empty((await reader.GetAsync(ids[0], null, default))!.KanjiParts);
+        }
+        finally
+        {
+            await DeleteDictionaryFixturesAsync(ids);
+        }
+    }
+
+    // BR-12: dữ liệu nền không có lịch sử, mỗi mã được giữ để dọn trong finally.
+    private static async Task<long> DictionaryFixtureAsync(string kind, string text, string level, string? radical = null, int? strokes = null) =>
+        (long)(await ScalarAsync("""
+            INSERT INTO study_item (item_type, item_text, level_code, reading, radical, stroke_count, stroke_svg_key)
+            VALUES (@kind, @text, @level, CASE WHEN @kind = 'WORD' THEN 'てすと' END, @radical, @strokes,
+                    CASE WHEN @kind = 'KANJI' THEN 'kanjivg/test.svg' END) RETURNING item_id
+            """, null, new NpgsqlParameter("kind", kind), new NpgsqlParameter("text", text), new NpgsqlParameter("level", level),
+            new NpgsqlParameter("radical", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)radical ?? DBNull.Value },
+            new NpgsqlParameter("strokes", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)strokes ?? DBNull.Value }))!;
+
+    // BR-12: xóa mức thuộc trước mục để không vướng khóa ngoại, không đụng lịch sử thật.
+    private static async Task DeleteDictionaryFixturesAsync(IReadOnlyList<long> ids)
+    {
+        await ScalarAsync("DELETE FROM mastery WHERE item_id = ANY(@ids); DELETE FROM study_item WHERE item_id = ANY(@ids)",
+            null, new NpgsqlParameter("ids", ids.ToArray()));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM mastery WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 

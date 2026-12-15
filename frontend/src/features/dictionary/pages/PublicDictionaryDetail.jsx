@@ -82,6 +82,18 @@ function WordAudio({ entry }) {
   )
 }
 
+// FR-204: mở chi tiết từng chữ theo đúng thứ tự đầu tiên trong từ.
+function KanjiParts({ parts, selectEntry }) {
+  return <section>
+    <h3>Kanji trong từ này</h3>
+    {parts.length ? <ul className={styles.list}>{parts.map((part) => <li key={part.id}>
+      <button type="button" className={styles.linkButton} onClick={() => selectEntry(part.id)}>
+        <span lang="ja">{part.text}</span> · {part.level}{part.meaning_vi && ' · ' + part.meaning_vi}
+      </button>
+    </li>)}</ul> : <p>Chưa có kanji tương ứng trong từ điển.</p>}
+  </section>
+}
+
 function DictionaryDetail({ entry, role, href, selectEntry }) {
   const item = entry.item
   const isKanji = item.kind === 'KANJI'
@@ -119,6 +131,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         </>
       ) : (
         <>
+          <KanjiParts parts={entry.kanji_parts} selectEntry={selectEntry} />
           {entry.furigana && <p><JapaneseText text={entry.furigana} /></p>}
           {item.reading && <p>Cách đọc <span lang="ja">{item.reading}</span></p>}
           {entry.part_of_speech && <p>Từ loại {entry.part_of_speech}</p>}

@@ -23,7 +23,13 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         const string sql = """
             SELECT {{ItemColumns}}
             FROM public.study_item AS item
+            LEFT JOIN public.mastery AS learned ON learned.item_id = item.item_id AND learned.learner_id = @learner
             WHERE item.item_type IN ('KANJI', 'WORD')
+              AND (@radical IS NULL OR item.radical = @radical)
+              AND (@strokes IS NULL OR item.stroke_count = @strokes)
+              AND (@mastery IS NULL OR (@mastery = 'NEW' AND learned.item_id IS NULL)
+                   OR (@mastery = 'LEARNING' AND learned.mastery_level BETWEEN 1 AND 3)
+                   OR (@mastery = 'MASTERED' AND learned.mastery_level >= 4))
               AND (@kind IS NULL OR item.item_type = @kind)
               AND (@level IS NULL OR item.level_code = @level)
               AND (@topic_id IS NULL OR item.topic_id = @topic_id)
@@ -45,6 +51,9 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         await using var command = Command(connection, sql.Replace("{{ItemColumns}}", ItemColumns));
         var hiragana = filter.Query is null ? null : KanaSearch.Hiragana(filter.Query);
         Parameter(command, "q", NpgsqlDbType.Text, filter.Query);
+        Parameter(command, "radical", NpgsqlDbType.Text, filter.Radical);
+        Parameter(command, "strokes", NpgsqlDbType.Integer, filter.StrokeCount);
+        Parameter(command, "mastery", NpgsqlDbType.Text, filter.Mastery);
         Parameter(command, "kind", NpgsqlDbType.Text, filter.Kind);
         Parameter(command, "level", NpgsqlDbType.Text, filter.Level);
         Parameter(command, "topic_id", NpgsqlDbType.Bigint, filter.TopicId);
@@ -86,11 +95,12 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
             detail = new DictionaryDetail(Item(row), row.GetFieldValue<string[]>(8), OptionalText(row, 9), topic,
                 OptionalText(row, 12), OptionalText(row, 13), OptionalText(row, 14), OptionalText(row, 15),
                 row.IsDBNull(16) ? null : row.GetInt16(16), OptionalText(row, 17), OptionalText(row, 18),
-                OptionalText(row, 19), OptionalText(row, 20), [], []);
+                OptionalText(row, 19), OptionalText(row, 20), [], [], []);
         }
 
         return detail.Item.Kind == "WORD"
-            ? detail with { Examples = await ExamplesAsync(connection, id, cancellationToken) }
+            ? detail with { Examples = await ExamplesAsync(connection, id, cancellationToken),
+                KanjiParts = await KanjiPartsAsync(connection, detail.Item.Text, cancellationToken) }
             : detail with { RelatedWords = await RelatedWordsAsync(connection, id, detail.Item.Text, learnerId, cancellationToken) };
     }, cancellationToken);
 
@@ -122,6 +132,25 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
                     rows.IsDBNull(5) ? null : rows.GetInt32(5)));
             return topics;
         }, cancellationToken);
+
+    // FR-204: chỉ lấy chữ KANJI có thật, bỏ trùng và sắp theo vị trí đầu trong từ.
+    private static async Task<IReadOnlyList<DictionaryKanjiPart>> KanjiPartsAsync(NpgsqlConnection connection, string text, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT item.item_id, item.item_text,
+                   (SELECT meaning_vi FROM public.item_meaning WHERE item_id = item.item_id ORDER BY sort_order LIMIT 1), item.level_code
+            FROM public.study_item AS item
+            WHERE item.item_type = 'KANJI' AND char_length(item.item_text) = 1 AND strpos(@text, item.item_text) > 0
+            ORDER BY strpos(@text, item.item_text), item.item_id
+            """;
+        await using var command = Command(connection, sql);
+        Parameter(command, "text", NpgsqlDbType.Text, text);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        var parts = new List<DictionaryKanjiPart>();
+        while (await rows.ReadAsync(cancellationToken))
+            parts.Add(new DictionaryKanjiPart(Id(rows, 0), rows.GetString(1), OptionalText(rows, 2), rows.GetString(3)));
+        return parts;
+    }
 
     private static async Task<List<DictionaryItem>> RelatedWordsAsync(NpgsqlConnection connection, long id, string text,
         long? learnerId, CancellationToken cancellationToken)

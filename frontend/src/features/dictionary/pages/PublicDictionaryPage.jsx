@@ -79,14 +79,20 @@ function DictionaryResults({ filters, title, role, href }) {
 export function PublicDictionarySearch({ role, href }) {
   const [filters, setFilters] = useState(() => {
     const params = new URLSearchParams(globalThis.location?.search)
-    const q = (params.get('q') ?? '').trim().slice(0, 100)
-    return q ? { q } : {}
+    return Object.fromEntries([...params].filter(([name]) => ['q', 'kind', 'level', 'radical', 'stroke_count', 'mastery'].includes(name) && (name !== 'mastery' || role === 'learner' || role === 'teacher')))
   })
 
   function search(event) {
     event.preventDefault()
     const values = Object.fromEntries(new FormData(event.currentTarget))
-    setFilters({ ...values, q: values.q.trim() })
+    const next = { ...values, q: values.q.trim() }
+    const url = new URL(globalThis.location.href)
+    for (const [name, value] of Object.entries(next)) {
+      if (value) url.searchParams.set(name, value)
+      else url.searchParams.delete(name)
+    }
+    globalThis.history.replaceState(null, '', url)
+    setFilters(next)
   }
 
   return (
@@ -94,8 +100,13 @@ export function PublicDictionarySearch({ role, href }) {
       <form className={styles.filters} onSubmit={search}>
         <TextField name="q" label="Bạn muốn tìm gì?" type="search" maxLength={100}
           defaultValue={filters.q ?? ''} placeholder="Ví dụ: 山, yama, núi, Sơn" />
-        <Select label="Loại nội dung" name="kind"><option value="">Tất cả</option><option value="KANJI">Kanji</option><option value="WORD">Từ vựng</option></Select>
-        <LevelField />
+        <Select label="Loại nội dung" name="kind" defaultValue={filters.kind ?? ''}><option value="">Tất cả</option><option value="KANJI">Kanji</option><option value="WORD">Từ vựng</option></Select>
+        <LevelField defaultValue={filters.level ?? ''} />
+        <TextField name="radical" label="Bộ thủ (khớp đúng)" maxLength={10} defaultValue={filters.radical ?? ''} />
+        <TextField name="stroke_count" label="Số nét" type="number" min={1} max={30} step={1} defaultValue={filters.stroke_count ?? ''} />
+        {(role === 'learner' || role === 'teacher') && <Select name="mastery" label="Trạng thái thuộc" defaultValue={filters.mastery ?? ''}>
+          <option value="">Tất cả</option><option value="NEW">Chưa học</option><option value="LEARNING">Đang học</option><option value="MASTERED">Đã thuộc</option>
+        </Select>}
         <Button type="submit">Tra cứu</Button>
       </form>
       <DictionaryResults key={JSON.stringify(filters)} filters={filters} title="Kết quả tra cứu" role={role} href={href} />
