@@ -27,7 +27,7 @@ Không đổi endpoint, JSON, error code hoặc schema. Không gọi HTTP trực
 ## Ràng buộc nghiệp vụ
 
 - **BR-22:** Câu đề có đúng dạng khách quan theo hợp đồng; có 4 lựa chọn, đúng 1 đáp án. Câu và nhóm có nguồn; audio phần Nghe phải có ở câu hoặc nhóm. Không sửa câu/nhóm đã được dùng trong đề PUBLISHED, HIDDEN hoặc ARCHIVED; phải nhân bản.
-- **BR-23:** Chỉ đăng đề SHORT trong phạm vi hiện tại. SHORT phải đủ ba phần, thời gian từng phần lớn hơn 0, cùng cấp, không chứa câu/nhóm bị gỡ và phải đưa nguyên nhóm; mỗi phần có ít nhất 5 câu.
+- **BR-23:** Đề phải đủ ba phần, thời gian từng phần lớn hơn 0, cùng cấp, không chứa câu/nhóm bị gỡ và phải đưa nguyên nhóm; SHORT có ít nhất 5 câu mỗi phần. FULL theo bảng đã chốt dưới đây.
 - **BR-24:** Đề/phiên bản mới đăng không qua duyệt trước và mang nhãn chưa hậu kiểm. Admin ưu tiên AI_ASSISTED, đánh dấu, gỡ kèm lý do hoặc khôi phục. Gỡ câu/nhóm không tự đổi trạng thái đề; trả các đề bị ảnh hưởng. Nội dung bị gỡ không được dùng cho nội dung mới.
 - **BR-25, BR-26:** Giữ chấm điểm, thời gian phía server, khóa phần đã nộp, đáp án và giải thích chỉ hiện sau khi nộp cả đề ở chế độ MOCK; bỏ lượt không tính điểm/XP.
 - **BR-27:** Mỗi điểm ngữ pháp có mã/cấp cố định, nhiều phiên bản và tối đa một DRAFT. Chỉ đăng phiên bản có cấu trúc, giải thích, ít nhất một ví dụ, ít nhất hai bài tập và nguồn. Phiên bản đã đăng/gỡ/lưu trữ không sửa được. Đăng bản mới lưu trữ bản đang dùng; không xóa mastery.
@@ -48,10 +48,20 @@ Không đổi endpoint, JSON, error code hoặc schema. Không gọi HTTP trực
 
 ## Ngoài phạm vi
 
-- Tạo hoặc đăng đề FULL: requirement mục mở và Phụ lục A chưa có số câu N5/N4. Không tự suy ra số câu hoặc điều kiện publish.
-- Báo lỗi đề/câu/ngữ pháp, xử lý báo lỗi và thông báo kết quả: hợp đồng BF-03 hiện chỉ hỗ trợ Kanji/từ vựng; người dùng yêu cầu giữ phạm vi BF-04. Chờ hợp đồng được duyệt trước khi tích hợp.
+- Báo lỗi và thông báo do BF-03 cung cấp. BF-04 dùng hợp đồng hiện có, nối màn học và hậu kiểm, không sửa BF-03.
 - Sửa API/OpenAPI, migration/schema, code BF-02/BF-03, upload media, hoặc thành phần `shared` thuộc chủ sở hữu khác.
 - Thay thế các màn Learner đã live nếu không phát hiện lỗi cụ thể.
+
+## Cấu trúc FULL đã chốt
+
+Người phụ trách xác nhận dùng số câu cố định theo mức tham khảo JLPT để đăng đề. Thời gian theo Phụ lục A của requirement v1.3.
+
+| Cấp | Từ vựng (câu / phút) | Ngữ pháp và đọc (câu / phút) | Nghe (câu / phút) |
+| --- | --- | --- | --- |
+| N5 | 21 / 20 | 22 / 40 | 24 / 30 |
+| N4 | 28 / 25 | 29 / 55 | 28 / 35 |
+
+Nguồn tham khảo [thông báo JLPT](https://www.jlpt.jp/sp/e/topics/202009091599642827.html) và [bảng đối chiếu](https://nihongopass.com/blog/jlpt-test-format). Số câu JLPT thực tế có thể dao động.
 
 ## Kiểm chứng
 

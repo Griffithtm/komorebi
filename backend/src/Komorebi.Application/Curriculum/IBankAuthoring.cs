@@ -58,3 +58,17 @@ public sealed record ExamDraft(
     string Status, string? ClonedFromId, DateTimeOffset? PublishedAt, DateTimeOffset? ReviewedAt);
 public sealed record ExamExcludedItem(string Kind, string Id);
 public sealed record ExamClone(ExamDraft Exam, IReadOnlyList<ExamExcludedItem> ExcludedItems);
+
+public static class FullExamStructure
+{
+    public static (int Count, int Minutes) Section(string level, string code) => (level, code) switch
+    {
+        ("N5", "VOCABULARY") => (21, 20),
+        ("N5", "GRAMMAR_READING") => (22, 40),
+        ("N5", "LISTENING") => (24, 30),
+        ("N4", "VOCABULARY") => (28, 25),
+        ("N4", "GRAMMAR_READING") => (29, 55),
+        ("N4", "LISTENING") => (28, 35),
+        _ => throw new ArgumentOutOfRangeException(nameof(code))
+    };
+}

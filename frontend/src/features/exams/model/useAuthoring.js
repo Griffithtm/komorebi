@@ -16,6 +16,7 @@ export function useAuthoring(screen) {
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
+  const examBank = useRef(null)
   const dataKey = screen + ':' + revision
   const grammarKey = grammarId + ':' + revision
 
@@ -27,8 +28,14 @@ export function useAuthoring(screen) {
       : screen === 'question-bank'
         ? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal })])
           .then(([questions, groups]) => ({ ...emptyData, questions, groups }))
-        : Promise.all([listQuestions({ signal }), listQuestionGroups({ signal }), listAuthoringExams({ examType: 'SHORT', signal })])
-          .then(([questions, groups, exams]) => ({ ...emptyData, questions, groups, exams }))
+        : Promise.all([
+          examBank.current ?? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal })]),
+          listAuthoringExams({ signal }),
+        ]).then(([bank, exams]) => {
+          if (!signal.aborted) examBank.current = bank
+          const [questions, groups] = bank
+          return { ...emptyData, questions, groups, exams }
+        })
     requests.then(
       (value) => { if (!signal.aborted) setOutcome({ key: dataKey, value }) },
       (error) => { if (!signal.aborted) setOutcome({ key: dataKey, error }) },
@@ -50,7 +57,10 @@ export function useAuthoring(screen) {
     return () => controller.abort()
   }, [grammarId, grammarKey])
 
-  const refresh = useCallback(() => setRevision((value) => value + 1), [])
+  const refresh = useCallback(() => {
+    examBank.current = null
+    setRevision((value) => value + 1)
+  }, [])
 
   async function perform(action, success, onSuccess) {
     if (submitting.current) return false
@@ -61,7 +71,8 @@ export function useAuthoring(screen) {
       const result = await action()
       onSuccess?.(result)
       setMessage({ success: true, text: success })
-      refresh()
+      if (screen === 'exam-editor') setRevision((value) => value + 1)
+      else refresh()
       return true
     } catch (error) {
       setMessage({ success: false, text: error.message, status: error.status })
@@ -72,13 +83,14 @@ export function useAuthoring(screen) {
     }
   }
 
-  const data = outcome?.key === dataKey ? outcome.value : null
+  const refreshing = Boolean(outcome?.value && outcome.key.startsWith(screen + ':') && outcome.key !== dataKey)
+  const data = outcome?.key === dataKey || refreshing ? outcome.value : null
   const loadError = outcome?.key === dataKey ? outcome.error : null
   const grammar = grammarOutcome?.key === grammarKey ? grammarOutcome.value : null
   const grammarError = grammarOutcome?.key === grammarKey ? grammarOutcome.error : null
 
   return {
-    data, loadError, grammar, grammarError, grammarId, message, busy, refresh,
+    data, loadError, grammar, grammarError, grammarId, message, busy: busy || refreshing, refresh,
     selectGrammar: (id) => { setGrammarId(id); setMessage(null) },
     createGrammarPoint: (body) => perform(() => createGrammarPoint(body), 'Đã tạo điểm ngữ pháp và bản nháp.', (result) => setGrammarId(result.id)),
     createGrammarVersion: (body) => perform(() => createGrammarVersion(grammarId, body), 'Đã tạo phiên bản nháp.'),

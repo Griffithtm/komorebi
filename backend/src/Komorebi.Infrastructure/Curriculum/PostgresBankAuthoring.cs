@@ -21,9 +21,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
             var ids = new List<long>(); await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) ids.Add(r.GetInt64(0));
             await r.CloseAsync();
-            var result = new List<BankQuestion>();
-            foreach (var id in ids) { var q = await ReadQuestionAsync(c, null, id, ct); if (q is not null) result.Add(q); }
-            return (IReadOnlyList<BankQuestion>)result;
+            return await ReadQuestionsAsync(c, null, ids, ct);
         }, ct);
 
     public Task<BankQuestion> CreateQuestionAsync(BankQuestionWrite x, long actorId, CancellationToken ct) =>
@@ -138,11 +136,10 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
         await using var cmd=Command(c,null,"SELECT exam_id FROM exam WHERE exam_type<> 'GENERATED' AND (CAST(@level AS text) IS NULL OR level_code=@level) AND (CAST(@type AS text) IS NULL OR exam_type=@type) AND (CAST(@status AS text) IS NULL OR status=@status) ORDER BY created_at DESC,exam_id DESC",
             ("level",level),("type",examType),("status",status));
         var ids=new List<long>();await using var r=await cmd.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))ids.Add(r.GetInt64(0));await r.CloseAsync();
-        var result=new List<ExamDraft>();foreach(var id in ids){var e=await ReadExamAsync(c,null,id,ct);if(e is not null)result.Add(e);}return (IReadOnlyList<ExamDraft>)result;
+        return await ReadExamsAsync(c, null, ids, ct);
     },ct);
 
     public Task<ExamDraft> CreateExamAsync(ExamDraftWrite x,long actorId,CancellationToken ct)=>UseAsync(async c=>{
-        if(x.ExamType!="SHORT")throw Conflict("Chỉ tạo đề SHORT trong phạm vi hiện tại.");
         await using var tx=await c.BeginTransactionAsync(ct);var id=await InsertExamAsync(c,tx,x,actorId,null,ct);await ReplaceExamSectionsAsync(c,tx,id,x.Level,x.Sections,ct);
         var r=await ReadExamAsync(c,tx,id,ct)??throw Conflict("Không thể tạo đề.");await tx.CommitAsync(ct);return r;
     },ct);
@@ -150,10 +147,11 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamDraft?> UpdateExamAsync(long id,ExamDraftWrite x,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var l=Command(c,tx,"SELECT status,exam_type FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var lr=await l.ExecuteReaderAsync(ct);if(!await lr.ReadAsync(ct))return null;var status=Txt(lr,0)??"";var type=lr.GetString(1);await lr.CloseAsync();
-        if(status!="DRAFT"||type!="SHORT"||x.ExamType!="SHORT")throw Conflict("Chỉ đề SHORT ở trạng thái DRAFT mới được cập nhật.");
+        if(status!="DRAFT"||type=="GENERATED")throw Conflict("Chỉ đề DRAFT mới được cập nhật.");
+        await using(var d=Command(c,tx,"DELETE FROM exam_question WHERE exam_id=@id",("id",id)))await d.ExecuteNonQueryAsync(ct);
         var minutes=Minutes(x.Sections);await using var u=Command(c,tx,"UPDATE exam SET title=@title,level_code=@level,exam_type=@type,vocabulary_minutes=@vocabulary,grammar_reading_minutes=@grammar,listening_minutes=@listening WHERE exam_id=@id",
             ("title",x.Title),("level",x.Level),("type",x.ExamType),("vocabulary",minutes["VOCABULARY"]),("grammar",minutes["GRAMMAR_READING"]),("listening",minutes["LISTENING"]),("id",id));
-        await u.ExecuteNonQueryAsync(ct);await using(var d=Command(c,tx,"DELETE FROM exam_question WHERE exam_id=@id",("id",id)))await d.ExecuteNonQueryAsync(ct);
+        await u.ExecuteNonQueryAsync(ct);
         await ReplaceExamSectionsAsync(c,tx,id,x.Level,x.Sections,ct);var r=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return r;
     },ct);
 
@@ -164,7 +162,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamClone?> CloneExamAsync(long id,string? title,long actorId,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT level_code,exam_type,title,vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var sr=await s.ExecuteReaderAsync(ct);if(!await sr.ReadAsync(ct))return null;
-        var level=sr.GetString(0);var type=sr.GetString(1);var sourceTitle=sr.GetString(2);var v=sr.GetInt16(3);var g=sr.GetInt16(4);var l=sr.GetInt16(5);await sr.CloseAsync();if(type!="SHORT")throw Conflict("Chỉ nhân bản đề SHORT trong phạm vi hiện tại.");
+        var level=sr.GetString(0);var type=sr.GetString(1);var sourceTitle=sr.GetString(2);var v=sr.GetInt16(3);var g=sr.GetInt16(4);var l=sr.GetInt16(5);await sr.CloseAsync();if(type is not ("SHORT" or "FULL"))throw Conflict("Không thể nhân bản loại đề này.");
         var write=new ExamDraftWrite(string.IsNullOrWhiteSpace(title)?sourceTitle:title.Trim(),level,type,[new("VOCABULARY",v,[]),new("GRAMMAR_READING",g,[]),new("LISTENING",l,[])]);
         var newId=await InsertExamAsync(c,tx,write,actorId,id,ct);var excluded=new List<ExamExcludedItem>();
         await using(var lockQuestions=Command(c,tx,"SELECT q.question_id FROM question q JOIN exam_question eq ON eq.question_id=q.question_id WHERE eq.exam_id=@id ORDER BY q.question_id FOR UPDATE OF q",("id",id)))
@@ -185,14 +183,14 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamDraft?> PublishExamAsync(long id,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT level_code,exam_type,status FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var r=await s.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;var level=r.GetString(0);var type=r.GetString(1);var status=Txt(r,2)??"";await r.CloseAsync();
-        if(status!="DRAFT")throw Conflict("Chỉ đề DRAFT mới được đăng.");if(type=="FULL")throw Conflict("Đề FULL chưa thể đăng vì số câu theo Phụ lục A chưa được điền.");if(type!="SHORT")throw Conflict("Chỉ đề SHORT được đăng trong phạm vi hiện tại.");
-        await ValidateShortPublishAsync(c,tx,id,level,ct);await using var u=Command(c,tx,"UPDATE exam SET status='PUBLISHED',published_at=now(),reviewed_at=NULL,reviewed_by=NULL WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);
+        if(status!="DRAFT"||type is not ("SHORT" or "FULL"))throw Conflict("Chỉ đề DRAFT hợp lệ mới được đăng.");
+        await ValidatePublishAsync(c,tx,id,level,type,ct);await using var u=Command(c,tx,"UPDATE exam SET status='PUBLISHED',published_at=now(),reviewed_at=NULL,reviewed_by=NULL WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);
         var result=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return result;
     },ct);
 
     public Task<ExamDraft?> ArchiveExamAsync(long id,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT exam_type,status FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var r=await s.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;var type=r.GetString(0);var status=Txt(r,1)??"";await r.CloseAsync();
-        if(type!="SHORT"||status!="PUBLISHED")throw Conflict("Chỉ đề SHORT đang đăng mới được lưu trữ.");
+        if(type is not ("SHORT" or "FULL")||status!="PUBLISHED")throw Conflict("Chỉ đề đang đăng mới được lưu trữ.");
         await using var u=Command(c,tx,"UPDATE exam SET status='ARCHIVED' WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);var result=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return result;
     },ct);
 
@@ -203,19 +201,40 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     }
     private static async Task InsertOptionsAsync(NpgsqlConnection c,NpgsqlTransaction tx,long id,IReadOnlyList<BankOptionWrite> options,CancellationToken ct){for(short n=1;n<=4;n++){var o=options[n-1];await using var i=Command(c,tx,"INSERT INTO question_option(question_id,option_no,content,is_correct) VALUES(@id,@no,@content,@correct)",("id",id),("no",n),("content",o.Content),("correct",o.IsCorrect));await i.ExecuteNonQueryAsync(ct);}}
     private async Task<IReadOnlyList<BankOptionWrite>> ReadOptionsAsync(NpgsqlConnection c,NpgsqlTransaction? tx,long id,CancellationToken ct){await using var cmd=Command(c,tx,"SELECT content,is_correct FROM question_option WHERE question_id=@id ORDER BY option_no",("id",id));var r=new List<BankOptionWrite>();await using var rd=await cmd.ExecuteReaderAsync(ct);while(await rd.ReadAsync(ct))r.Add(new(rd.GetString(0),rd.GetBoolean(1)));return r;}
-    private async Task<BankQuestion?> ReadQuestionAsync(NpgsqlConnection c,NpgsqlTransaction? tx,long id,CancellationToken ct){
-        await using var cmd=Command(c,tx,"SELECT question_id,level_code,section_code,question_type,prompt,question_group_id,sort_order,audio_key,image_key,explanation,source,source_note,cloned_from_id,taken_down_at IS NOT NULL,EXISTS(SELECT 1 FROM exam_question eq JOIN exam e ON e.exam_id=eq.exam_id WHERE eq.question_id=question.question_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')) FROM question WHERE question_id=@id",("id",id));
-        await using var rd=await cmd.ExecuteReaderAsync(ct);
-        if(!await rd.ReadAsync(ct)) return null;
-        var values=new object?[]{rd.GetInt64(0),rd.GetString(1),rd.GetString(2),rd.GetString(3),rd.GetString(4),NullLong(rd,5),NullShort(rd,6),Txt(rd,7),Txt(rd,8),Txt(rd,9),rd.GetString(10),Txt(rd,11),NullId(rd,12),rd.GetBoolean(13),rd.GetBoolean(14)};
-        await rd.CloseAsync();
-        var options=await ReadOptionsAsync(c,tx,id,ct);
-        var result=new BankQuestion(Id((long)values[0]!),(string)values[1]!,(string)values[2]!,(string)values[3]!,
-            (string)values[4]!,(long?)values[5],(short?)values[6],(string?)values[7],(string?)values[8],(string?)values[9],
-            (string)values[10]!,(string?)values[11],options.Select((o,index)=>new BankOption((short)(index+1),o.Content,o.IsCorrect)).ToArray(),
-            (bool)values[13]!,(bool)values[14]!,(string?)values[12]);
-        return result;
+    private static async Task<IReadOnlyList<BankQuestion>> ReadQuestionsAsync(
+        NpgsqlConnection c, NpgsqlTransaction? tx, IReadOnlyList<long> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return [];
+        await using var cmd = Command(c, tx, """
+            SELECT q.question_id,q.level_code,q.section_code,q.question_type,q.prompt,q.question_group_id,
+                   q.sort_order,q.audio_key,q.image_key,q.explanation,q.source,q.source_note,q.cloned_from_id,
+                   q.taken_down_at IS NOT NULL,EXISTS(SELECT 1 FROM exam_question eq JOIN exam e ON e.exam_id=eq.exam_id
+                     WHERE eq.question_id=q.question_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')),
+                   o.option_no,o.content,o.is_correct
+            FROM question q LEFT JOIN question_option o ON o.question_id=q.question_id
+            WHERE q.question_id=ANY(@ids) ORDER BY q.question_id,o.option_no
+            """, ("ids", ids.ToArray()));
+        var questions = new Dictionary<long, BankQuestion>();
+        var options = new Dictionary<long, List<BankOption>>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var id = r.GetInt64(0);
+            if (!questions.ContainsKey(id))
+            {
+                var choices = new List<BankOption>();
+                options.Add(id, choices);
+                questions.Add(id, new BankQuestion(Id(id), r.GetString(1), r.GetString(2), r.GetString(3),
+                    r.GetString(4), NullLong(r, 5), NullShort(r, 6), Txt(r, 7), Txt(r, 8), Txt(r, 9),
+                    r.GetString(10), Txt(r, 11), choices, r.GetBoolean(13), r.GetBoolean(14), NullId(r, 12)));
+            }
+            if (!r.IsDBNull(15)) options[id].Add(new BankOption(r.GetInt16(15), r.GetString(16), r.GetBoolean(17)));
+        }
+        return ids.Where(questions.ContainsKey).Select(id => questions[id]).ToArray();
     }
+
+    private static async Task<BankQuestion?> ReadQuestionAsync(NpgsqlConnection c, NpgsqlTransaction? tx, long id, CancellationToken ct) =>
+        (await ReadQuestionsAsync(c, tx, [id], ct)).FirstOrDefault();
 
     private async Task ValidateQuestionGroupAsync(NpgsqlConnection c,NpgsqlTransaction tx,long id,string level,string section,CancellationToken ct,bool allowLocked=false){
         await using var cmd=Command(c,tx,"SELECT g.level_code,g.section_code,g.taken_down_at,EXISTS(SELECT 1 FROM question q JOIN exam_question eq ON eq.question_id=q.question_id JOIN exam e ON e.exam_id=eq.exam_id WHERE q.question_group_id=g.question_group_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')) FROM question_group g WHERE g.question_group_id=@id FOR UPDATE",("id",id));
@@ -231,7 +250,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
         await using var cmd=Command(c,tx,"SELECT question_group_id,level_code,section_code,passage,audio_key,image_key,source,source_note,cloned_from_id,taken_down_at IS NOT NULL,EXISTS(SELECT 1 FROM question q JOIN exam_question eq ON eq.question_id=q.question_id JOIN exam e ON e.exam_id=eq.exam_id WHERE q.question_group_id=question_group.question_group_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')) FROM question_group WHERE question_group_id=@id",("id",id));await using var r=await cmd.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;
         var values=new object?[]{r.GetInt64(0),r.GetString(1),r.GetString(2),Txt(r,3),Txt(r,4),Txt(r,5),r.GetString(6),Txt(r,7),NullId(r,8),r.GetBoolean(9),r.GetBoolean(10)};await r.CloseAsync();
         await using var qs=Command(c,tx,"SELECT question_id FROM question WHERE question_group_id=@id ORDER BY sort_order",("id",id));var ids=new List<long>();await using var qr=await qs.ExecuteReaderAsync(ct);while(await qr.ReadAsync(ct))ids.Add(qr.GetInt64(0));await qr.CloseAsync();
-        var questions=new List<BankQuestion>();foreach(var qid in ids){var q=await ReadQuestionAsync(c,tx,qid,ct);if(q is not null)questions.Add(q);}
+        var questions=await ReadQuestionsAsync(c,tx,ids,ct);
         return new QuestionGroup(Id(id),(string)values[1]!,(string)values[2]!,(string?)values[3],(string?)values[4],(string?)values[5],
             (string)values[6]!,(string?)values[7],(bool)values[9]!,(bool)values[10]!,(string?)values[8],questions);
     }
@@ -260,28 +279,69 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     }}}
     private static async Task InsertExamQuestionAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,string section,long qid,short sort,CancellationToken ct){await using var i=Command(c,tx,"INSERT INTO exam_question(exam_id,question_id,level_code,section_code,sort_order) VALUES(@exam,@question,@level,@section,@sort)",("exam",examId),("question",qid),("level",level),("section",section),("sort",sort));await i.ExecuteNonQueryAsync(ct);}
 
-    private async Task ValidateShortPublishAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,CancellationToken ct){
+    private async Task ValidatePublishAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,string type,CancellationToken ct){
         await using(var lockQuestions=Command(c,tx,"SELECT q.question_id FROM question q JOIN exam_question eq ON eq.question_id=q.question_id WHERE eq.exam_id=@id ORDER BY q.question_id FOR UPDATE OF q",("id",examId)))
         await using(var locked=await lockQuestions.ExecuteReaderAsync(ct)){while(await locked.ReadAsync(ct)){}}
         await using(var lockGroups=Command(c,tx,"SELECT question_group_id FROM question_group WHERE question_group_id IN (SELECT DISTINCT q.question_group_id FROM exam_question eq JOIN question q ON q.question_id=eq.question_id WHERE eq.exam_id=@id AND q.question_group_id IS NOT NULL) ORDER BY question_group_id FOR UPDATE",("id",examId)))
         await using(var locked=await lockGroups.ExecuteReaderAsync(ct)){while(await locked.ReadAsync(ct)){}}
         await using var sc=Command(c,tx,"SELECT section_code,count(*) FROM exam_question WHERE exam_id=@id GROUP BY section_code",("id",examId));var counts=new Dictionary<string,long>();await using var sr=await sc.ExecuteReaderAsync(ct);while(await sr.ReadAsync(ct))counts[sr.GetString(0)]=sr.GetInt64(1);await sr.CloseAsync();
-        foreach(var code in new[]{"VOCABULARY","GRAMMAR_READING","LISTENING"})if(!counts.TryGetValue(code,out var n)||n<5)throw Conflict("Đề SHORT phải có ít nhất 5 câu ở mỗi phần.");
+        foreach(var code in new[]{"VOCABULARY","GRAMMAR_READING","LISTENING"}) {
+            counts.TryGetValue(code,out var n);
+            if(type=="SHORT" ? n<5 : n!=FullExamStructure.Section(level,code).Count)
+                throw Conflict(type=="SHORT" ? "Đề SHORT phải có ít nhất 5 câu ở mỗi phần." : $"Phần {code} của đề FULL phải có đúng {FullExamStructure.Section(level,code).Count} câu.");
+        }
         await using var h=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id LEFT JOIN question_group g ON g.question_group_id=q.question_group_id WHERE eq.exam_id=@id AND (q.taken_down_at IS NOT NULL OR g.taken_down_at IS NOT NULL))",("id",examId));if((bool)(await h.ExecuteScalarAsync(ct))!)throw Conflict("Đề chứa câu hoặc nhóm đã bị gỡ.");
         await using var groups=Command(c,tx,"SELECT EXISTS(SELECT q.question_group_id FROM exam_question eq JOIN question q ON q.question_id=eq.question_id WHERE eq.exam_id=@id AND q.question_group_id IS NOT NULL GROUP BY q.question_group_id HAVING COUNT(*)<>(SELECT COUNT(*) FROM question member WHERE member.question_group_id=q.question_group_id) OR MAX(eq.sort_order)-MIN(eq.sort_order)+1<>COUNT(*) OR ARRAY_AGG(q.question_id ORDER BY eq.sort_order)<>(SELECT ARRAY_AGG(member.question_id ORDER BY member.sort_order) FROM question member WHERE member.question_group_id=q.question_group_id))",("id",examId));if((bool)(await groups.ExecuteScalarAsync(ct))!)throw Conflict("Đề phải giữ nguyên toàn bộ câu hỏi theo thứ tự của từng nhóm.");
         await using var audio=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id LEFT JOIN question_group g ON g.question_group_id=q.question_group_id WHERE eq.exam_id=@id AND eq.section_code='LISTENING' AND COALESCE(g.audio_key,q.audio_key) IS NULL)",("id",examId));if((bool)(await audio.ExecuteScalarAsync(ct))!)throw Conflict("Mỗi câu nghe cần audio riêng hoặc audio dùng chung của nhóm.");
-        await using var m=Command(c,tx,"SELECT vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id",("id",examId));await using var mr=await m.ExecuteReaderAsync(ct);if(!await mr.ReadAsync(ct)||mr.GetInt16(0)<=0||mr.GetInt16(1)<=0||mr.GetInt16(2)<=0)throw Conflict("Mỗi phần đề SHORT phải có thời gian dương.");await mr.CloseAsync();
+        await using var m=Command(c,tx,"SELECT vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id",("id",examId));await using var mr=await m.ExecuteReaderAsync(ct);if(!await mr.ReadAsync(ct)||mr.GetInt16(0)<=0||mr.GetInt16(1)<=0||mr.GetInt16(2)<=0)throw Conflict("Mỗi phần phải có thời gian dương.");
+        if(type=="FULL" && (mr.GetInt16(0)!=FullExamStructure.Section(level,"VOCABULARY").Minutes || mr.GetInt16(1)!=FullExamStructure.Section(level,"GRAMMAR_READING").Minutes || mr.GetInt16(2)!=FullExamStructure.Section(level,"LISTENING").Minutes))throw Conflict("Thời gian đề FULL phải đúng cấu trúc đã chốt.");await mr.CloseAsync();
         await using var x=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id JOIN exam e ON e.exam_id=eq.exam_id WHERE eq.exam_id=@id AND(q.level_code<>e.level_code OR q.level_code<>@level OR q.section_code<>eq.section_code))",("id",examId),("level",level));if((bool)(await x.ExecuteScalarAsync(ct))!)throw Conflict("Câu và đề phải cùng cấp và phần.");
     }
 
-    private async Task<ExamDraft?> ReadExamAsync(NpgsqlConnection c,NpgsqlTransaction? tx,long id,CancellationToken ct){
-        await using var cmd=Command(c,tx,"SELECT exam_id,level_code,exam_type,title,status,cloned_from_id,published_at,reviewed_at,vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id AND exam_type<> 'GENERATED'",("id",id));await using var r=await cmd.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;
-        var values=new object?[]{r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),Txt(r,4)??"DRAFT",NullId(r,5),Dtt(r,6),Dtt(r,7),r.GetInt16(8),r.GetInt16(9),r.GetInt16(10)};await r.CloseAsync();
-        var sectionMinutes=new Dictionary<string,short>{["VOCABULARY"]=(short)values[8]!,[ "GRAMMAR_READING"]=(short)values[9]!,[ "LISTENING"]=(short)values[10]!};
-        var sections=new List<ExamSectionWrite>();
-        foreach(var code in new[]{"VOCABULARY","GRAMMAR_READING","LISTENING"}){await using var ic=Command(c,tx,"SELECT eq.question_id,q.question_group_id FROM exam_question eq JOIN question q ON q.question_id=eq.question_id WHERE eq.exam_id=@id AND eq.section_code=@section ORDER BY eq.sort_order",("id",id),("section",code));var seen=new HashSet<long>();var items=new List<ExamSelection>();await using var ir=await ic.ExecuteReaderAsync(ct);while(await ir.ReadAsync(ct)){var gid=NullLong(ir,1);if(gid is not null){if(seen.Add(gid.Value))items.Add(new("QUESTION_GROUP",null,Id(gid.Value)));}else items.Add(new("QUESTION",Id(ir.GetInt64(0)),null));}await ir.CloseAsync();sections.Add(new(code,sectionMinutes[code],items));}
-        return new ExamDraft(Id((long)values[0]!),(string)values[3]!,(string)values[1]!,(string)values[2]!,sections,(string)values[4]!,(string?)values[5],(DateTimeOffset?)values[6],(DateTimeOffset?)values[7]);
+    private static async Task<IReadOnlyList<ExamDraft>> ReadExamsAsync(
+        NpgsqlConnection c, NpgsqlTransaction? tx, IReadOnlyList<long> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return [];
+        await using var cmd = Command(c, tx, """
+            SELECT e.exam_id,e.level_code,e.exam_type,e.title,e.status,e.cloned_from_id,e.published_at,e.reviewed_at,
+                   e.vocabulary_minutes,e.grammar_reading_minutes,e.listening_minutes,
+                   eq.section_code,eq.question_id,q.question_group_id
+            FROM exam e LEFT JOIN exam_question eq ON eq.exam_id=e.exam_id
+            LEFT JOIN question q ON q.question_id=eq.question_id
+            WHERE e.exam_id=ANY(@ids) AND e.exam_type<>'GENERATED'
+            ORDER BY e.exam_id,eq.section_code,eq.sort_order
+            """, ("ids", ids.ToArray()));
+        var exams = new Dictionary<long, ExamDraft>();
+        var items = new Dictionary<(long, string), List<ExamSelection>>();
+        var groups = new HashSet<(long, string, long)>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var id = r.GetInt64(0);
+            if (!exams.ContainsKey(id))
+            {
+                var sections = new List<ExamSectionWrite>();
+                var codes = new[] { "VOCABULARY", "GRAMMAR_READING", "LISTENING" };
+                for (var i = 0; i < codes.Length; i++)
+                {
+                    var selections = new List<ExamSelection>();
+                    items.Add((id, codes[i]), selections);
+                    sections.Add(new(codes[i], r.GetInt16(8 + i), selections));
+                }
+                exams.Add(id, new(Id(id), r.GetString(3), r.GetString(1), r.GetString(2), sections,
+                    Txt(r, 4) ?? "DRAFT", NullId(r, 5), Dtt(r, 6), Dtt(r, 7)));
+            }
+            if (r.IsDBNull(11)) continue;
+            var code = r.GetString(11);
+            var group = NullLong(r, 13);
+            if (group is null) items[(id, code)].Add(new("QUESTION", Id(r.GetInt64(12)), null));
+            else if (groups.Add((id, code, group.Value))) items[(id, code)].Add(new("QUESTION_GROUP", null, Id(group.Value)));
+        }
+        return ids.Where(exams.ContainsKey).Select(id => exams[id]).ToArray();
     }
+
+    private static async Task<ExamDraft?> ReadExamAsync(NpgsqlConnection c, NpgsqlTransaction? tx, long id, CancellationToken ct) =>
+        (await ReadExamsAsync(c, tx, [id], ct)).FirstOrDefault();
 
     private async Task<T> UseAsync<T>(Func<NpgsqlConnection,Task<T>> operation,CancellationToken ct){
         if(string.IsNullOrWhiteSpace(connectionString))throw new CurriculumUnavailableException();

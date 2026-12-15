@@ -633,7 +633,7 @@ paths:
       operationId: publishExam
       tags: [ExamAuthoring]
       summary: Đăng đề đủ điều kiện
-      description: Kiểm tra BR-23 gồm đủ ba phần, thời gian dương, câu cùng cấp và không bị gỡ, nhóm nguyên vẹn; SHORT cần ít nhất năm câu mỗi phần. FULL cần thời gian và số câu theo Phụ lục A, hiện chưa chốt nên phải được điền trước khi triển khai. Nội dung đăng chuyển PUBLISHED và vào hàng chờ hậu kiểm.
+      description: Kiểm tra BR-23 gồm đủ ba phần, thời gian dương, câu cùng cấp và không bị gỡ, nhóm nguyên vẹn. SHORT cần ít nhất năm câu mỗi phần. FULL dùng số câu và thời gian đã chốt tại specs/010-bf04-curriculum/spec.md. Nội dung đăng chuyển PUBLISHED và vào hàng chờ hậu kiểm.
       parameters:
         - $ref: '#/components/parameters/Origin'
       responses:

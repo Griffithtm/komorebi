@@ -8,6 +8,10 @@ const sections = [
   { code: 'GRAMMAR_READING', name: 'Ngữ pháp và đọc hiểu', minutes: 12 },
   { code: 'LISTENING', name: 'Nghe', minutes: 10 },
 ]
+const fullStructure = {
+  N5: { VOCABULARY: [21, 20], GRAMMAR_READING: [22, 40], LISTENING: [24, 30] },
+  N4: { VOCABULARY: [28, 25], GRAMMAR_READING: [29, 55], LISTENING: [28, 35] },
+}
 const statuses = { DRAFT: 'Nháp', PUBLISHED: 'Đã đăng', HIDDEN: 'Đã gỡ', ARCHIVED: 'Đã lưu trữ' }
 const sources = [
   ['SELF', 'Tự biên soạn'], ['AI_ASSISTED', 'AI hỗ trợ'], ['REFERENCE', 'Tham khảo'],
@@ -29,7 +33,7 @@ export function AuthoringPages({ screen, href }) {
   }
   const Page = screen === 'grammar-editor' ? GrammarEditor
     : screen === 'question-bank' ? QuestionBank : ExamEditor
-  return <div className={styles.shell}>
+  return <div className={styles.shell + ' ' + styles.authoring}>
     <header className={styles.heading}><h1>{title}</h1></header>
     {model.message && <p role={model.message.success ? 'status' : 'alert'}>{model.message.text}</p>}
     <Page model={model} href={href} />
@@ -238,7 +242,7 @@ function QuestionBank({ model }) {
           save={(body) => question
             ? model.updateQuestion({ id: question.id, body })
             : model.createQuestion(body, (created) => setQuestionId(created.id))} />}
-      {model.data.questions.length === 0 && <AsyncState state="empty" title="Chưa có câu hỏi" description="Tạo câu hỏi đầu tiên để đưa vào đề SHORT." />}
+      {model.data.questions.length === 0 && <AsyncState state="empty" title="Chưa có câu hỏi" description="Tạo câu hỏi đầu tiên để đưa vào đề JLPT." />}
     </section>
     <section className={styles.panel}>
       <h2>{group ? 'Sửa nhóm câu hỏi' : 'Tạo nhóm câu hỏi'}</h2>
@@ -375,14 +379,14 @@ function ExamEditor({ model }) {
   const exam = model.data.exams.find(({ id }) => id === examId)
   return <>
     <section className={styles.panel}>
-      <h2>Đề SHORT</h2>
+      <h2>Đề JLPT</h2>
       {excluded.length > 0 && <p role="status">Bản sao đã bỏ {excluded.length} câu/nhóm bị gỡ theo hợp đồng.</p>}
       <Select label="Đề trong kho" value={examId} onChange={(event) => setExamId(event.target.value)} disabled={model.busy}>
         <option value="">Tạo đề nháp</option>
         {model.data.exams.map((item) => <option key={item.id} value={item.id}>{item.title} · {statuses[item.status]}</option>)}
       </Select>
       {model.data.exams.map((item) => <article className={styles.entry} key={item.id}>
-        <h3>{item.title}</h3><div className={styles.row}><Badge>{statuses[item.status]}</Badge><Badge>{item.level} · SHORT</Badge></div>
+        <h3>{item.title}</h3><div className={styles.row}><Badge>{statuses[item.status]}</Badge><Badge>{item.level} · {item.exam_type}</Badge></div>
         {item.status === 'DRAFT' && <div className={styles.row}>
           <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-exam', exam: item })}>Xóa nháp</Button>
           <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-exam', exam: item })}>Đăng đề</Button>
@@ -395,7 +399,7 @@ function ExamEditor({ model }) {
             setExcluded(result.excluded_items)
           })}>Nhân bản thành đề nháp</Button>
       </article>)}
-      {model.data.exams.length === 0 && <AsyncState state="empty" title="Chưa có đề SHORT" description="Tạo đề nháp để bắt đầu soạn." />}
+      {model.data.exams.length === 0 && <AsyncState state="empty" title="Chưa có đề JLPT" description="Tạo đề nháp để bắt đầu soạn." />}
     </section>
     <section className={styles.panel}>
       <h2>{exam ? 'Cập nhật đề nháp' : 'Tạo đề nháp'}</h2>
@@ -417,6 +421,7 @@ function ExamEditor({ model }) {
 
 function ExamDraftForm({ exam, data, busy, save }) {
   const [level, setLevel] = useState(exam?.level ?? 'N5')
+  const [type, setType] = useState(exam?.exam_type ?? 'SHORT')
   const [validationError, setValidationError] = useState('')
   const selected = (section) => new Set((exam?.sections.find(({ code }) => code === section)?.items ?? [])
     .map((item) => item.kind === 'QUESTION' ? 'Q:' + item.question_id : 'G:' + item.question_group_id))
@@ -426,7 +431,7 @@ function ExamDraftForm({ exam, data, busy, save }) {
     const body = {
       title: String(fields.get('title') ?? '').trim(),
       level: String(fields.get('level') ?? 'N5'),
-      exam_type: 'SHORT',
+      exam_type: type,
       sections: sections.map(({ code }) => ({
         code,
         minutes: Number(fields.get('minutes_' + code)),
@@ -440,6 +445,14 @@ function ExamDraftForm({ exam, data, busy, save }) {
       setValidationError('Nhập tên đề và thời lượng hợp lệ cho cả ba phần.')
       return
     }
+    if (type === 'FULL' && body.sections.some(({ code, items }) => {
+      const count = items.reduce((total, item) => total + (item.kind === 'QUESTION' ? 1
+        : data.groups.find((group) => group.id === item.question_group_id)?.questions.length ?? 0), 0)
+      return count > fullStructure[level][code][0]
+    })) {
+      setValidationError('Số câu vượt cấu trúc đề FULL. Giảm số câu trong từng phần.')
+      return
+    }
     setValidationError('')
     save(body)
   }
@@ -447,7 +460,8 @@ function ExamDraftForm({ exam, data, busy, save }) {
     {validationError && <p role="alert">{validationError}</p>}
     <TextField name="title" label="Tên đề" defaultValue={exam?.title} required maxLength={200} />
     <Select label="Cấp JLPT" name="level" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
-    <p>Chỉ tạo và đăng đề SHORT. Mỗi câu lẻ hoặc nhóm được chọn sẽ giữ nguyên thứ tự trong từng phần.</p>
+    <Select label="Loại đề" value={type} onChange={(event) => setType(event.target.value)}><option value="SHORT">Rút gọn</option><option value="FULL">Đầy đủ</option></Select>
+    <p>{type === 'FULL' ? 'Đề FULL cần đúng số câu và thời gian của từng phần khi đăng.' : 'Đề SHORT cần ít nhất 5 câu mỗi phần khi đăng.'} Nhóm câu giữ nguyên thứ tự.</p>
     {sections.map(({ code, name, minutes }) => {
       const selectedItems = selected(code)
       const standalone = data.questions.filter((item) => item.level === level
@@ -456,8 +470,9 @@ function ExamDraftForm({ exam, data, busy, save }) {
         && item.section === code && !item.taken_down && item.questions.every((question) => !question.taken_down))
       return <fieldset className={styles.choices} key={code}>
         <legend>{name}</legend>
-        <TextField name={'minutes_' + code} type="number" label="Số phút"
-          defaultValue={exam?.sections.find((item) => item.code === code)?.minutes ?? minutes} min="1" max="32767" required />
+        {type === 'FULL' && <p>Mục tiêu {fullStructure[level][code][0]} câu · {fullStructure[level][code][1]} phút</p>}
+        <TextField key={type + level} name={'minutes_' + code} type="number" label="Số phút" readOnly={type === 'FULL'}
+          defaultValue={type === 'FULL' ? fullStructure[level][code][1] : exam?.sections.find((item) => item.code === code)?.minutes ?? minutes} min="1" max="32767" required />
         <div className={styles.form}>
           {standalone.map((question) => <label className={styles.radio} key={question.id}>
             <input type="checkbox" name={'items_' + code} value={'Q:' + question.id}
@@ -491,7 +506,7 @@ function ConfirmAction({ action, busy, cancel, confirm }) {
     : action.type === 'publish-version' ? 'Đăng phiên bản ngữ pháp?'
       : action.type === 'archive-version' ? 'Lưu trữ phiên bản ngữ pháp?'
         : action.type === 'delete-exam' ? 'Xóa đề nháp?'
-          : action.type === 'publish-exam' ? 'Đăng đề SHORT?'
+          : action.type === 'publish-exam' ? 'Đăng đề JLPT?'
             : 'Lưu trữ đề?'
   return <Dialog open onClose={cancel} title={title} description="Thao tác sẽ được gửi đến máy chủ và không thể thay bằng dữ liệu mẫu.">
     <div className={styles.row}>

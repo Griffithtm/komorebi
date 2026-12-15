@@ -108,7 +108,7 @@ function ExamAttempt({ id, href }) {
   }
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell + ' ' + styles.attemptPage}>
       <header className={styles.titleRow}>
         <div>
           <h1>{state?.attempt.exam_title ?? 'Làm đề JLPT'}</h1>

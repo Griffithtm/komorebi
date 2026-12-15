@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Claims;
 using Komorebi.Api.Common;
 using Komorebi.Api.Curriculum;
 using Komorebi.Application.Curriculum;
@@ -80,10 +81,11 @@ public sealed class BankAuthoringControllerTests
     }
 
     [Fact]
-    public async Task FullExamIsRejectedUntilAppendixCountsAreApproved()
+    public async Task FullExamDraftIsAccepted()
     {
         var fake = new FakeBankAuthoring();
         var controller = Create(fake);
+        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "1")], "test"));
         var request = new ExamDraftWriteRequest
         {
             Title = "Đề đầy đủ",
@@ -97,13 +99,20 @@ public sealed class BankAuthoringControllerTests
             ],
         };
 
-        var error = await Assert.ThrowsAsync<ApiFailureException>(
-            () => controller.CreateExam(request, CancellationToken.None));
-
-        Assert.Equal(409, error.Status);
-        Assert.Equal("AUTHORING_CONFLICT", error.ErrorCode);
-        Assert.Equal(0, fake.ExamCreateCalls);
+        var result = await controller.CreateExam(request, CancellationToken.None);
+        Assert.IsType<CreatedAtRouteResult>(result);
+        Assert.Equal(1, fake.ExamCreateCalls);
     }
+
+    [Theory]
+    [InlineData("N5", "VOCABULARY", 21, 20)]
+    [InlineData("N5", "GRAMMAR_READING", 22, 40)]
+    [InlineData("N5", "LISTENING", 24, 30)]
+    [InlineData("N4", "VOCABULARY", 28, 25)]
+    [InlineData("N4", "GRAMMAR_READING", 29, 55)]
+    [InlineData("N4", "LISTENING", 28, 35)]
+    public void FullExamUsesApprovedStructure(string level, string section, int count, int minutes) =>
+        Assert.Equal((count, minutes), FullExamStructure.Section(level, section));
 
     [Fact]
     public async Task StorageFailureUsesAuthoringUnavailableCode()
@@ -133,7 +142,7 @@ public sealed class BankAuthoringControllerTests
         public Task<QuestionGroup?> UpdateGroupAsync(long id,QuestionGroupWrite c,CancellationToken ct)=>Check<QuestionGroup?>();
         public Task<QuestionGroup?> CloneGroupAsync(long id,long actorId,CancellationToken ct)=>Check<QuestionGroup?>();
         public Task<IReadOnlyList<ExamDraft>> ListExamsAsync(string? level,string? examType,string? status,CancellationToken ct)=>Check<IReadOnlyList<ExamDraft>>();
-        public Task<ExamDraft> CreateExamAsync(ExamDraftWrite c,long actorId,CancellationToken ct){ExamCreateCalls++;return Check<ExamDraft>();}
+        public Task<ExamDraft> CreateExamAsync(ExamDraftWrite c,long actorId,CancellationToken ct){ExamCreateCalls++;return Task.FromResult(new ExamDraft("1",c.Title,c.Level,c.ExamType,c.Sections,"DRAFT",null,null,null));}
         public Task<ExamDraft?> GetExamAsync(long id,CancellationToken ct)=>Check<ExamDraft?>();
         public Task<ExamDraft?> UpdateExamAsync(long id,ExamDraftWrite c,CancellationToken ct)=>Check<ExamDraft?>();
         public Task<bool> DeleteExamAsync(long id,CancellationToken ct)=>Check<bool>();
