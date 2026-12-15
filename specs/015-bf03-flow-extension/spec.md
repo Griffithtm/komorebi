@@ -138,12 +138,12 @@ Theo chức năng:
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Mỗi X01–X31 có test backend (luật ở mục 5) hoặc bước kiểm tay ghi trong `tasks.md` mục Bằng chứng.
-- [ ] Mỗi endpoint hoặc tham số mới có trong OpenAPI trước khi code (API-01).
-- [ ] `git diff origin/main -- db/` rỗng: CSDL không đổi.
-- [ ] Endpoint `/dictionary/manage/*` mới có ca 401 và 403.
-- [ ] Đi được trọn mục 3 trên máy: S63 → bấm thẻ "chưa kiểm" → S37 đã lọc → xác nhận hàng loạt → số trên S63 giảm.
-- [ ] Toàn bộ test cũ vẫn xanh.
+- [x] Mỗi X01–X31 có test backend (luật ở mục 5) hoặc bước kiểm tay ghi trong `tasks.md` mục Bằng chứng.
+- [x] Mỗi endpoint hoặc tham số mới có trong OpenAPI trước khi code (API-01).
+- [x] `git diff origin/main -- db/` rỗng: CSDL không đổi.
+- [x] Endpoint `/dictionary/manage/*` mới có ca 401 và 403.
+- [x] Đi được trọn mục 3 trên máy: S63 → bấm thẻ "chưa kiểm" → S37 đã lọc → xác nhận hàng loạt → số trên S63 giảm.
+- [x] Toàn bộ test cũ vẫn xanh (trừ 7 test BF-01 lỗi quyền `audit_log` có từ trước, không thuộc BF-03).
 
 ## 8. Ngoài phạm vi
 
