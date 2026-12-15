@@ -1,0 +1,1048 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Soạn ngữ pháp, câu hỏi và đề JLPT
+  version: 1.0.0
+  description: |
+    Hợp đồng đã được nhóm duyệt cho Content Manager theo FR-501, FR-502,
+    FR-505, FR-601 đến FR-606 và BR-22 đến BR-27. Backend và frontend chưa
+    triển khai. audio_key và image_key tham chiếu tới tài nguyên đã có; API
+    upload nằm ngoài hợp đồng này.
+servers:
+  - url: http://localhost:5182
+security:
+  - contentManagerSession: []
+tags:
+  - name: GrammarAuthoring
+  - name: QuestionBank
+  - name: ExamAuthoring
+paths:
+  /api/v1/content/grammar:
+    get:
+      operationId: listGrammarForAuthoring
+      tags: [GrammarAuthoring]
+      summary: Liệt kê điểm ngữ pháp và trạng thái phiên bản
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: status
+          in: query
+          schema: { type: string, enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED] }
+      responses:
+        '200':
+          description: Điểm ngữ pháp theo cấp và số thứ tự bài.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/GrammarPointSummary' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createGrammarPoint
+      tags: [GrammarAuthoring]
+      summary: Tạo điểm ngữ pháp và phiên bản nháp đầu tiên
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateGrammarPointRequest' }
+      responses:
+        '201':
+          description: Điểm ngữ pháp và bản nháp đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarPointDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/grammar/{grammar_id}:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+    get:
+      operationId: getGrammarForAuthoring
+      tags: [GrammarAuthoring]
+      summary: Xem điểm ngữ pháp và lịch sử phiên bản
+      responses:
+        '200':
+          description: Điểm ngữ pháp cùng các phiên bản theo thứ tự mới nhất trước.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarPointDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/grammar/{grammar_id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+    post:
+      operationId: createGrammarVersionDraft
+      tags: [GrammarAuthoring]
+      summary: Tạo phiên bản ngữ pháp nháp tiếp theo
+      description: Mỗi điểm chỉ có tối đa một phiên bản DRAFT. Phiên bản mới chưa kế thừa tiến độ người học; khi đăng, tiến độ vẫn gắn với điểm ngữ pháp.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrammarVersionWrite' }
+      responses:
+        '201':
+          description: Phiên bản nháp đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarVersion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/grammar/{grammar_id}/versions/{version_no}:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+      - $ref: '#/components/parameters/VersionNo'
+    get:
+      operationId: getGrammarVersionForAuthoring
+      tags: [GrammarAuthoring]
+      summary: Xem một phiên bản ngữ pháp
+      responses:
+        '200':
+          description: Phiên bản gồm ví dụ và bài tập.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarVersion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateGrammarVersionDraft
+      tags: [GrammarAuthoring]
+      summary: Cập nhật phiên bản ngữ pháp nháp
+      description: Chỉ sửa được phiên bản DRAFT. Các mảng examples và exercises thay thế toàn bộ danh sách cũ. Phiên bản PUBLISHED, HIDDEN hoặc ARCHIVED phải được thay bằng phiên bản mới.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrammarVersionWrite' }
+      responses:
+        '200':
+          description: Phiên bản nháp sau cập nhật.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarVersion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteGrammarVersionDraft
+      tags: [GrammarAuthoring]
+      summary: Xóa phiên bản ngữ pháp nháp
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': { description: Phiên bản nháp đã bị xóa. }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/grammar/{grammar_id}/versions/{version_no}/publish:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+      - $ref: '#/components/parameters/VersionNo'
+    post:
+      operationId: publishGrammarVersion
+      tags: [GrammarAuthoring]
+      summary: Đăng phiên bản ngữ pháp đủ điều kiện
+      description: "Yêu cầu BR-27: cấu trúc, giải thích, ít nhất một ví dụ, ít nhất hai bài tập và nguồn. Phiên bản cũ đang dùng được lưu trữ; phiên bản mới vào hàng chờ hậu kiểm."
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Phiên bản đã đăng và chưa hậu kiểm.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarVersion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/grammar/{grammar_id}/versions/{version_no}/archive:
+    parameters:
+      - $ref: '#/components/parameters/GrammarId'
+      - $ref: '#/components/parameters/VersionNo'
+    post:
+      operationId: archiveGrammarVersion
+      tags: [GrammarAuthoring]
+      summary: Lưu trữ phiên bản ngữ pháp đang dùng
+      description: FR-606 (Should). Không xóa tiến độ người học.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Phiên bản đã lưu trữ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrammarVersion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/questions:
+    get:
+      operationId: listQuestionBank
+      tags: [QuestionBank]
+      summary: Liệt kê câu hỏi ngân hàng đề
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: section
+          in: query
+          schema: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+        - name: question_group_id
+          in: query
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: include_hidden
+          in: query
+          description: Mặc định false; câu bị gỡ không được chọn vào đề mới.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Câu hỏi ngân hàng theo cấp, phần và thứ tự.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BankQuestion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createBankQuestion
+      tags: [QuestionBank]
+      summary: Tạo câu hỏi ngân hàng đề
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankQuestionWrite' }
+      responses:
+        '201':
+          description: Câu hỏi đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankQuestion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/questions/{question_id}:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      operationId: getBankQuestion
+      tags: [QuestionBank]
+      summary: Xem câu hỏi, lựa chọn và trạng thái khóa sửa
+      responses:
+        '200':
+          description: Câu hỏi, lựa chọn và trạng thái bị gỡ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankQuestion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateBankQuestion
+      tags: [QuestionBank]
+      summary: Cập nhật câu hỏi chưa bị khóa
+      description: Không sửa câu thuộc đề PUBLISHED, HIDDEN hoặc ARCHIVED; dùng thao tác nhân bản.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankQuestionWrite' }
+      responses:
+        '200':
+          description: Câu hỏi sau cập nhật.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankQuestion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/questions/{question_id}/clone:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    post:
+      operationId: cloneBankQuestion
+      tags: [QuestionBank]
+      summary: Nhân bản câu hỏi để sửa
+      description: Tạo câu mới có cloned_from_id trỏ về bản gốc. Mặc định bản sao đứng riêng; có thể gắn vào một nhóm chưa bị khóa cùng cấp và phần.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                question_group_id:
+                  allOf:
+                    - $ref: '#/components/schemas/Id'
+                  nullable: true
+                sort_order:
+                  type: integer
+                  minimum: 1
+                  maximum: 32767
+                  description: Bắt buộc nếu question_group_id có giá trị.
+      responses:
+        '201':
+          description: Bản sao câu hỏi đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankQuestion' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/question-groups:
+    get:
+      operationId: listQuestionGroups
+      tags: [QuestionBank]
+      summary: Liệt kê nhóm câu hỏi
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: section
+          in: query
+          schema: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+        - name: include_hidden
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Nhóm câu hỏi theo cấp, phần và thời điểm tạo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/QuestionGroup' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createQuestionGroup
+      tags: [QuestionBank]
+      summary: Tạo nhóm câu hỏi dùng chung tư liệu
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionGroupWrite' }
+      responses:
+        '201':
+          description: Nhóm câu hỏi đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionGroup' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/question-groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: getQuestionGroup
+      tags: [QuestionBank]
+      summary: Xem nhóm và các câu hỏi thuộc nhóm
+      responses:
+        '200':
+          description: Nhóm câu hỏi cùng câu hỏi theo sort_order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionGroup' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateQuestionGroup
+      tags: [QuestionBank]
+      summary: Cập nhật nhóm chưa bị khóa
+      description: Không sửa nhóm hoặc thành viên của nhóm nếu nhóm đã được dùng trong đề PUBLISHED, HIDDEN hoặc ARCHIVED.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionGroupWrite' }
+      responses:
+        '200':
+          description: Nhóm sau cập nhật.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionGroup' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/question-groups/{group_id}/clone:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    post:
+      operationId: cloneQuestionGroup
+      tags: [QuestionBank]
+      summary: Nhân bản nhóm cùng các câu hỏi chưa bị gỡ
+      description: Tạo nhóm và các câu hỏi bản sao; giữ nguồn gốc cloned_from_id. Câu hỏi bị gỡ không được đưa vào bản sao.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '201':
+          description: Nhóm và các câu hỏi bản sao đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionGroup' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/exams:
+    get:
+      operationId: listExamsForAuthoring
+      tags: [ExamAuthoring]
+      summary: Liệt kê đề trong kho quản trị
+      parameters:
+        - $ref: '#/components/parameters/Level'
+        - name: exam_type
+          in: query
+          schema: { type: string, enum: [FULL, SHORT] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED] }
+      responses:
+        '200':
+          description: Đề theo thời điểm tạo mới nhất.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createExamDraft
+      tags: [ExamAuthoring]
+      summary: Tạo đề nháp
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExamDraftWrite' }
+      responses:
+        '201':
+          description: Đề DRAFT đã được tạo.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/exams/{exam_id}:
+    parameters:
+      - $ref: '#/components/parameters/ExamId'
+    get:
+      operationId: getExamForAuthoring
+      tags: [ExamAuthoring]
+      summary: Xem đề, thời gian và nội dung từng phần
+      responses:
+        '200':
+          description: Đề cùng các câu hỏi và nhóm đã chọn theo thứ tự.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateExamDraft
+      tags: [ExamAuthoring]
+      summary: Cập nhật đề nháp và nội dung các phần
+      description: Chỉ cập nhật đề DRAFT. Đề đã đăng, bị gỡ hoặc lưu trữ phải được nhân bản.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExamDraftWrite' }
+      responses:
+        '200':
+          description: Đề nháp sau cập nhật.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteExamDraft
+      tags: [ExamAuthoring]
+      summary: Xóa đề nháp
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': { description: Đề nháp đã bị xóa. }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/exams/{exam_id}/clone:
+    parameters:
+      - $ref: '#/components/parameters/ExamId'
+    post:
+      operationId: cloneExam
+      tags: [ExamAuthoring]
+      summary: Nhân bản đề thành bản nháp để sửa
+      description: Nội dung câu hỏi hoặc nhóm đã bị gỡ không được đưa vào bản sao. Đề GENERATED không được nhân bản.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+      responses:
+        '201':
+          description: Đề nháp đã được nhân bản; excluded_items liệt kê nội dung bị gỡ không được sao chép.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamClone' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/exams/{exam_id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ExamId'
+    post:
+      operationId: publishExam
+      tags: [ExamAuthoring]
+      summary: Đăng đề đủ điều kiện
+      description: Kiểm tra BR-23 gồm đủ ba phần, thời gian dương, câu cùng cấp và không bị gỡ, nhóm nguyên vẹn; SHORT cần ít nhất năm câu mỗi phần. FULL cần thời gian và số câu theo Phụ lục A, hiện chưa chốt nên phải được điền trước khi triển khai. Nội dung đăng chuyển PUBLISHED và vào hàng chờ hậu kiểm.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Đề đã đăng và vào hàng chờ hậu kiểm.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content/exams/{exam_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ExamId'
+    post:
+      operationId: archiveExam
+      tags: [ExamAuthoring]
+      summary: Lưu trữ đề
+      description: FR-606 (Should). Đề đã lưu trữ không hiện trong kho đề cho lượt mới; lượt đang làm vẫn được xử lý theo BR-24.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Đề đã lưu trữ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExamDraft' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    contentManagerSession:
+      type: apiKey
+      in: cookie
+      name: komorebi_session
+      description: Yêu cầu phiên đăng nhập Content Manager đã hoàn tất đổi mật khẩu bắt buộc.
+  parameters:
+    Origin:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
+    Level:
+      name: level
+      in: query
+      schema: { type: string, enum: [N5, N4] }
+    GrammarId:
+      name: grammar_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    VersionNo:
+      name: version_no
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 32767 }
+    QuestionId:
+      name: question_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    GroupId:
+      name: group_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    ExamId:
+      name: exam_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    InvalidInput:
+      description: "Bộ lọc hoặc nội dung không hợp lệ. error_code: INVALID_INPUT; nếu thiếu hoặc sai X-Komorebi-Request, error_code: INVALID_REQUEST_ORIGIN."
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Unauthenticated:
+      description: Cần đăng nhập.
+    Forbidden:
+      description: Chỉ Content Manager được dùng API soạn nội dung.
+    NotFound:
+      description: "Không tìm thấy mục nội dung. error_code: AUTHORING_TARGET_NOT_FOUND."
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Conflict:
+      description: "Trạng thái không cho phép sửa, đã tồn tại bản nháp, nội dung bị khóa hoặc không đủ điều kiện đăng. error_code: AUTHORING_CONFLICT."
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Unavailable:
+      description: "Tạm thời không thể đọc hoặc cập nhật nội dung. error_code: AUTHORING_UNAVAILABLE."
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+  schemas:
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Số nguyên dương trong miền PostgreSQL BIGINT, biểu diễn dạng chuỗi.
+    Source:
+      type: string
+      enum: [SELF, AI_ASSISTED, REFERENCE]
+    Section:
+      type: string
+      enum: [VOCABULARY, GRAMMAR_READING, LISTENING]
+    GrammarPointSummary:
+      type: object
+      required: [id, point_code, title, level, lesson_no, versions]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        point_code: { type: string, maxLength: 20 }
+        title: { type: string, maxLength: 100 }
+        level: { type: string, enum: [N5, N4] }
+        lesson_no: { type: integer, minimum: 1, maximum: 32767 }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/GrammarVersionSummary' }
+    GrammarPointDetail:
+      allOf:
+        - $ref: '#/components/schemas/GrammarPointSummary'
+        - type: object
+          required: [versions]
+          properties:
+            versions:
+              type: array
+              items: { $ref: '#/components/schemas/GrammarVersion' }
+    GrammarVersionSummary:
+      type: object
+      required: [version_no, status, created_at, published_at, reviewed_at]
+      properties:
+        version_no: { type: integer, minimum: 1, maximum: 32767 }
+        status: { type: string, enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED] }
+        created_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time, nullable: true }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+    GrammarVersion:
+      allOf:
+        - $ref: '#/components/schemas/GrammarVersionSummary'
+        - $ref: '#/components/schemas/GrammarVersionWrite'
+        - type: object
+          required: [examples, exercises]
+          properties:
+            examples:
+              type: array
+              items: { $ref: '#/components/schemas/GrammarExample' }
+            exercises:
+              type: array
+              items: { $ref: '#/components/schemas/GrammarExercise' }
+    CreateGrammarPointRequest:
+      type: object
+      required: [point_code, title, level, lesson_no, initial_version]
+      properties:
+        point_code: { type: string, minLength: 1, maxLength: 20 }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        level: { type: string, enum: [N5, N4] }
+        lesson_no: { type: integer, minimum: 1, maximum: 32767 }
+        initial_version: { $ref: '#/components/schemas/GrammarVersionWrite' }
+    GrammarVersionWrite:
+      type: object
+      required: [structure, explanation, source, examples, exercises]
+      properties:
+        structure: { type: string, minLength: 1, maxLength: 300 }
+        explanation: { type: string, minLength: 1 }
+        source: { $ref: '#/components/schemas/Source' }
+        source_note:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Bắt buộc khi source là REFERENCE.
+        examples:
+          type: array
+          items: { $ref: '#/components/schemas/GrammarExampleWrite' }
+          description: Thứ tự phần tử được lưu thành sort_order.
+        exercises:
+          type: array
+          items: { $ref: '#/components/schemas/GrammarExerciseWrite' }
+          description: Thứ tự phần tử được lưu thành sort_order; khi đăng phải có ít nhất hai bài tập.
+    GrammarExampleWrite:
+      type: object
+      required: [sentence_ja, source]
+      properties:
+        sentence_ja:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Furigana dùng định dạng {漢字|かんじ}.
+        meaning_vi: { type: string, nullable: true, maxLength: 500 }
+        source: { type: string, enum: [SELF, AI_ASSISTED, TATOEBA] }
+        source_ref:
+          type: string
+          nullable: true
+          maxLength: 50
+          description: Bắt buộc khi source là TATOEBA.
+    GrammarExample:
+      allOf:
+        - $ref: '#/components/schemas/GrammarExampleWrite'
+        - type: object
+          required: [id, sort_order]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            sort_order: { type: integer, minimum: 1, maximum: 32767 }
+    GrammarExerciseWrite:
+      type: object
+      required: [type, prompt, explanation, options]
+      properties:
+        type: { type: string, enum: [SINGLE_CHOICE, STAR_ORDER] }
+        prompt:
+          type: string
+          minLength: 1
+          description: Furigana dùng định dạng {漢字|かんじ}.
+        explanation: { type: string, nullable: true }
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: '#/components/schemas/OptionWrite' }
+          description: Đúng bốn lựa chọn và đúng một lựa chọn có is_correct=true.
+    GrammarExercise:
+      allOf:
+        - $ref: '#/components/schemas/GrammarExerciseWrite'
+        - type: object
+          required: [id, sort_order]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            sort_order: { type: integer, minimum: 1, maximum: 32767 }
+    OptionWrite:
+      type: object
+      required: [content, is_correct]
+      description: Vị trí trong mảng là option_no từ 1 đến 4; mỗi bộ đúng một is_correct=true.
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Furigana dùng định dạng {漢字|かんじ}.
+        is_correct: { type: boolean }
+    Option:
+      allOf:
+        - $ref: '#/components/schemas/OptionWrite'
+        - type: object
+          required: [option_no]
+          properties:
+            option_no: { type: integer, minimum: 1, maximum: 4 }
+    BankQuestionWrite:
+      type: object
+      required: [level, section, type, prompt, audio_key, image_key, explanation, source, source_note, options]
+      properties:
+        level: { type: string, enum: [N5, N4] }
+        section: { $ref: '#/components/schemas/Section' }
+        type: { type: string, enum: [SINGLE_CHOICE, STAR_ORDER] }
+        prompt:
+          type: string
+          minLength: 1
+          description: Furigana dùng định dạng {漢字|かんじ}.
+        question_group_id:
+          allOf:
+            - $ref: '#/components/schemas/Id'
+          nullable: true
+          description: Câu trong nhóm phải cùng cấp và phần; đặt null nếu câu đứng riêng.
+        sort_order:
+          type: integer
+          minimum: 1
+          maximum: 32767
+          nullable: true
+          description: Bắt buộc khi question_group_id có giá trị; null khi câu đứng riêng.
+        audio_key:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Với câu LISTENING đứng riêng, bắt buộc có audio_key; câu trong nhóm có thể dùng audio_key của nhóm.
+        image_key: { type: string, nullable: true, maxLength: 300 }
+        explanation: { type: string, nullable: true }
+        source: { $ref: '#/components/schemas/Source' }
+        source_note:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Bắt buộc khi source là REFERENCE.
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: '#/components/schemas/OptionWrite' }
+          description: Đúng bốn lựa chọn và đúng một lựa chọn có is_correct=true.
+    BankQuestion:
+      allOf:
+        - $ref: '#/components/schemas/BankQuestionWrite'
+        - type: object
+          required: [id, taken_down, locked, cloned_from_id]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            taken_down: { type: boolean }
+            locked:
+              type: boolean
+              description: True nếu câu thuộc đề PUBLISHED, HIDDEN hoặc ARCHIVED và không được sửa.
+            cloned_from_id: { $ref: '#/components/schemas/Id', nullable: true }
+            options:
+              type: array
+              items: { $ref: '#/components/schemas/Option' }
+    QuestionGroupWrite:
+      type: object
+      required: [level, section, passage, audio_key, image_key, source, source_note]
+      description: Cần ít nhất một trong passage, audio_key hoặc image_key. Nếu section là LISTENING, audio phải có ở nhóm hoặc ở từng câu.
+      properties:
+        level: { type: string, enum: [N5, N4] }
+        section: { $ref: '#/components/schemas/Section' }
+        passage:
+          type: string
+          nullable: true
+          description: Đoạn văn dùng chung, furigana theo định dạng {漢字|かんじ}.
+        audio_key: { type: string, nullable: true, maxLength: 300 }
+        image_key: { type: string, nullable: true, maxLength: 300 }
+        source: { $ref: '#/components/schemas/Source' }
+        source_note:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Bắt buộc khi source là REFERENCE.
+    QuestionGroup:
+      allOf:
+        - $ref: '#/components/schemas/QuestionGroupWrite'
+        - type: object
+          required: [id, taken_down, locked, cloned_from_id, questions]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            taken_down: { type: boolean }
+            locked:
+              type: boolean
+              description: True nếu nhóm thuộc đề PUBLISHED, HIDDEN hoặc ARCHIVED và không được sửa.
+            cloned_from_id: { $ref: '#/components/schemas/Id', nullable: true }
+            questions:
+              type: array
+              items: { $ref: '#/components/schemas/BankQuestion' }
+    ExamSelection:
+      oneOf:
+        - $ref: '#/components/schemas/QuestionSelection'
+        - $ref: '#/components/schemas/QuestionGroupSelection'
+      description: Nội dung bị gỡ không hợp lệ; nhóm được đưa vào nguyên nhóm và mở rộng theo thứ tự câu trong nhóm.
+      discriminator:
+        propertyName: kind
+        mapping:
+          QUESTION: '#/components/schemas/QuestionSelection'
+          QUESTION_GROUP: '#/components/schemas/QuestionGroupSelection'
+    QuestionSelection:
+      type: object
+      required: [kind, question_id]
+      properties:
+        kind: { type: string, enum: [QUESTION] }
+        question_id: { $ref: '#/components/schemas/Id' }
+    QuestionGroupSelection:
+      type: object
+      required: [kind, question_group_id]
+      properties:
+        kind: { type: string, enum: [QUESTION_GROUP] }
+        question_group_id: { $ref: '#/components/schemas/Id' }
+    ExamSectionWrite:
+      type: object
+      required: [code, minutes, items]
+      properties:
+        code: { $ref: '#/components/schemas/Section' }
+        minutes: { type: integer, minimum: 1, maximum: 32767 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExamSelection' }
+          description: Thứ tự phần tử quyết định thứ tự câu; nhóm được đưa vào nguyên nhóm theo sort_order. Khi đăng, cấp và phần phải khớp đề.
+    ExamDraftWrite:
+      type: object
+      required: [title, level, exam_type, sections]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        level: { type: string, enum: [N5, N4] }
+        exam_type: { type: string, enum: [FULL, SHORT] }
+        sections:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: '#/components/schemas/ExamSectionWrite' }
+          description: Phải có đúng một phần cho mỗi code của Section. PUT thay thế toàn bộ nội dung và thứ tự câu của đề nháp.
+    ExamDraft:
+      allOf:
+        - $ref: '#/components/schemas/ExamDraftWrite'
+        - type: object
+          required: [id, status, cloned_from_id, published_at, reviewed_at]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            status: { type: string, enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED] }
+            cloned_from_id: { $ref: '#/components/schemas/Id', nullable: true }
+            published_at: { type: string, format: date-time, nullable: true }
+            reviewed_at: { type: string, format: date-time, nullable: true }
+    ExamClone:
+      type: object
+      required: [exam, excluded_items]
+      properties:
+        exam: { $ref: '#/components/schemas/ExamDraft' }
+        excluded_items:
+          type: array
+          description: Nội dung bị gỡ và không được đưa vào bản sao theo BR-24.
+          items:
+            type: object
+            required: [kind, id]
+            properties:
+              kind: { type: string, enum: [QUESTION, QUESTION_GROUP] }
+              id: { $ref: '#/components/schemas/Id' }

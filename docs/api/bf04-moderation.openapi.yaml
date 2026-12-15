@@ -125,9 +125,144 @@ paths:
             application/json:
               schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/questions/{id}:
+    get:
+      operationId: getQuestionModerationDetail
+      summary: Xem câu hỏi và các đề đang chứa câu hỏi
+      description: Mở từ chi tiết đề trong hàng chờ. Việc đánh dấu đã kiểm áp dụng cho đề hoặc phiên bản ngữ pháp; câu hỏi chỉ hỗ trợ gỡ và khôi phục.
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: Câu hỏi, nhóm chứa câu hỏi (nếu có) và các đề bị ảnh hưởng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionModerationDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/questions/{id}/hide:
+    post:
+      operationId: hideQuestion
+      summary: Gỡ riêng câu hỏi
+      description: Câu bị gỡ không được dùng trong đề mới, đề nhân bản hoặc đề tự sinh. Đề hiện có không tự đổi trạng thái; trả danh sách đề bị ảnh hưởng. Ghi audit theo BR-34; lặp lại thao tác cùng trạng thái không tạo nhật ký trùng.
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HideReason' }
+      responses:
+        '200':
+          description: Câu đã gỡ cùng danh sách đề bị ảnh hưởng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModeratedItemResult' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/questions/{id}/restore:
+    post:
+      operationId: restoreQuestion
+      summary: Khôi phục câu hỏi bị gỡ nhầm
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Câu đã khôi phục cùng danh sách đề có chứa câu.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModeratedItemResult' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/question-groups/{id}:
+    get:
+      operationId: getQuestionGroupModerationDetail
+      summary: Xem nhóm câu hỏi và các đề đang chứa nhóm
+      description: Mở từ chi tiết đề trong hàng chờ. Việc đánh dấu đã kiểm áp dụng cho đề hoặc phiên bản ngữ pháp; nhóm chỉ hỗ trợ gỡ và khôi phục.
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: Nhóm, các câu hỏi thuộc nhóm và các đề bị ảnh hưởng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionGroupModerationDetail' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/question-groups/{id}/hide:
+    post:
+      operationId: hideQuestionGroup
+      summary: Gỡ riêng nhóm câu hỏi
+      description: Nhóm bị gỡ không được dùng trong đề mới, đề nhân bản hoặc đề tự sinh. Đề hiện có không tự đổi trạng thái; trả danh sách đề bị ảnh hưởng. Ghi audit theo BR-34; lặp lại thao tác cùng trạng thái không tạo nhật ký trùng.
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HideReason' }
+      responses:
+        '200':
+          description: Nhóm đã gỡ cùng danh sách đề bị ảnh hưởng.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModeratedItemResult' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/content-moderation/question-groups/{id}/restore:
+    post:
+      operationId: restoreQuestionGroup
+      summary: Khôi phục nhóm câu hỏi bị gỡ nhầm
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Nhóm đã khôi phục cùng danh sách đề có chứa nhóm.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModeratedItemResult' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     adminSession: { type: apiKey, in: cookie, name: komorebi_session }
+  parameters:
+    ContentId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+    Origin:
+      name: X-Komorebi-Request
+      in: header
+      required: true
+      schema: { type: string, enum: ['1'] }
   responses:
     InvalidInput:
       description: Tham số, yêu cầu hoặc lý do không hợp lệ.
@@ -138,12 +273,113 @@ components:
       description: Cần đăng nhập.
     Forbidden:
       description: Tài khoản cần quyền Admin và đã hoàn thành đổi mật khẩu bắt buộc.
+    NotFound:
+      description: Không tìm thấy nội dung hậu kiểm.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
+    Conflict:
+      description: Nội dung đã chuyển trạng thái hoặc không thể đổi trạng thái hiện tại.
+      content:
+        application/json:
+          schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
     Unavailable:
       description: Tạm thời không thể đọc hoặc cập nhật nội dung.
       content:
         application/json:
           schema: { $ref: './bf04-content.openapi.yaml#/components/schemas/ApiError' }
   schemas:
+    HideReason:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Lý do sau khi bỏ khoảng trắng đầu và cuối.
+    AffectedExam:
+      type: object
+      required: [id, title, level, exam_type, status]
+      properties:
+        id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        title: { type: string }
+        level: { type: string, enum: [N5, N4] }
+        exam_type: { type: string, enum: [FULL, SHORT, GENERATED] }
+        status: { type: string, enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED], nullable: true }
+    ModerationOption:
+      type: object
+      required: [option_no, text, is_correct]
+      properties:
+        option_no: { type: integer, minimum: 1, maximum: 4 }
+        text: { type: string }
+        is_correct: { type: boolean }
+    ModerationQuestion:
+      type: object
+      required: [id, level, section, type, prompt, source, source_note, audio_key, image_key, taken_down_at, take_down_reason, options, group]
+      properties:
+        id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        level: { type: string, enum: [N5, N4], nullable: true }
+        section: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING], nullable: true }
+        type: { type: string, enum: [SINGLE_CHOICE, STAR_ORDER] }
+        prompt: { type: string }
+        source: { type: string, enum: [SELF, AI_ASSISTED, REFERENCE], nullable: true }
+        source_note: { type: string, nullable: true }
+        audio_key: { type: string, nullable: true }
+        image_key: { type: string, nullable: true }
+        taken_down_at: { type: string, format: date-time, nullable: true }
+        take_down_reason: { type: string, nullable: true }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/ModerationOption' }
+        group:
+          allOf:
+            - $ref: '#/components/schemas/ModerationGroup'
+          nullable: true
+    ModerationGroup:
+      type: object
+      required: [id, level, section, passage, audio_key, image_key, source, source_note, taken_down_at, take_down_reason]
+      properties:
+        id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        level: { type: string, enum: [N5, N4] }
+        section: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+        passage: { type: string, nullable: true }
+        audio_key: { type: string, nullable: true }
+        image_key: { type: string, nullable: true }
+        source: { type: string, enum: [SELF, AI_ASSISTED, REFERENCE] }
+        source_note: { type: string, nullable: true }
+        taken_down_at: { type: string, format: date-time, nullable: true }
+        take_down_reason: { type: string, nullable: true }
+    QuestionModerationDetail:
+      type: object
+      required: [question, affected_exams]
+      properties:
+        question: { $ref: '#/components/schemas/ModerationQuestion' }
+        affected_exams:
+          type: array
+          items: { $ref: '#/components/schemas/AffectedExam' }
+    QuestionGroupModerationDetail:
+      type: object
+      required: [group, questions, affected_exams]
+      properties:
+        group: { $ref: '#/components/schemas/ModerationGroup' }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/ModerationQuestion' }
+        affected_exams:
+          type: array
+          items: { $ref: '#/components/schemas/AffectedExam' }
+    ModeratedItemResult:
+      type: object
+      required: [kind, id, hidden, hidden_reason, affected_exams]
+      properties:
+        kind: { type: string, enum: [QUESTION, QUESTION_GROUP] }
+        id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
+        hidden: { type: boolean }
+        hidden_reason: { type: string, nullable: true }
+        affected_exams:
+          type: array
+          items: { $ref: '#/components/schemas/AffectedExam' }
     ModerationEntry:
       type: object
       required: [kind, id, title, level, status, published_at, reviewed_at, ai_assisted, hidden_reason, version_no]
@@ -195,6 +431,7 @@ components:
                 type: object
                 nullable: true
                 properties:
+                  id: { $ref: './bf04-content.openapi.yaml#/components/schemas/Id' }
                   passage: { type: string, nullable: true }
                   audio_key: { type: string, nullable: true }
                   image_key: { type: string, nullable: true }

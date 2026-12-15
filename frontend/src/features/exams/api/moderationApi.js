@@ -18,3 +18,18 @@ export function changeModeration({ entry, action, reason }) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }),
   })
 }
+
+const itemPath = (target) => root + '/' + (target.kind === 'QUESTION' ? 'questions' : 'question-groups')
+  + '/' + encodeURIComponent(target.id)
+
+export function getQuestionModerationDetail({ target, signal }) {
+  return httpClient(itemPath(target), { signal })
+}
+
+export function changeQuestionModeration({ target, action, reason }) {
+  const body = action === 'hide' ? { reason } : undefined
+  return httpClient(itemPath(target) + '/' + encodeURIComponent(action), {
+    method: 'POST',
+    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  })
+}

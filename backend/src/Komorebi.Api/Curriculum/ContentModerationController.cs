@@ -56,6 +56,60 @@ public sealed class ContentModerationController(IContentModeration moderation, I
             return entry ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy nội dung hậu kiểm.");
         });
 
+    [HttpGet("questions/{id}")]
+    [ProducesResponseType<QuestionModerationDetail>(StatusCodes.Status200OK)]
+    public Task<IActionResult> FindQuestion(string id, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () => await moderation.GetQuestionAsync(ReadId(id), cancellationToken)
+            ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy câu hỏi hậu kiểm."));
+
+    [HttpPost("questions/{id}/hide")]
+    [ProducesResponseType<ModeratedItemResult>(StatusCodes.Status200OK)]
+    public Task<IActionResult> HideQuestion(string id, HideModerationRequest request, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            ReadOrigin();
+            var reason = ReadHideReason(request);
+            var result = await moderation.ChangeQuestionAsync(ReadId(id), true, AccountSession.UserId(User), reason, cancellationToken);
+            return result ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy câu hỏi hậu kiểm.");
+        });
+
+    [HttpPost("questions/{id}/restore")]
+    [ProducesResponseType<ModeratedItemResult>(StatusCodes.Status200OK)]
+    public Task<IActionResult> RestoreQuestion(string id, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            ReadOrigin();
+            var result = await moderation.ChangeQuestionAsync(ReadId(id), false, AccountSession.UserId(User), null, cancellationToken);
+            return result ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy câu hỏi hậu kiểm.");
+        });
+
+    [HttpGet("question-groups/{id}")]
+    [ProducesResponseType<QuestionGroupModerationDetail>(StatusCodes.Status200OK)]
+    public Task<IActionResult> FindQuestionGroup(string id, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () => await moderation.GetQuestionGroupAsync(ReadId(id), cancellationToken)
+            ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy nhóm câu hỏi hậu kiểm."));
+
+    [HttpPost("question-groups/{id}/hide")]
+    [ProducesResponseType<ModeratedItemResult>(StatusCodes.Status200OK)]
+    public Task<IActionResult> HideQuestionGroup(string id, HideModerationRequest request, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            ReadOrigin();
+            var reason = ReadHideReason(request);
+            var result = await moderation.ChangeQuestionGroupAsync(ReadId(id), true, AccountSession.UserId(User), reason, cancellationToken);
+            return result ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy nhóm câu hỏi hậu kiểm.");
+        });
+
+    [HttpPost("question-groups/{id}/restore")]
+    [ProducesResponseType<ModeratedItemResult>(StatusCodes.Status200OK)]
+    public Task<IActionResult> RestoreQuestionGroup(string id, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            ReadOrigin();
+            var result = await moderation.ChangeQuestionGroupAsync(ReadId(id), false, AccountSession.UserId(User), null, cancellationToken);
+            return result ?? throw new ApiFailureException(404, "MODERATION_TARGET_NOT_FOUND", "Không tìm thấy nhóm câu hỏi hậu kiểm.");
+        });
+
     private static ModerationKind ReadKind(string kind) => kind switch
     {
         "exams" => ModerationKind.Exam,
@@ -94,6 +148,22 @@ public sealed class ContentModerationController(IContentModeration moderation, I
     }
 
     private static ApiFailureException Invalid(string message) => new(400, "INVALID_MODERATION_REQUEST", message);
+
+    private void ReadOrigin()
+    {
+        if (Request.Headers["X-Komorebi-Request"].Count != 1
+            || Request.Headers["X-Komorebi-Request"][0] != "1")
+            throw Invalid("Yêu cầu chưa có thông tin xác nhận nguồn gửi.");
+    }
+
+    private static string ReadHideReason(HideModerationRequest request)
+    {
+        var reason = request.Reason?.Trim();
+        if (reason?.Contains('\0') == true || string.IsNullOrEmpty(reason) || reason.Length > 1000)
+            throw Invalid("Nhập lý do gỡ từ 1 đến 1000 ký tự.");
+        return reason;
+    }
 }
 
 public sealed record ModerationRequest(string? Reason);
+public sealed record HideModerationRequest(string? Reason);
