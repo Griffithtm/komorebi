@@ -7,7 +7,9 @@ import {
   submitGrammarExercises,
 } from '../src/features/practice/api/publishedGrammarApi.js'
 
-const detail = { id: '42', level: 'N4', lesson_no: 3, examples: [] }
+const point = { id: '42', point_code: 'N4-03', title: 'Bài ngữ pháp', level: 'N4', lesson_no: 3, reviewed: false }
+const detail = { ...point, version_no: 2, structure: 'は', explanation: 'Giải thích', source: 'SELF',
+  source_note: null, examples: [] }
 const attempt = {
   client_attempt_id: '00000000-0000-0000-0000-000000000042',
   version_no: 2,
@@ -20,9 +22,29 @@ test('G01: grammar list keeps level/status query contract', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/v1/grammar?level=N4&status=DUE')
     assert.equal(options.method, undefined)
-    return Response.json({ items: [detail] })
+    return Response.json({ items: [point] })
   })
-  assert.deepEqual(await listPublishedGrammar({ level: 'N4', status: 'DUE' }), [detail])
+  assert.deepEqual(await listPublishedGrammar({ level: 'N4', status: 'DUE' }), [point])
+})
+
+test('FR-503: malformed catalogue entries and examples become retryable errors, never a render crash', async (t) => {
+  let payload
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
+  payload = detail
+  assert.deepEqual(await getPublishedGrammar({ id: '42' }), detail)
+  for (const invalid of [null, { ...point, id: 42 }, { ...point, title: null },
+    { ...point, reviewed: 'false' }, { ...point, lesson_no: 0 }, { ...point, level: 'N3' }]) {
+    payload = { items: [point, invalid] }
+    await assert.rejects(listPublishedGrammar({ level: 'N4' }), /danh sách ngữ pháp không hợp lệ/)
+  }
+  for (const patch of [{ version_no: 0 }, { structure: null }, { source_note: undefined },
+    { examples: [null] }, { examples: [{ id: '1', sentence_ja: '日本', meaning_vi: null, source: 'SELF' }] }]) {
+    payload = { ...detail, ...patch }
+    await assert.rejects(getPublishedGrammar({ id: '42' }), /điểm ngữ pháp không hợp lệ/)
+  }
+  payload = { ...detail, examples: [{ id: '1', sentence_ja: '{日本|にほん}', meaning_vi: null,
+    source: 'TATOEBA', source_ref: null }] }
+  assert.deepEqual(await getPublishedGrammar({ id: '42' }), payload)
 })
 
 test('G02: grammar detail rejects a mismatched response ID', async (t) => {

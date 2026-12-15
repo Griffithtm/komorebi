@@ -188,6 +188,7 @@ function ConfiguredPractice(props) {
 }
 
 function PracticeContent(props) {
+  if (props.screen === 'game' && !props.assignment) return <KanaQuizPage key="kana-game" href={props.href} settings={props.settings} game />
   if (props.screen === 'writing' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
     return <MouseWritingPage {...props} />
   }

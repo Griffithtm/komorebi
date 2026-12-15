@@ -12,7 +12,7 @@ const sourceLabels = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', 
 
 export function PublishedGrammarPage({ href, settings }) {
   const model = usePublishedGrammar()
-  const { list, detail, selected } = model
+  const { list, detail, selected, selection } = model
   const detailHeading = useRef(null)
   const mastery = useItemMastery(detail.data?.id)
 
@@ -23,7 +23,7 @@ export function PublishedGrammarPage({ href, settings }) {
 
   useEffect(() => {
     if (selected) detailHeading.current?.focus()
-  }, [selected])
+  }, [selected?.id])
 
   return (
     <div className={styles.flow}>
@@ -42,7 +42,7 @@ export function PublishedGrammarPage({ href, settings }) {
         {list.error && <GrammarError error={list.error} href={href} retry={list.retry} />}
         {list.data?.length === 0 && <AsyncState state="empty" title={model.status
           ? 'Không có điểm ngữ pháp phù hợp' : 'Cấp này chưa có điểm ngữ pháp đã đăng'} />}
-        {!selected && list.data?.length > 0 && <ul className={styles.catalogGrid}>
+        {!selection && list.data?.length > 0 && <ul className={styles.catalogGrid}>
           {list.data.map((point) => <li key={point.id} className={styles.panel}>
             <div className={styles.row}>
               <Badge>{point.level} · Bài {point.lesson_no}</Badge>
@@ -53,9 +53,9 @@ export function PublishedGrammarPage({ href, settings }) {
           </li>)}
         </ul>}
       </section>
-      {selected && <section className={styles.panel} aria-label="Chi tiết điểm ngữ pháp" aria-busy={detail.loading}>
+      {selection && <section className={styles.panel} aria-label="Chi tiết điểm ngữ pháp" aria-busy={detail.loading}>
         <div className={styles.headerActions}>
-          <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2>
+          <h2 ref={detailHeading} tabIndex={-1}>{selected?.title ?? 'Bài ngữ pháp đã chọn'}</h2>
           <Button variant="secondary" onClick={() => model.changeSelection('')}>Về danh sách</Button>
         </div>
         {detail.loading && <AsyncState state="loading" title="Đang tải bài học…" />}

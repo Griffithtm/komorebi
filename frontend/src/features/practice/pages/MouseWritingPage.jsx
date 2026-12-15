@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { listPublicKana } from '../api/kanaApi.js'
 import { readWritingReference, saveWritingAttempt } from '../api/writingApi.js'
-import { gradeAttempt, graderVersion, resample } from '../model/writingGrader.js'
-import { isWritingMouse, writingInput, writingPoint } from '../model/mouseWriting.js'
+import { gradeAttempt, graderVersion } from '../model/writingGrader.js'
+import { isWritingMouse, writingInput, writingPoint, appendWritingPoint, finishWritingPoints } from '../model/mouseWriting.js'
 import { useItemMastery } from '../model/useItemMastery.js'
 import { GrammarMastery } from '../components/GrammarMastery.jsx'
+import { writingFeedback } from '../model/writingFeedback.js'
 import styles from '../Practice.module.css'
 
 export function MouseWritingPage({ role, href, settings }) {
@@ -91,10 +92,7 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
   }
   function move(event) {
     if (active.current?.id !== event.pointerId) return
-    const points = [...active.current.points, writingPoint(event, event.currentTarget.getBoundingClientRect())]
-    // Bound memory for very long drags without dropping the end point.
-    active.current.points = points.length > 256 ?
-      points.some((p) => p[0] !== points[0][0] || p[1] !== points[0][1]) ? resample(points, 128) : points.slice(-128) : points
+    active.current.points = appendWritingPoint(active.current.points, writingPoint(event, event.currentTarget.getBoundingClientRect()))
     setDraft(active.current.points)
   }
   function cancel(event) {
@@ -103,14 +101,14 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
   }
   function finish(event) {
     if (active.current?.id !== event.pointerId) return
-    const points = [...active.current.points, writingPoint(event, event.currentTarget.getBoundingClientRect())]
+    const points = finishWritingPoints(active.current.points, writingPoint(event, event.currentTarget.getBoundingClientRect()))
     active.current = null; setDraft([])
     event.currentTarget.releasePointerCapture(event.pointerId)
     if (points.every((p) => p[0] === points[0][0] && p[1] === points[0][1])) return
-    const next = [...events, { type: 'STROKE', points: points.length > 256 ? resample(points, 256) : points }]
+    const next = [...events, { type: 'STROKE', points }]
     const outcome = gradeAttempt(strokes, next, activity)
     setEvents(next)
-    setMessage(outcome.stroke_error_count > grade.stroke_error_count ? 'Sai nét. Viết lại đúng vị trí, hướng và thứ tự.' :
+    setMessage(outcome.stroke_error_count > grade.stroke_error_count ? writingFeedback(strokes, accepted, points) :
       outcome.complete ? 'Đã đủ nét. Có thể kết thúc lượt.' : `Đúng nét ${accepted + 1}. Tiếp tục nét ${accepted + 2}.`)
   }
   async function save() {
@@ -127,6 +125,7 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
   }
   return <section className={styles.panel} aria-label="Lượt viết bằng chuột">
     <p lang="ja" className={styles.glyph}>{reference.glyph}</p>
+    <p>Nhấn giữ chuột trái để viết một nét, nhả chuột rồi viết nét tiếp theo. Viết đủ lớn trong toàn bộ ô. Nét sai cần viết lại trước khi tiếp tục.</p>
     <Select label="Chế độ viết" value={activity} disabled={saving || Boolean(request.current)} onChange={(e) => { clear(); setActivity(e.target.value) }}>
       <option value="TRACE">Tô</option><option value="RECALL">Nhớ viết</option>
     </Select>
@@ -139,6 +138,10 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
         {grid === 'CROSS' && <path d="M0 50H100M50 0V100" className={styles.boardLine} />}
         {showGuide && strokes.map((points, i) => <polyline key={'guide' + i} points={points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')}
           fill="none" stroke="currentColor" opacity={i === accepted ? .35 : .12} strokeWidth="2" />)}
+        {showGuide && !grade.complete && <g aria-hidden="true">
+          <circle cx={strokes[accepted][0][0] * 100} cy={strokes[accepted][0][1] * 100} r="1.5" fill="currentColor" />
+          <text x={strokes[accepted][0][0] * 100 + 2} y={strokes[accepted][0][1] * 100} fontSize="4" fill="currentColor">{accepted + 1}</text>
+        </g>}
         {[...events.filter((e) => e.type === 'STROKE').map((e) => e.points), ...(draft.length ? [draft] : [])].map((points, i) =>
           <polyline key={i} points={points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')} fill="none"
             stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />)}
@@ -147,7 +150,9 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
     <div className={styles.row}><Badge>Đúng {accepted}/{strokes.length} nét</Badge><Badge>Lỗi: {grade.stroke_error_count}</Badge>
       {grade.used_hint && <Badge tone="warning">Đã dùng gợi ý</Badge>}</div>
     <p role="status" aria-live="polite">{message}{grade.used_hint && ' Mẫu gợi ý đã hiện; Nhớ viết không được tính đạt.'}</p>
-    <p className={styles.muted}>Phản hồi tại ô viết chưa phải kết quả được lưu. Máy chủ chỉ cho lưu khi bộ chấm đã được duyệt chất lượng chuột.</p>
+    {showGuide && !grade.complete && <p>Đang chờ nét {accepted + 1}/{strokes.length}. Chấm và số trên mẫu chỉ điểm bắt đầu nét đang chờ.</p>}
+    <p className={styles.muted}>Phản hồi nét được hiển thị ngay. Bấm Kết thúc và lưu lượt để máy chủ chấm và ghi kết quả; chỉ thông báo Đã lưu xác nhận lượt đã được ghi. Có thể luyện nhiều lần, nhưng tối đa 3 lượt có thưởng XP cho mỗi chữ trong ngày.</p>
+    <p className={styles.muted}>Muốn thử gợi ý tự động: viết sai cùng một nét 3 lần trong cùng lượt. Bắt đầu lượt mới sẽ xóa nét và đặt lại toàn bộ số lỗi.</p>
     <div className={styles.row}>
       {activity === 'RECALL' && settings.show_stroke_hint && <Button variant="secondary" disabled={locked || grade.used_hint}
         onClick={() => { setEvents([...events, { type: 'HINT' }]); setMessage('Đã bật mẫu gợi ý.') }}>Gợi ý nét</Button>}

@@ -35,6 +35,7 @@ function Summary({ data, href }) {
     </section>
     <section className={styles.panel}>
       <h2>Mức thuộc theo bảng chữ và cấp</h2>
+      <p className={styles.muted}>Mức 4–5 được tính là đã thuộc. Ở mức 1–3 hoặc khi Tô, phần trăm chưa tăng. Làm đúng trước hạn ôn giữ nguyên mức. Tỉ lệ N5/N4 chỉ tính Kanji và từ vựng.</p>
       {progressScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu mức thuộc.</p>}
       {progressScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key

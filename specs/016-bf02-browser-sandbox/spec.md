@@ -1,0 +1,5 @@
+# BF-02: môi trường tự kiểm thử tối nay
+
+Người dùng cần code sẵn để kiểm toàn luồng. Không mở gate/app DB trước nghiệm thu chất lượng, không sửa rules/schema/contracts, không dùng fixture làm bằng chứng nghiệp vụ đã hoàn thành.
+
+Kế hoạch: thêm console tool trong backend/tools dùng lại PracticeDatabase của test suite và backend/API hiện có. Chỉ cho phép admin PostgreSQL localhost theo guard của fixture; tạo DB tên riêng từ migrations chuẩn và dọn chính DB đó. Tạo tài khoản và nội dung fixture được đánh dấu rõ, kể cả N4/ngữ pháp, để kiểm kỹ thuật UI/API; không coi là nội dung học đã kiểm chứng. Chỉ set approved version ở process API trỏ DB fixture. API5183, Vite5174 riêng, không thay cấu hình/default env của app thật. Dùng project reference có sẵn, không package mới hoặc sửa solution. Có --smoke chạy startup/HTTP kiểm nội dung rồi dọn và chế độ tương tác giữ cho người dùng test. Kiểm build/smoke, frontend tests/lint/architecture/build và báo cáo giới hạn. Không commit/push nếu chưa được yêu cầu.

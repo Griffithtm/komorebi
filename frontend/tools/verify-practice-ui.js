@@ -20,9 +20,11 @@ const server = await createServer({ configFile: false,
         import { useLearningSettings } from '/src/features/practice/model/useLearningSettings.js';
         import { PublicDictionaryDetail } from '/src/features/dictionary/pages/PublicDictionaryDetail.jsx';
         import { MouseWritingPage } from '/src/features/practice/pages/MouseWritingPage.jsx';
+        import { usePublishedGrammar } from '/src/features/practice/model/usePublishedGrammar.js';
+        import { useDashboardContext } from '/src/features/practice/model/useDashboardContext.js';
         import '/src/styles/tokens.css'; import '/src/styles/globals.css';
         (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage);`
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext);`
     },
     configureServer(vite) {
       vite.middlewares.use('/__bf02_tests', async (_request, response) => {
@@ -41,7 +43,7 @@ console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
 process.once('SIGINT', async () => { await server.close(); process.exit(0) })
 
 async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage) {
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
@@ -176,6 +178,42 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     }
     check(document.getElementById('fixture').textContent.includes('không hợp lệ'), 'malformed context did not become a visible error')
   })
+  await test('Dashboard: Back refreshes account, topics and assignments; late responses stay discarded', async () => {
+    await mount(() => { model = useDashboardContext(); return null })
+    const answerContext = async (batch, level) => {
+      for (const request of batch) await reply(request, request.url.includes('account/me')
+        ? { current_level: level } : { items: [] })
+    }
+    const first = requests.slice()
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 6 && model.result === null, 'Back did not reload all dashboard context')
+    await answerContext(first, 'N5')
+    check(model.result === null, 'late pre-Back response restored stale account')
+    await answerContext(requests.slice(3), 'N4')
+    check(model.result.account.data.current_level === 'N4', 'new account level lost')
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 9 && model.result === null, 'stale dashboard stayed visible on Back')
+    for (const request of requests.slice(6)) await reply(request,
+      { error_code: 'AUTHENTICATION_REQUIRED', message: 'Sign in', request_id: 'fixture' }, 401)
+    check(model.result.account.error.status === 401 && !model.result.account.data, 'expired account remained visible')
+  })
+  await test('Grammar: review target opens after leaving DUE, preserves MASTERED and refreshes on Back', async () => {
+    history.replaceState(null, '', '?item=42&level=N4&status=MASTERED')
+    await mount(() => { model = usePublishedGrammar(); return null })
+    check(model.status === 'MASTERED' && requests.length === 2, 'direct target depends on filtered list')
+    await reply(requests.find((r) => r.url.includes('?')), { items: [] })
+    const point = { id: '42', point_code: 'N4-03', title: 'Target outside filter', level: 'N4', lesson_no: 3, reviewed: true }
+    const detail = { ...point, version_no: 1, structure: 'は', explanation: 'Fixture', source: 'SELF', source_note: null, examples: [] }
+    await reply(requests.find((r) => r.url.endsWith('/42')), detail)
+    check(model.selected.id === '42' && model.detail.data.id === '42', 'target outside filter was lost')
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 4 && !model.detail.data, 'Back kept stale grammar detail')
+    await reply(requests[2], { items: [] })
+    await reply(requests[3], { error_code: 'GRAMMAR_NOT_FOUND', message: 'No longer published', request_id: 'fixture' }, 404)
+    check(model.selection === '42' && model.detail.error.status === 404, 'hidden target did not expose a recoverable error')
+    await act(() => model.changeSelection(''))
+    check(!model.detail.data && !model.selection, 'back to list retained old exercise')
+  })
   const preferences = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
     sound_enabled: false, writing_grid: 'PLAIN' }
   const href = (flow, screen) => '/' + (flow ?? 'learner') + '/' + (screen ?? '')
@@ -257,12 +295,12 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'grammar', href }))
     await reply(requests[0], preferences)
     await reply(requests.find((request) => request.url.startsWith('/api/v1/grammar?')), {
-      items: [{ id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, reviewed: true }],
+      items: [{ id: '42', point_code: 'N5-01', title: 'Grammar fixture', level: 'N5', lesson_no: 1, reviewed: true }],
     })
     await reply(requests.find((request) => request.url === '/api/v1/grammar/42'), {
-      id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, version_no: 1, reviewed: true,
-      structure: 'は', explanation: 'Test only', source: 'SELF',
-      examples: [{ id: '1', sentence_ja: '{日本|にほん}です。', meaning_vi: 'Test only', source: 'SELF' }],
+      id: '42', point_code: 'N5-01', title: 'Grammar fixture', level: 'N5', lesson_no: 1, version_no: 1, reviewed: true,
+      structure: 'は', explanation: 'Test only', source: 'SELF', source_note: null,
+      examples: [{ id: '1', sentence_ja: '{日本|にほん}です。', meaning_vi: 'Test only', source: 'SELF', source_ref: null }],
     })
     await reply(requests.find((request) => request.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
     await reply(requests.find((request) => request.url.endsWith('/42/exercises')), {
@@ -285,7 +323,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(svg.ok, 'bundled SVG unavailable')
     const contents = await svg.text()
     await act(() => asset.resolve(new Response(contents, { status: svg.status, headers: svg.headers })))
-    check(document.querySelector('#fixture svg[aria-label="Thứ tự nét Kana"] path'),
+    check(document.querySelector('#fixture svg[aria-label="Thứ tự nét Hiragana あ"] path'),
       'stroke view did not parse actual asset: ' + document.getElementById('fixture').textContent)
     const originalMatchMedia = globalThis.matchMedia
     try {
@@ -299,8 +337,22 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
       check(document.getElementById('fixture').textContent.includes('Nét 3/3'), 'reduced motion did not reveal complete reference')
     } finally { globalThis.matchMedia = originalMatchMedia }
   })
+  await test('FR-201: Katakana detail uses its own SVG, never the Hiragana reference', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'kana', href }))
+    await act(() => click('Katakana'))
+    await reply(requests.find((r) => r.url.includes('script=KATAKANA')), { items: [{ id: '73', glyph: 'イ', romaji: 'i', row_no: 1, col_no: 2,
+      stroke_svg_key: 'kanjivg/030a4.svg' }] })
+    await act(() => document.querySelector('#fixture button[class*="tile"]').click())
+    const asset = requests.find((r) => r.url.includes('030a4.svg'))
+    check(asset && !requests.some((r) => r.url.includes('03044.svg')), 'Katakana loaded a Hiragana asset')
+    const response = await originalFetch(asset.url, asset.options)
+    const contents = await response.text()
+    await act(() => asset.resolve(new Response(contents, { status: response.status, headers: response.headers })))
+    check(document.querySelectorAll('#fixture svg[aria-label="Thứ tự nét Katakana イ"] path').length === 2,
+      'Katakana stroke view mismatch: ' + document.getElementById('fixture').textContent)
+  })
   const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
-    grader_version: 'writing-mouse-v1-candidate', strokes: [{ index: 0,
+    grader_version: 'writing-mouse-v2-candidate', strokes: [{ index: 0,
       points: Array.from({ length: 32 }, (_, i) => [.1 + .7 * i / 31, .5]) }] }
   async function mountWriting(role) {
     history.replaceState(null, '', '?item_id=42')
@@ -369,6 +421,45 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(body(first).client_attempt_id !== body(second).client_attempt_id && body(second).reference_version === 'fixture-new-reference',
       'new reference reused old attempt/version')
     await reply(second, { message: 'Fixture gate closed' }, 503)
+  })
+  await test('FR-904: Kana game uses five real quiz questions and server answer, ignoring vocabulary URL scope', async () => {
+    history.replaceState(null, '', '?type=vocabulary&mode=LISTEN_WORD&item_id=999')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'game', href }))
+    await reply(requests[0], preferences)
+    check(document.getElementById('fixture').textContent.includes('Trò chơi Kana · 5 câu'), 'game stayed demo')
+    check(document.querySelectorAll('#fixture input[name="count"]').length === 1, 'game offered non-five count')
+    check(!document.querySelector('#fixture input[name="item_id"]'), 'game retained vocabulary target')
+    const script = document.querySelector('#fixture select[name="script"]')
+    await act(() => { script.value = 'KATAKANA'; script.dispatchEvent(new Event('change', { bubbles: true })) })
+    await act(() => click('Chơi 5 câu Kana'))
+    const start = requests.find((r) => r.url.endsWith('/kana-quiz'))
+    check(start && body(start).script === 'KATAKANA' && body(start).mode === 'READ' && body(start).count === 5,
+      'game did not use canonical quiz request')
+    await reply(start, questions)
+    await act(() => click('a'))
+    const answer = requests.find((r) => r.url.endsWith('/kana-quiz/answer'))
+    check(answer && body(answer).token === 'ticket-0', 'game graded locally instead of server')
+    await reply(answer, { passed: true, correct_index: 0, xp_awarded: 10 })
+    check(document.getElementById('fixture').textContent.includes('Đúng. Đáp án'), 'game omitted server feedback')
+    for (let i = 1; i < 5; i++) {
+      await act(() => click('Câu tiếp theo'))
+      await act(() => click('a'))
+      const nextAnswer = requests.filter((r) => r.url.endsWith('/kana-quiz/answer')).at(-1)
+      check(body(nextAnswer).token === 'ticket-' + i, 'game lost server ticket order')
+      await reply(nextAnswer, { passed: true, correct_index: 0, xp_awarded: 10 })
+    }
+    await act(() => click('Xem kết quả'))
+    check(document.getElementById('fixture').textContent.includes('Đúng 5/5 câu · +50 XP'), 'game result did not sum server replies')
+  })
+  await test('FR-904 guest: server authentication failure never falls back to local game scores', async () => {
+    history.replaceState(null, '', '')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'game', href }))
+    check(requests.length === 0, 'guest read account settings')
+    await act(() => click('Chơi 5 câu Kana'))
+    await reply(requests[0], { error_code: 'AUTHENTICATION_REQUIRED', message: 'Fixture login required' }, 401)
+    check(document.getElementById('fixture').textContent.includes('Đăng nhập để tiếp tục quiz'), 'game did not expose authentication error')
+    check(!document.getElementById('fixture').textContent.includes('Kết quả'), 'guest got local fallback result')
+    check(!document.querySelector('#fixture form'), 'expired session still exposes an active quiz form')
   })
   if (root) await act(() => root.unmount())
   globalThis.fetch = originalFetch

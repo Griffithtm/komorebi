@@ -1,6 +1,6 @@
-export const graderVersion = 'writing-mouse-v1-candidate'
+export const graderVersion = 'writing-mouse-v2-candidate'
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
-export const candidateCriteria = Object.freeze({ minimum_length_ratio: 0.3, maximum_length_ratio: 1.8,
+export const candidateCriteria = Object.freeze({ minimum_length_ratio: 0.5, maximum_length_ratio: 1.8,
   endpoint_distance: 0.18, mean_distance: 0.12, minimum_direction_cosine: 0.5, closer_stroke_margin: 0.01 })
 
 export function resample(points, count = 32) {
@@ -30,7 +30,7 @@ function meanDistance(expected, actual) {
   return expected.reduce((sum, point, index) => sum + distance(point, actual[index]), 0) / expected.length / Math.SQRT2
 }
 
-export function acceptsStroke(reference, input) {
+export function inspectStroke(reference, input) {
   const expected = resample(reference)
   const actual = resample(input)
   const diagonal = Math.SQRT2
@@ -47,11 +47,17 @@ export function acceptsStroke(reference, input) {
     }
   }
   // Candidate calibrated against external Tomoe references; still subject to the quality gate.
-  return ratio >= candidateCriteria.minimum_length_ratio && ratio <= candidateCriteria.maximum_length_ratio &&
-    segments > 0 && direction / segments >= candidateCriteria.minimum_direction_cosine &&
-    distance(expected[0], actual[0]) / diagonal <= candidateCriteria.endpoint_distance &&
-    distance(expected.at(-1), actual.at(-1)) / diagonal <= candidateCriteria.endpoint_distance &&
-    meanDistance(expected, actual) <= candidateCriteria.mean_distance
+  const failures = []
+  if (ratio < candidateCriteria.minimum_length_ratio || ratio > candidateCriteria.maximum_length_ratio) failures.push('LENGTH')
+  if (!segments || direction / segments < candidateCriteria.minimum_direction_cosine) failures.push('DIRECTION')
+  if (distance(expected[0], actual[0]) / diagonal > candidateCriteria.endpoint_distance ||
+    distance(expected.at(-1), actual.at(-1)) / diagonal > candidateCriteria.endpoint_distance) failures.push('POSITION')
+  if (meanDistance(expected, actual) > candidateCriteria.mean_distance) failures.push('SHAPE')
+  return { accepted: failures.length === 0, failures }
+}
+
+export function acceptsStroke(reference, input) {
+  return inspectStroke(reference, input).accepted
 }
 
 export function gradeAttempt(reference, events, activity = 'RECALL') {

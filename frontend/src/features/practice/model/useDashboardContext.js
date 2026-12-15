@@ -10,7 +10,12 @@ export function useDashboardContext() {
     readDashboardContext(controller.signal).then((data) => {
       if (!controller.signal.aborted) setResult(data)
     })
-    return () => controller.abort()
+    const refresh = (event) => { if (event.persisted) setRevision((value) => value + 1) }
+    globalThis.addEventListener?.('pageshow', refresh)
+    return () => {
+      controller.abort()
+      globalThis.removeEventListener?.('pageshow', refresh)
+    }
   }, [revision])
   return { result, retry: () => { setResult(null); setRevision((value) => value + 1) } }
 }
