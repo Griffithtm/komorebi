@@ -90,10 +90,27 @@ paths:
     get:
       tags: [Dictionary reports]
       operationId: listOpenDictionaryReports
-      summary: Content Manager hoặc Admin xem tối đa 50 báo lỗi OPEN thuộc loại mình xử lý, cũ nhất trước
+      summary: Content Manager hoặc Admin lọc tối đa 50 báo lỗi thuộc loại mình xử lý, cũ nhất trước
+      description: Mọi bộ lọc ghép AND với giới hạn vai trò. Tối đa một trong item_id/question_id/exam_id; mã sai, tham số rỗng/lặp hoặc enum lạ trả 400.
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [OPEN, RESOLVED, DISMISSED, ALL], default: OPEN }
+        - in: query
+          name: kind
+          schema: { type: string, enum: [KANJI, WORD, GRAMMAR, QUESTION, EXAM] }
+        - in: query
+          name: item_id
+          schema: { $ref: '#/components/schemas/Id' }
+        - in: query
+          name: question_id
+          schema: { $ref: '#/components/schemas/Id' }
+        - in: query
+          name: exam_id
+          schema: { $ref: '#/components/schemas/Id' }
       responses:
         '200':
-          description: Content Manager thấy KANJI, WORD; Admin thấy GRAMMAR, QUESTION, EXAM.
+          description: Content Manager thấy KANJI, WORD; Admin thấy GRAMMAR, QUESTION, EXAM. ALL lấy mọi trạng thái trong phạm vi vai trò.
           content:
             application/json:
               schema:
@@ -101,6 +118,7 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+        '400': { $ref: '#/components/responses/InvalidReview' }
         '401': { $ref: '#/components/responses/SessionRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }

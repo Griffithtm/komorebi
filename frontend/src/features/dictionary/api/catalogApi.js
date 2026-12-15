@@ -45,6 +45,12 @@ export function withdrawMyDictionaryReport(id) {
 
 export const dictionaryReviewQueuePath = `${dictionaryReportsPath}/review`
 
+// BR-21: bộ lọc hàng chờ vẫn chịu phạm vi vai trò tại backend.
+export function dictionaryReviewListPath(filters = {}) {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '' && value !== undefined && value !== null))
+  return dictionaryReviewQueuePath + (params.size ? '?' + params : '')
+}
+
 export function dictionaryReviewPath(id) {
   return id ? `${dictionaryReviewQueuePath}/${encodeURIComponent(id)}` : null
 }

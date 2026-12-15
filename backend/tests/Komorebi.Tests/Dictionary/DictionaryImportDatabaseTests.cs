@@ -223,8 +223,8 @@ public sealed class DictionaryImportDatabaseTests
             await Assert.ThrowsAsync<DictionaryReportAlreadyOpenException>(
                 () => reports.SubmitAsync(learnerId, null, null, examId, "Gửi lần hai", default));
 
-            Assert.DoesNotContain(await reports.ListOpenAsync(contentManager, default), item => item.Id == report.Id);
-            Assert.Contains(await reports.ListOpenAsync(admin, default), item => item.Id == report.Id);
+            Assert.DoesNotContain(await reports.ListForReviewAsync(contentManager, default), item => item.Id == report.Id);
+            Assert.Contains(await reports.ListForReviewAsync(admin, default), item => item.Id == report.Id);
             var id = long.Parse(report.Id);
             await Assert.ThrowsAsync<DictionaryReportOtherRoleException>(
                 () => reports.HandleAsync(id, contentManager, staffId, "DISMISSED", "Không phải việc của tôi", null, default));
@@ -1136,6 +1136,78 @@ public sealed class DictionaryImportDatabaseTests
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(ClaimTypes.Role, role)], "test")) } }
     };
+
+    // BR-21: lọc trước LIMIT, ALL đủ trạng thái nhưng không vượt phạm vi Content Manager/Admin.
+    [DatabaseFact]
+    public async Task ReviewFiltersAllStatusesAndTargetsWithinRoleScope()
+    {
+        var staff = await StaffIdAsync();
+        var owner = await LearnerIdAsync();
+        var ids = new List<long>();
+        long question = 0, exam = 0;
+        var prefix = "review-filter-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            ids.Add(await DictionaryFixtureAsync("WORD", prefix + "word", "N4"));
+            ids.Add(await DictionaryFixtureAsync("KANJI", prefix + "kanji", "N4", "木", 1));
+            ids.Add((long)(await ScalarAsync("""
+                INSERT INTO study_item (item_type, item_text, level_code, point_code, lesson_no)
+                SELECT 'GRAMMAR', @text, 'N4', right(@text, 20), coalesce(max(lesson_no), 0) + 1
+                FROM study_item WHERE level_code = 'N4' RETURNING item_id
+                """, null, new NpgsqlParameter("text", prefix)))!);
+            question = (long)(await ScalarAsync("""
+                INSERT INTO question (level_code, section_code, question_type, prompt, source, created_by)
+                VALUES ('N4', 'VOCABULARY', 'SINGLE_CHOICE', @text, 'SELF', @staff) RETURNING question_id
+                """, staff, new NpgsqlParameter("text", prefix)))!;
+            exam = (long)(await ScalarAsync("""
+                INSERT INTO exam (level_code, exam_type, title, vocabulary_minutes, grammar_reading_minutes, listening_minutes, created_by)
+                VALUES ('N4', 'SHORT', @text, 20, 40, 30, @staff) RETURNING exam_id
+                """, staff, new NpgsqlParameter("text", prefix)))!;
+            foreach (var status in new[] { "OPEN", "RESOLVED", "DISMISSED" })
+            {
+                foreach (var item in ids) await ReportFixtureAsync(item, owner, status);
+                foreach (var isQuestion in new[] { true, false })
+                    await ScalarAsync("""
+                        INSERT INTO content_report (reporter_id, question_id, exam_id, description, status, handled_by, handled_at, handler_note)
+                        VALUES (@owner, @question, @exam, 'nền', @status, CASE WHEN @status <> 'OPEN' THEN @owner END,
+                                CASE WHEN @status <> 'OPEN' THEN now() END, CASE WHEN @status <> 'OPEN' THEN 'đã kiểm' END)
+                        """, null, new NpgsqlParameter("owner", owner), new NpgsqlParameter("status", status),
+                        new NpgsqlParameter("question", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = isQuestion ? question : DBNull.Value },
+                        new NpgsqlParameter("exam", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = isQuestion ? DBNull.Value : exam });
+            }
+            var reports = Service<IDictionaryReports>();
+            string[] manager = ["KANJI", "WORD"], admin = ["GRAMMAR", "QUESTION", "EXAM"];
+            var cases = new[] {
+                ("CONTENT_MANAGER", new DictionaryReportFilter("WORD", "ALL", ItemId: ids[0])),
+                ("CONTENT_MANAGER", new DictionaryReportFilter("KANJI", "ALL", ItemId: ids[1])),
+                ("ADMIN", new DictionaryReportFilter("GRAMMAR", "ALL", ItemId: ids[2])),
+                ("ADMIN", new DictionaryReportFilter("QUESTION", "ALL", QuestionId: question)),
+                ("ADMIN", new DictionaryReportFilter("EXAM", "ALL", ExamId: exam)) };
+            foreach (var (role, filter) in cases)
+            {
+                var kinds = role == "ADMIN" ? admin : manager;
+                var all = await reports.ListForReviewAsync(kinds, default, filter);
+                Assert.Equal(new[] { "DISMISSED", "OPEN", "RESOLVED" }, all.Select(row => row.Status).Order());
+                Assert.All(all, row => Assert.Equal(filter.Kind, row.ItemKind));
+                foreach (var status in new[] { "OPEN", "RESOLVED", "DISMISSED" })
+                    Assert.Equal(status, Assert.Single(await reports.ListForReviewAsync(kinds, default, filter with { Status = status })).Status);
+                Assert.Empty(await reports.ListForReviewAsync(role == "ADMIN" ? manager : admin, default, filter));
+            }
+            Assert.All(await reports.ListForReviewAsync(manager, default), report => Assert.Equal("OPEN", report.Status));
+            Assert.All(await reports.ListForReviewAsync(admin, default, new DictionaryReportFilter(Status: "ALL")), report => Assert.Contains(report.ItemKind, admin));
+            var controller = ReportsController(staff, "CONTENT_MANAGER");
+            controller.Request.QueryString = new QueryString("?status=ALL&item_id=" + ids[0]);
+            var result = Assert.IsType<DictionaryReportList>(Assert.IsType<OkObjectResult>(await controller.ReviewQueue(default)).Value);
+            Assert.Equal(3, result.Items.Count);
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM content_report WHERE item_id = ANY(@ids) OR question_id = @question OR exam_id = @exam; DELETE FROM question WHERE question_id = @question; DELETE FROM exam WHERE exam_id = @exam",
+                null, new NpgsqlParameter("ids", ids.ToArray()), new NpgsqlParameter("question", question), new NpgsqlParameter("exam", exam));
+            await DeleteReportFixturesAsync(ids, prefix);
+            Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM content_report WHERE question_id = @question OR exam_id = @exam", null, new NpgsqlParameter("question", question), new NpgsqlParameter("exam", exam)));
+        }
+    }
 
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();

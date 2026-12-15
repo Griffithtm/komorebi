@@ -146,6 +146,54 @@ public sealed class DictionaryReportRulesTests
         }
     }
 
+    // BR-21: một mã nội dung tối đa và mọi giá trị lọc phải nằm trong hợp đồng.
+    [Theory]
+    [InlineData("?item_id=1&question_id=2")]
+    [InlineData("?item_id=1&exam_id=2")]
+    [InlineData("?question_id=1&exam_id=2")]
+    [InlineData("?item_id=1&question_id=2&exam_id=3")]
+    [InlineData("?item_id=0")]
+    [InlineData("?question_id=abc")]
+    [InlineData("?exam_id=01")]
+    [InlineData("?item_id=9223372036854775808")]
+    [InlineData("?item_id=")]
+    [InlineData("?question_id=")]
+    [InlineData("?exam_id=")]
+    [InlineData("?item_id=1&item_id=2")]
+    [InlineData("?kind=BAD")]
+    [InlineData("?kind=")]
+    [InlineData("?kind=WORD&kind=KANJI")]
+    [InlineData("?status=BAD")]
+    [InlineData("?status=")]
+    [InlineData("?status=ALL&status=OPEN")]
+    public async Task ReviewRejectsInvalidOrMultipleTargetFilters(string query)
+    {
+        var controller = Controller("CONTENT_MANAGER", new FakeReports("WORD"));
+        controller.Request.QueryString = new QueryString(query);
+        var failure = await Assert.ThrowsAsync<ApiFailureException>(() => controller.ReviewQueue(default));
+        Assert.Equal((400, "INVALID_REPORT_REVIEW_INPUT"), (failure.Status, failure.ErrorCode));
+    }
+
+    // BR-21: ALL không thay đổi tập loại được phép; ba loại mã đi đúng cột SQL.
+    [Theory]
+    [InlineData("CONTENT_MANAGER", "WORD", "item_id")]
+    [InlineData("ADMIN", "GRAMMAR", "item_id")]
+    [InlineData("ADMIN", "QUESTION", "question_id")]
+    [InlineData("ADMIN", "EXAM", "exam_id")]
+    public async Task ReviewPassesFiltersWithoutExpandingRole(string role, string kind, string target)
+    {
+        var reports = new FakeReports(kind);
+        var controller = Controller(role, reports);
+        controller.Request.QueryString = new QueryString("?status=ALL&kind=" + kind + "&" + target + "=9007199254740993");
+        await controller.ReviewQueue(default);
+        var filter = reports.Filter!;
+        Assert.Equal((kind, "ALL"), (filter.Kind, filter.Status));
+        Assert.Equal(target == "item_id" ? 9007199254740993L : (long?)null, filter.ItemId);
+        Assert.Equal(target == "question_id" ? 9007199254740993L : (long?)null, filter.QuestionId);
+        Assert.Equal(target == "exam_id" ? 9007199254740993L : (long?)null, filter.ExamId);
+        Assert.Equal(role == "ADMIN" ? new[] { "GRAMMAR", "QUESTION", "EXAM" } : new[] { "KANJI", "WORD" }, reports.Kinds);
+    }
+
     private static DictionaryReportsController Controller(string role, IDictionaryReports reports) =>
         new(reports, NullLogger<DictionaryReportsController>.Instance)
         {
@@ -162,6 +210,7 @@ public sealed class DictionaryReportRulesTests
     // Bộ lưu giả: mọi báo lỗi có loại nội dung `kind`, và ghi lại tham số của lần gọi cuối để test kiểm.
     private sealed class FakeReports(string kind) : IDictionaryReports
     {
+        public DictionaryReportFilter? Filter { get; private set; }
         public IReadOnlyList<string>? Kinds { get; private set; }
         public string? CorrectedMeaning { get; private set; }
         public (long?, long?, long?) Target { get; private set; }
@@ -197,9 +246,10 @@ public sealed class DictionaryReportRulesTests
             return Task.FromResult<DictionaryReport?>(Report());
         }
 
-        public Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<DictionaryReport>> ListForReviewAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken, DictionaryReportFilter? filter = null)
         {
             Kinds = kinds;
+            Filter = filter;
             return Task.FromResult<IReadOnlyList<DictionaryReport>>([Report()]);
         }
 

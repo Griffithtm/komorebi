@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submitDictionaryReport, myDictionaryReportsPath, editMyDictionaryReport, withdrawMyDictionaryReport } from '../src/features/dictionary/api/catalogApi.js'
+import { relatedReportFilters } from '../src/features/dictionary/model/catalog.js'
+import { submitDictionaryReport, myDictionaryReportsPath, editMyDictionaryReport, withdrawMyDictionaryReport, dictionaryReviewListPath } from '../src/features/dictionary/api/catalogApi.js'
 
 // Gửi sai tên trường thì backend gắn báo lỗi vào nội dung khác có cùng mã, nên mỗi loại phải ra đúng một trường.
 test('báo lỗi gửi mã nội dung dưới đúng tên trường theo loại', async (t) => {
@@ -38,4 +39,17 @@ test('own report edits and withdrawals preserve ids, csrf and request bodies', a
   assert.equal(calls[1].method, 'DELETE')
   assert.equal(calls[1].body, undefined)
   for (const call of calls) assert.equal(call.headers.get('X-Komorebi-Request'), '1')
+})
+
+test('review links use exactly one target field by kind and preserve ALL and string ids', () => {
+  for (const [item_kind, field] of [['KANJI', 'item_id'], ['WORD', 'item_id'], ['GRAMMAR', 'item_id'], ['QUESTION', 'question_id'], ['EXAM', 'exam_id']]) {
+    const filters = relatedReportFilters({ item_kind, item_id: '9007199254740993' })
+    assert.deepEqual(filters, { status: 'ALL', [field]: '9007199254740993' })
+    const url = new URL(dictionaryReviewListPath({ ...filters, kind: item_kind }), 'http://localhost')
+    assert.equal(url.searchParams.get(field), '9007199254740993')
+    assert.equal(url.searchParams.get('status'), 'ALL')
+    assert.equal(url.searchParams.get('kind'), item_kind)
+    assert.equal(['item_id', 'question_id', 'exam_id'].filter((key) => url.searchParams.has(key)).length, 1)
+  }
+  assert.equal(dictionaryReviewListPath(), '/api/v1/dictionary/reports/review')
 })

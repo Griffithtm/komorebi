@@ -105,8 +105,14 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public Task<IActionResult> ReviewQueue(CancellationToken cancellationToken)
     {
+        var kind = ReadReviewValue("kind");
+        if (kind is not (null or "KANJI" or "WORD" or "GRAMMAR" or "QUESTION" or "EXAM")) throw InvalidReviewFilter();
+        var status = ReadReportStatus(true)!;
+        string?[] targets = [ReadReviewValue("item_id"), ReadReviewValue("question_id"), ReadReviewValue("exam_id")];
+        if (targets.Count(value => value is not null) > 1 || targets.Any(value => value is not null && !TryReadId(value, out _))) throw InvalidReviewFilter();
+        var filter = new DictionaryReportFilter(kind, status, OptionalId(targets[0]), OptionalId(targets[1]), OptionalId(targets[2]));
         Response.Headers.CacheControl = "no-store";
-        return WithStore(async () => Ok(new DictionaryReportList(await reports.ListOpenAsync(HandledKinds(), cancellationToken))));
+        return WithStore(async () => Ok(new DictionaryReportList(await reports.ListForReviewAsync(HandledKinds(), cancellationToken, filter))));
     }
 
     [HttpGet("review/{report_id}")]
@@ -162,13 +168,26 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
     }
 
     // BR-21: không gửi status giữ hành vi xem mọi báo lỗi của mình.
-    private string? ReadReportStatus()
+    private string? ReadReportStatus(bool review = false)
     {
         var values = Request.Query["status"];
-        if (values.Count == 0) return null;
-        if (values.Count != 1 || values[0] is not ("OPEN" or "RESOLVED" or "DISMISSED")) throw InvalidReport();
+        if (values.Count == 0) return review ? "OPEN" : null;
+        if (values.Count != 1 || values[0] is not ("OPEN" or "RESOLVED" or "DISMISSED") && !(review && values[0] == "ALL"))
+            throw review ? InvalidReviewFilter() : InvalidReport();
         return values[0];
     }
+
+    // BR-21: bộ lọc chỉ xuất hiện một lần, không cho rỗng để tránh bỏ qua ý định người gọi.
+    private string? ReadReviewValue(string name)
+    {
+        var values = Request.Query[name];
+        if (values.Count == 0) return null;
+        if (values.Count != 1 || string.IsNullOrEmpty(values[0])) throw InvalidReviewFilter();
+        return values[0];
+    }
+
+    // BR-21: hợp đồng hàng chờ dùng mã lỗi kiểm đầu vào xử lý báo lỗi.
+    private static ApiFailureException InvalidReviewFilter() => new(400, "INVALID_REPORT_REVIEW_INPUT", "Bộ lọc không hợp lệ. Chỉ chọn tối đa một mã nội dung.");
 
     // BR-21: mã lỗi chung của dữ liệu người gửi báo lỗi.
     private static ApiFailureException InvalidReport() => new(400, "INVALID_REPORT_INPUT", "Mã, bộ lọc hoặc mô tả báo lỗi không hợp lệ; mô tả cần từ 1 đến 1000 ký tự.");
