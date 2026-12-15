@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Dialog } from '../../../shared/ui/index.js'
+import { ItemStrokes } from '../../dictionary/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { kanaFilters, kanaScripts } from '../model/kanaGrid.js'
 import { usePublicKana } from '../model/usePublicKana.js'
-import { strokeReference } from '../model/usePracticePage.js'
 import styles from '../Practice.module.css'
 import grid from './PublicKanaPage.module.css'
 
@@ -32,7 +32,6 @@ function KanaMastery({ mastery, href }) {
 
 function KanaDetail({ model, href, settings }) {
   const { item, group, mastery, script } = model
-  const stroke = item.strokeSvgKey ? strokeReference(item.glyph, item.strokeSvgKey) : undefined
 
   return (
     <>
@@ -42,7 +41,8 @@ function KanaDetail({ model, href, settings }) {
         <AudioCue key={item.id} item={item} enabled={settings?.sound_enabled} />
       </div>
       <KanaMastery key={item.id} mastery={mastery} href={href} />
-      {stroke ? <img src={stroke} className={grid.stroke} alt={'Thứ tự nét của ' + item.glyph} />
+      {item.strokeSvgKey ? <ItemStrokes key={'strokes:' + item.id} label="Thứ tự nét Kana"
+        entry={{ item: { text: item.glyph }, stroke_svg_key: item.strokeSvgKey }} />
         : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
       {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +
         new URLSearchParams({ item: item.glyph, script: script.toLowerCase() })}>Luyện viết chữ này</a>}

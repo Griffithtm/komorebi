@@ -6,7 +6,7 @@ import { createServer } from 'vite'
 
 let server, GrammarMastery
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
+  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   ;({ GrammarMastery } = await server.ssrLoadModule('/src/features/practice/components/GrammarMastery.jsx'))
 })
 after(async () => { await server?.close() })
@@ -40,4 +40,10 @@ test('đang tải hiển thị busy và không dựng kết quả', () => {
   assert.match(html, /aria-busy="true"/)
   assert.match(html, /Đang tải mức thuộc/)
   assert.doesNotMatch(html, /Mức thuộc 0/)
+})
+
+test('FR-404: 404 không giả làm mức 0 hoặc đề nghị thử lại vô hạn', () => {
+  const html = render({ error: { status: 404, message: 'Không có mục học' } })
+  assert.match(html, /chưa có tiến độ khả dụng/)
+  assert.doesNotMatch(html, /Mức thuộc 0|Thử lại tiến độ/)
 })

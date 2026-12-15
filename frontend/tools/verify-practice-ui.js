@@ -16,8 +16,12 @@ const server = await createServer({ configFile: false,
         import { useGrammarExercises } from '/src/features/practice/model/useGrammarExercises.js';
         import { KanaQuizPage } from '/src/features/practice/pages/KanaQuizPage.jsx';
         import { LearnerDashboardPage } from '/src/features/practice/pages/StudyProgressPage.jsx';
+        import { PracticeFlowPage } from '/src/features/practice/pages/PracticeFlowPage.jsx';
+        import { useLearningSettings } from '/src/features/practice/model/useLearningSettings.js';
+        import { PublicDictionaryDetail } from '/src/features/dictionary/pages/PublicDictionaryDetail.jsx';
         import '/src/styles/tokens.css'; import '/src/styles/globals.css';
-        (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage);`
+        (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail);`
     },
     configureServer(vite) {
       vite.middlewares.use('/__bf02_tests', async (_request, response) => {
@@ -35,7 +39,8 @@ await server.listen()
 console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
 process.once('SIGINT', async () => { await server.close(); process.exit(0) })
 
-async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage) {
+async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
@@ -54,8 +59,15 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
   }
   const test = async (name, action) => {
     const entry = document.createElement('li')
-    try { await action(); entry.textContent = 'PASS: ' + name; passed++ }
+    const errors = [], originalError = console.error
+    console.error = (...args) => { errors.push(args.join(' ')); originalError(...args) }
+    try {
+      await action()
+      check(errors.length === 0, 'Console error: ' + errors.join('; '))
+      entry.textContent = 'PASS: ' + name; passed++
+    }
     catch (error) { entry.textContent = 'FAIL: ' + name + ': ' + error.message; failed++ }
+    finally { console.error = originalError }
     document.getElementById('results').append(entry)
   }
   const item = (id) => ({ item_id: String(id), item_type: 'KANA', item_text: 'ツ', script: 'KATAKANA',
@@ -163,6 +175,130 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     }
     check(document.getElementById('fixture').textContent.includes('không hợp lệ'), 'malformed context did not become a visible error')
   })
+  const preferences = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
+    sound_enabled: false, writing_grid: 'PLAIN' }
+  const href = (flow, screen) => '/' + (flow ?? 'learner') + '/' + (screen ?? '')
+  const click = (label) => {
+    const button = [...document.querySelectorAll('#fixture button')].find((item) => item.textContent === label)
+    check(button, 'missing button: ' + label)
+    button.click()
+  }
+  await test('FR-107: guest reads no account; learner settings refresh and retry without defaults', async () => {
+    await mount(() => { model = useLearningSettings(false); return null })
+    check(requests.length === 0 && model.data.sound_enabled, 'guest queried account or has no preview settings')
+    await mount(() => { model = useLearningSettings(true); return null })
+    check(model.loading && !model.data, 'learner received settings before account response')
+    await reply(requests[0], preferences)
+    check(model.data.sound_enabled === false && model.data.writing_grid === 'PLAIN', 'lost false account flags')
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 2 && !model.data, 'restored stale preferences')
+    await reply(requests[1], { message: 'Fixture service error' }, 503)
+    check(model.error.status === 503 && !model.data, 'failed settings became guest defaults')
+    await act(() => model.retry())
+    await reply(requests[2], { ...preferences, sound_enabled: true })
+    check(model.data.sound_enabled && !model.error, 'retry did not apply new preferences')
+  })
+  await test('FR-107/401: disabled sound blocks listening submit; READ quiz stays usable', async () => {
+    history.replaceState(null, '', '?type=kana&mode=LISTEN')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'quiz', href }))
+    check(requests.length === 1 && requests[0].url.endsWith('/account/me'), 'quiz started before loading preferences')
+    await reply(requests[0], preferences)
+    const form = document.querySelector('#fixture form')
+    check(form.querySelector('button[type="submit"]').disabled, 'listening starts while sound is disabled')
+    await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    check(requests.length === 1, 'Enter/programmatic submit bypassed sound setting')
+    await act(() => {
+      const mode = form.querySelector('select[name="mode"]')
+      mode.value = 'READ'; mode.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    check(!form.querySelector('button[type="submit"]').disabled, 'READ was blocked by disabled sound')
+    await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    check(requests.length === 2 && body(requests[1]).mode === 'READ', 'READ did not use the real quiz adapter')
+    await reply(requests[1], questions)
+  })
+  const entry = { item: { id: '9007199254740993', kind: 'WORD', text: '学校', reading: 'がっこう', level: 'N5' },
+    meanings_vi: [], examples: [], audio_key: null }
+  await test('FR-404: dictionary uses personal mastery, retries failure and keeps string target ID', async () => {
+    await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'learner', href, selectEntry() {} }))
+    await reply(requests[0], entry)
+    check(requests[1].url === '/api/v1/study/items/' + entry.item.id + '/mastery', 'missing mastery request')
+    await reply(requests[1], { message: 'Fixture mastery error' }, 503)
+    check(!document.getElementById('fixture').textContent.includes('Mức thuộc 0'), 'failure became mastery zero')
+    await act(() => click('Thử lại tiến độ'))
+    await reply(requests[2], { mastery_level: 4, due_on: '2026-12-23' })
+    const container = document.getElementById('fixture')
+    check(container.textContent.includes('Mức thuộc 4/5') && container.textContent.includes('23/12/2026'), 'mastery/due date missing')
+    const link = [...container.querySelectorAll('a')].find((item) => item.textContent === 'Làm quiz')
+    const query = new URL(link.href).searchParams
+    check(query.get('item_id') === entry.item.id && query.get('type') === 'vocabulary' &&
+      query.get('mode') === 'WORD_MEANING', 'detail quiz lost target/mode')
+  })
+  await test('FR-404/BR-11: guest dictionary reads no private mastery', async () => {
+    await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'guest', href, selectEntry() {} }))
+    await reply(requests[0], entry)
+    check(requests.length === 1, 'guest queried private mastery')
+    check(!document.getElementById('fixture').textContent.includes('Mức thuộc'), 'guest saw private mastery')
+  })
+  await test('FR-107: settings failure offers retry; preview initializes actual account grid and sound', async () => {
+    history.replaceState(null, '', '?preview=1')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'writing', href }))
+    await reply(requests[0], { message: 'Fixture settings error' }, 503)
+    check(!document.querySelector('#fixture input[name="writing-grid"]'), 'error rendered default writer preferences')
+    await act(() => click('Thử lại cài đặt học'))
+    await reply(requests[1], preferences)
+    check(document.querySelector('#fixture input[name="writing-grid"][value="PLAIN"]').checked, 'account grid not applied')
+    check(!document.querySelector('#fixture input[type="checkbox"]').checked, 'account sound setting not applied')
+    check(document.getElementById('fixture').textContent.includes('chính thức chưa khả dụng'), 'preview claimed real writing completion')
+    check(!requests.some((request) => request.options.method === 'POST'), 'preview wrote an attempt')
+  })
+  await test('FR-107/503: grammar examples and exercise prompts/options respect account furigana', async () => {
+    history.replaceState(null, '', '?item=42&level=N5')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'grammar', href }))
+    await reply(requests[0], preferences)
+    await reply(requests.find((request) => request.url.startsWith('/api/v1/grammar?')), {
+      items: [{ id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, reviewed: true }],
+    })
+    await reply(requests.find((request) => request.url === '/api/v1/grammar/42'), {
+      id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, version_no: 1, reviewed: true,
+      structure: 'は', explanation: 'Test only', source: 'SELF',
+      examples: [{ id: '1', sentence_ja: '{日本|にほん}です。', meaning_vi: 'Test only', source: 'SELF' }],
+    })
+    await reply(requests.find((request) => request.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
+    await reply(requests.find((request) => request.url.endsWith('/42/exercises')), {
+      version_no: 1, questions: [{ id: '1', type: 'SINGLE_CHOICE', prompt: '{学校|がっこう}です。',
+        options: [1, 2, 3, 4].map((option_no) => ({ option_no, content: '{学生|がくせい}' + option_no })) }],
+    })
+    const container = document.getElementById('fixture')
+    check(!container.querySelector('ruby'), 'hidden furigana remained in example, prompt or options')
+    check(container.textContent.includes('日本です。') && container.textContent.includes('学校です。') &&
+      container.textContent.includes('学生'), 'hiding readings lost Japanese text')
+  })
+  await test('FR-201: Kana plays actual bundled SVG in order and respects reduced motion', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'kana', href }))
+    await reply(requests[0], { items: [{ id: '1', glyph: 'あ', romaji: 'a', row_no: 1, col_no: 1,
+      stroke_svg_key: 'kanjivg/03042.svg' }] })
+    await act(() => document.querySelector('#fixture button[aria-pressed="false"][class*="tile"]').click())
+    const asset = requests.find((request) => request.url.includes('03042.svg'))
+    check(asset, 'no bundled SVG loaded')
+    const svg = await originalFetch(asset.url, asset.options)
+    check(svg.ok, 'bundled SVG unavailable')
+    const contents = await svg.text()
+    await act(() => asset.resolve(new Response(contents, { status: svg.status, headers: svg.headers })))
+    check(document.querySelector('#fixture svg[aria-label="Thứ tự nét Kana"] path'),
+      'stroke view did not parse actual asset: ' + document.getElementById('fixture').textContent)
+    const originalMatchMedia = globalThis.matchMedia
+    try {
+      globalThis.matchMedia = () => ({ matches: false })
+      await act(() => click('Xem thứ tự nét'))
+      check(document.getElementById('fixture').textContent.includes('Nét 1/3'), 'first stroke not shown')
+      await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)) })
+      check(document.getElementById('fixture').textContent.includes('Nét 2/3'), 'did not advance one stroke')
+      globalThis.matchMedia = () => ({ matches: true })
+      await act(() => click('Xem thứ tự nét'))
+      check(document.getElementById('fixture').textContent.includes('Nét 3/3'), 'reduced motion did not reveal complete reference')
+    } finally { globalThis.matchMedia = originalMatchMedia }
+  })
+  if (root) await act(() => root.unmount())
   globalThis.fetch = originalFetch
   history.replaceState(null, '', '/__bf02_tests')
   document.getElementById('summary').textContent = `${passed} passed; ${failed} failed. Fixture tests only; not backend E2E.`
