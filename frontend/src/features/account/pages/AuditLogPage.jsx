@@ -1,4 +1,4 @@
-import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
 import { auditActionLabels, useAuditLogs } from '../model/useAuditLogs.js'
 import styles from './AccountFlow.module.css'
@@ -17,12 +17,8 @@ export function AuditLogPage({ href }) {
   const hasFilters = Boolean(model.actor || model.action || model.from || model.to)
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
-    return (
-      <section className={styles.panel}>
-        <AsyncState state="forbidden" description={model.failure.message}
-          action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập quản trị</ButtonLink>} />
-      </section>
-    )
+    return <AsyncState state="forbidden" description={model.failure.message}
+      action={<a href={href('account', 'login', 'guest')}>Đăng nhập quản trị</a>} />
   }
 
   const items = model.state?.items ?? []

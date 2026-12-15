@@ -12,7 +12,6 @@ public enum AuthOutcome
     InvalidCredentials,
     PendingDeletion,
     StaffGoogleForbidden,
-    EmailNotVerified,
 }
 
 public sealed record AuthResult(AuthOutcome Outcome, Account? Account = null, DateTime? DeletionRequestedAt = null);
@@ -50,9 +49,7 @@ public sealed record SoftDeleteResult(SoftDeleteOutcome Outcome, DateTime? Delet
 public interface IAccountStore
 {
     Task<bool> RegisterAsync(string email, string name, string password, CancellationToken ct);
-    Task<string?> IssueEmailVerificationOtpAsync(string email, string hash, CancellationToken ct);
-    Task<bool> VerifyEmailOtpAsync(string email, string hash, CancellationToken ct);
-    Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct, bool requireEmailVerification = false);
+    Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct);
     Task<AuthResult> LoginWithGoogleAsync(GoogleIdentity identity, bool cancelDeletion, CancellationToken ct);
     Task<Account?> FindAsync(long id, CancellationToken ct);
     Task<AccountExport?> ExportAsync(long id, CancellationToken ct);

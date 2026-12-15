@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Mail;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Komorebi.Api.Common;
@@ -20,10 +18,7 @@ namespace Komorebi.Api.Accounts;
 public sealed class AccountController(
     IAccountStore store,
     IGoogleTokenVerifier googleVerifier,
-    IAvatarStorage avatarStorage,
-    IConfiguration config,
-    IWebHostEnvironment environment,
-    ILogger<AccountController> logger) : ControllerBase
+    IAvatarStorage avatarStorage) : ControllerBase
 {
     [EnableRateLimiting("Login")]
     [HttpPost("accounts")]
@@ -35,44 +30,7 @@ public sealed class AccountController(
         RequireNewPassword(body.Password);
         if (!await store.RegisterAsync(email, name, body.Password!, ct))
             throw new ApiFailureException(409, "EMAIL_ALREADY_REGISTERED", "Email này đã được dùng.");
-
-        var requireVerification = IsEmailVerificationRequired();
-        if (requireVerification && TryGetOtpConfig(out var key, out var from))
-            await IssueAndSendVerificationOtpAsync(email, key, from, ct);
-
-        return StatusCode(StatusCodes.Status201Created, new
-        {
-            EmailVerificationRequired = requireVerification,
-            Message = requireVerification
-                ? "Kiểm tra email để lấy mã xác nhận 6 số."
-                : "Tạo tài khoản thành công.",
-        });
-    }
-
-    [EnableRateLimiting("PasswordReset")]
-    [HttpPatch("accounts")]
-    public async Task<IActionResult> VerifyEmail(VerifyEmailRequest body, CancellationToken ct)
-    {
-        var email = ValidateEmail(body.Email);
-        if (!TryGetOtpConfig(out var key, out var from))
-            throw new ApiFailureException(503, "EMAIL_VERIFICATION_UNAVAILABLE", "Dịch vụ xác minh email chưa khả dụng.");
-
-        if (body.Resend == true)
-        {
-            await IssueAndSendVerificationOtpAsync(email, key, from, ct);
-            return StatusCode(StatusCodes.Status202Accepted, new
-            {
-                Message = "Nếu tài khoản chưa xác minh, Komorebi đã gửi lại mã xác nhận 6 số.",
-            });
-        }
-
-        if (body.Otp is not { Length: 6 } || body.Otp.Any(c => c is < '0' or > '9'))
-            throw new ApiFailureException(400, "INVALID_VERIFICATION_CODE", "Mã xác nhận sai hoặc đã hết hạn.");
-
-        if (!await store.VerifyEmailOtpAsync(email, HashVerifyOtp(key, email, body.Otp), ct))
-            throw new ApiFailureException(400, "INVALID_VERIFICATION_CODE", "Mã xác nhận sai hoặc đã hết hạn.");
-
-        return Ok(new { Verified = true });
+        return StatusCode(StatusCodes.Status201Created, new { });
     }
 
     [EnableRateLimiting("Login")]
@@ -91,7 +49,7 @@ public sealed class AccountController(
         {
             var normalized = body.Email?.Trim();
             result = IsEmail(normalized) && FitsBcrypt(body.Password)
-                ? await store.LoginAsync(normalized!, body.Password!, body.CancelDeletion, ct, IsEmailVerificationRequired())
+                ? await store.LoginAsync(normalized!, body.Password!, body.CancelDeletion, ct)
                 : new AuthResult(AuthOutcome.InvalidCredentials);
         }
 
@@ -105,8 +63,6 @@ public sealed class AccountController(
                 RequestId = HttpContext.TraceIdentifier,
                 result.DeletionRequestedAt,
             }),
-            AuthOutcome.EmailNotVerified => throw new ApiFailureException(403, "EMAIL_NOT_VERIFIED",
-                "Kiểm tra email để xác nhận tài khoản bằng mã OTP 6 số trước khi đăng nhập."),
             AuthOutcome.StaffGoogleForbidden => throw new ApiFailureException(403, "GOOGLE_LOGIN_FORBIDDEN",
                 "Tài khoản quản trị và kiểm duyệt chỉ đăng nhập bằng mật khẩu."),
             _ => throw new ApiFailureException(401, "INVALID_CREDENTIALS",
@@ -450,65 +406,9 @@ public sealed class AccountController(
             throw Invalid("Mật khẩu cần tối thiểu 8 ký tự, có chữ và số, tối đa 72 byte UTF-8.");
     }
 
-    private bool IsEmailVerificationRequired()
-    {
-        var explicitFlag = config["Accounts:RequireEmailVerification"];
-        if (bool.TryParse(explicitFlag, out var required))
-            return required;
-        return TryGetOtpConfig(out _, out _);
-    }
-
-    private bool TryGetOtpConfig(out byte[] key, out MailAddress from)
-    {
-        var secret = config["PasswordReset:Pepper"];
-        if (string.IsNullOrWhiteSpace(config["PasswordReset:SmtpHost"]) ||
-            secret is null || Encoding.UTF8.GetByteCount(secret) < 32 ||
-            !MailAddress.TryCreate(config["PasswordReset:From"], out var address))
-        {
-            key = [];
-            from = null!;
-            return false;
-        }
-        key = Encoding.UTF8.GetBytes(secret);
-        from = address;
-        return true;
-    }
-
-    private async Task IssueAndSendVerificationOtpAsync(string email, byte[] key, MailAddress from, CancellationToken ct)
-    {
-        var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-        var address = await store.IssueEmailVerificationOtpAsync(email, HashVerifyOtp(key, email, code), ct);
-        if (address is null)
-            return;
-        try
-        {
-            using var message = new MailMessage(from, new MailAddress(address))
-            {
-                Subject = "Mã xác nhận tài khoản Komorebi",
-                Body = $"Mã xác nhận email của bạn là {code}. Mã có hiệu lực trong 10 phút.",
-            };
-            using var smtp = new SmtpClient(config["PasswordReset:SmtpHost"]!, config.GetValue("PasswordReset:SmtpPort", 587))
-            {
-                EnableSsl = !environment.IsDevelopment() || config.GetValue("PasswordReset:SmtpTls", true),
-            };
-            var login = config["PasswordReset:SmtpUser"];
-            if (!string.IsNullOrWhiteSpace(login))
-                smtp.Credentials = new NetworkCredential(login, config["PasswordReset:SmtpPassword"]);
-            await smtp.SendMailAsync(message, ct);
-        }
-        catch (SmtpException ex)
-        {
-            logger.LogWarning("Email verification OTP delivery failed with SMTP status {SmtpStatus}.", ex.StatusCode);
-        }
-    }
-
-    private static string HashVerifyOtp(byte[] key, string email, string code) =>
-        Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes("verify:" + email.ToLowerInvariant() + ":" + code)));
-
     public sealed record SessionRequest(string? Email, string? Password, string? GoogleCredential = null, bool CancelDeletion = false);
     public sealed record PasswordLoginRequest(string? Email, string? Password);
     public sealed record RegisterRequest(string? Email, string? FullName, string? Password);
-    public sealed record VerifyEmailRequest(string? Email, string? Otp = null, bool? Resend = null);
     public sealed record PasswordChangeRequest(string? CurrentPassword, string? NewPassword);
     public sealed record ReadNotificationsRequest(string? NotificationId = null, bool? All = null);
 }

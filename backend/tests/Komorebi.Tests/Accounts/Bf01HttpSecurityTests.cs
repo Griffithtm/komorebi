@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Komorebi.Api.Accounts;
 using Komorebi.Application.Accounts;
@@ -43,7 +41,6 @@ public sealed class Bf01HttpSecurityTests
                     ["ConnectionStrings:Komorebi"] = appCs,
                     ["ConnectionStrings:KomorebiAdmin"] = adminCs,
                     ["Storage:AvatarRoot"] = avatarRoot,
-                    ["Accounts:RequireEmailVerification"] = "false",
                 };
                 if (extra is not null)
                 {
@@ -381,89 +378,6 @@ public sealed class Bf01HttpSecurityTests
                 if (lastStatus == HttpStatusCode.TooManyRequests) break;
             }
             Assert.Equal(HttpStatusCode.TooManyRequests, lastStatus);
-        }
-        finally
-        {
-            await CleanupAsync(email);
-            if (Directory.Exists(avatarRoot)) Directory.Delete(avatarRoot, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task EmailVerificationOtpBlocksUnverifiedLoginAndUnlocksAfterValidOtp()
-    {
-        var avatarRoot = Path.Combine(Path.GetTempPath(), "komorebi-http-otp-" + Guid.NewGuid().ToString("N"));
-        var email = UniqueEmail("verify");
-        var pepper = new string('V', 64);
-        try
-        {
-            await using var factory = CreateFactory(avatarRoot, new Dictionary<string, string?>
-            {
-                ["Accounts:RequireEmailVerification"] = "true",
-                ["PasswordReset:Pepper"] = pepper,
-                ["PasswordReset:SmtpHost"] = "127.0.0.1",
-                ["PasswordReset:SmtpPort"] = "1",
-                ["PasswordReset:SmtpTls"] = "false",
-                ["PasswordReset:From"] = "noreply@komorebi.test",
-            });
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
-
-            // 1. Register returns email_verification_required = true
-            using (var reg = await client.SendAsync(Req(HttpMethod.Post, "/api/v1/accounts",
-                new { full_name = "OTP Learner", email, password = "Password123" })))
-            {
-                Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-                using var doc = JsonDocument.Parse(await reg.Content.ReadAsStringAsync());
-                Assert.True(doc.RootElement.GetProperty("email_verification_required").GetBoolean());
-            }
-
-            // 2. Login before verification blocked with 403 EMAIL_NOT_VERIFIED
-            using (var blocked = await client.SendAsync(Req(HttpMethod.Post, "/api/v1/auth/session",
-                new { email, password = "Password123" })))
-            {
-                Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
-                using var doc = JsonDocument.Parse(await blocked.Content.ReadAsStringAsync());
-                Assert.Equal("EMAIL_NOT_VERIFIED", doc.RootElement.GetProperty("error_code").GetString());
-            }
-
-            // 3. Wrong OTP returns 400 INVALID_VERIFICATION_CODE; Resend returns 202
-            using (var badOtp = await client.SendAsync(Req(HttpMethod.Patch, "/api/v1/accounts",
-                new { email, otp = "000000" })))
-                Assert.Equal(HttpStatusCode.BadRequest, badOtp.StatusCode);
-
-            using (var resend = await client.SendAsync(Req(HttpMethod.Patch, "/api/v1/accounts",
-                new { email, resend = true })))
-                Assert.Equal(HttpStatusCode.Accepted, resend.StatusCode);
-
-            // 4. Seed known OTP "654321" hash and verify via HTTP PATCH /api/v1/accounts
-            var knownHash = Convert.ToHexString(HMACSHA256.HashData(
-                Encoding.UTF8.GetBytes(pepper),
-                Encoding.UTF8.GetBytes("verify:" + email.ToLowerInvariant() + ":654321")));
-            var (appCs, _) = GetConnectionStrings();
-            await using (var ds = NpgsqlDataSource.Create(appCs))
-            await using (var db = await ds.OpenConnectionAsync())
-            await using (var upd = new NpgsqlCommand(
-                "UPDATE public.user_account SET reset_otp_hash = @hash, reset_otp_expires_at = now() + interval '10 minutes', reset_otp_failed_count = 0 WHERE lower(email) = lower(@email)", db))
-            {
-                upd.Parameters.AddWithValue("hash", knownHash);
-                upd.Parameters.AddWithValue("email", email);
-                await upd.ExecuteNonQueryAsync();
-            }
-
-            using (var verify = await client.SendAsync(Req(HttpMethod.Patch, "/api/v1/accounts",
-                new { email, otp = "654321" })))
-            {
-                Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
-                using var doc = JsonDocument.Parse(await verify.Content.ReadAsStringAsync());
-                Assert.True(doc.RootElement.GetProperty("verified").GetBoolean());
-            }
-
-            // 5. Login now succeeds with email_verified = true
-            using var okLogin = await client.SendAsync(Req(HttpMethod.Post, "/api/v1/auth/session",
-                new { email, password = "Password123" }));
-            Assert.Equal(HttpStatusCode.OK, okLogin.StatusCode);
-            using var okDoc = JsonDocument.Parse(await okLogin.Content.ReadAsStringAsync());
-            Assert.True(okDoc.RootElement.GetProperty("email_verified").GetBoolean());
         }
         finally
         {

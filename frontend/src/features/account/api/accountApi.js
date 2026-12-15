@@ -23,10 +23,6 @@ export const loginGoogle = (google_credential) => send('/auth/session', 'POST', 
 
 export const register = (value) => send('/accounts', 'POST', value)
 
-export const verifyEmailOtp = (email, otp) => send('/accounts', 'PATCH', { email, otp })
-
-export const resendVerificationOtp = (email) => send('/accounts', 'PATCH', { email, resend: true })
-
 export const logout = () => send('/auth/session', 'DELETE')
 
 export const getAccount = (signal) => httpClient(api + '/account/me', { signal })

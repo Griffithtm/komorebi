@@ -1,6 +1,5 @@
 using System.Data;
 using System.Data.Common;
-using System.Security.Cryptography;
 using Komorebi.Application.Accounts;
 using Npgsql;
 using NpgsqlTypes;
@@ -36,71 +35,7 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task<string?> IssueEmailVerificationOtpAsync(string email, string hash, CancellationToken ct)
-    {
-        await using var db = await ConnectAsync(ct);
-        await using var cmd = new NpgsqlCommand("""
-            UPDATE public.user_account
-            SET reset_otp_hash = @hash, reset_otp_expires_at = now() + interval '10 minutes', reset_otp_failed_count = 0
-            WHERE lower(email) = lower(@email) AND status = 'ACTIVE' AND NOT email_verified
-            RETURNING email
-            """, db);
-        cmd.Parameters.AddWithValue("email", email);
-        cmd.Parameters.AddWithValue("hash", hash);
-        return await cmd.ExecuteScalarAsync(ct) as string;
-    }
-
-    public async Task<bool> VerifyEmailOtpAsync(string email, string hash, CancellationToken ct)
-    {
-        await using var db = await ConnectAsync(ct);
-        await using var tx = await db.BeginTransactionAsync(ct);
-        await using var find = new NpgsqlCommand("""
-            SELECT user_id, reset_otp_hash FROM public.user_account
-            WHERE lower(email) = lower(@email) AND status = 'ACTIVE' AND NOT email_verified
-              AND reset_otp_hash IS NOT NULL AND reset_otp_expires_at > now()
-            FOR UPDATE
-            """, db, tx);
-        find.Parameters.AddWithValue("email", email);
-
-        long id;
-        bool valid;
-        await using (var reader = await find.ExecuteReaderAsync(ct))
-        {
-            if (!await reader.ReadAsync(ct)) return false;
-            id = reader.GetInt64(0);
-            valid = CryptographicOperations.FixedTimeEquals(
-                Convert.FromHexString(hash),
-                Convert.FromHexString(reader.GetString(1).Trim()));
-        }
-
-        if (valid)
-        {
-            await using var ok = new NpgsqlCommand("""
-                UPDATE public.user_account
-                SET email_verified = true, reset_otp_hash = NULL, reset_otp_expires_at = NULL, reset_otp_failed_count = 0
-                WHERE user_id = @id
-                """, db, tx);
-            ok.Parameters.AddWithValue("id", id);
-            await ok.ExecuteNonQueryAsync(ct);
-        }
-        else
-        {
-            await using var failed = new NpgsqlCommand("""
-                UPDATE public.user_account SET
-                  reset_otp_hash = CASE WHEN reset_otp_failed_count >= 4 THEN NULL ELSE reset_otp_hash END,
-                  reset_otp_expires_at = CASE WHEN reset_otp_failed_count >= 4 THEN NULL ELSE reset_otp_expires_at END,
-                  reset_otp_failed_count = CASE WHEN reset_otp_failed_count >= 4 THEN 0 ELSE reset_otp_failed_count + 1 END
-                WHERE user_id = @id
-                """, db, tx);
-            failed.Parameters.AddWithValue("id", id);
-            await failed.ExecuteNonQueryAsync(ct);
-        }
-
-        await tx.CommitAsync(ct);
-        return valid;
-    }
-
-    public async Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct, bool requireEmailVerification = false)
+    public async Task<AuthResult> LoginAsync(string email, string password, bool cancelDeletion, CancellationToken ct)
     {
         await using var db = await ConnectAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
@@ -146,9 +81,6 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
             await tx.CommitAsync(ct);
             return new AuthResult(AuthOutcome.InvalidCredentials);
         }
-
-        if (requireEmailVerification && !account.EmailVerified && account.Role is "LEARNER" or "TEACHER")
-            return new AuthResult(AuthOutcome.EmailNotVerified);
 
         if (account.Status == "PENDING_DELETION")
         {

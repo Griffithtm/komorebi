@@ -6,7 +6,7 @@
 ## Dự án
 
 Komorebi: ứng dụng web học tiếng Nhật JLPT N5 (Must) và N4 (Should) cho người Việt. Môn SWP391, nhóm G6, 5 người, mỗi người một luồng nghiệp vụ.
-Vai trò: Learner, Teacher, Content Manager, Admin; Guest chỉ xem. Không thanh toán. Xác minh email bằng OTP 6 số khi đăng ký (Google tự động xác minh). Nội dung duyệt theo hậu kiểm.
+Vai trò: Learner, Teacher, Content Manager, Admin; Guest chỉ xem. Không thanh toán. Không xác minh email. Nội dung duyệt theo hậu kiểm.
 Requirement: `docs/requirements/requirement-v1.3.md` (đã đóng băng; đổi phải tăng phiên bản).
 
 | Luồng | Nội dung | Người |

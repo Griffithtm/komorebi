@@ -1,4 +1,4 @@
-import { AsyncState, Badge, Button, ButtonLink, Select, Table } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, Select, Table } from '../../../shared/ui/index.js'
 import { formatVietnamDate } from '../../../shared/lib/formatDate.js'
 import { useAdminDashboard } from '../model/useAdminDashboard.js'
 import styles from './AccountFlow.module.css'
@@ -12,28 +12,14 @@ export function AdminDashboardPage({ href }) {
   const model = useAdminDashboard()
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
-    return (
-      <section className={styles.panel}>
-        <AsyncState state="forbidden" description={model.failure.message}
-          action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập quản trị</ButtonLink>} />
-      </section>
-    )
+    return <AsyncState state="forbidden" description={model.failure.message}
+      action={<a href={href('account', 'login', 'guest')}>Đăng nhập quản trị</a>} />
   }
   if (model.failure) {
-    return (
-      <section className={styles.panel}>
-        <AsyncState state="error" title="Không tải được Dashboard Admin" description={model.failure.message}
-          action={<Button variant="secondary" onClick={model.refresh}>Thử lại</Button>} />
-      </section>
-    )
+    return <AsyncState state="error" title="Không tải được Dashboard Admin" description={model.failure.message}
+      action={<Button variant="secondary" onClick={model.refresh}>Thử lại</Button>} />
   }
-  if (!model.data) {
-    return (
-      <section className={styles.panel}>
-        <AsyncState state="loading" title="Đang tải số liệu tổng quan…" />
-      </section>
-    )
-  }
+  if (!model.data) return <AsyncState state="loading" title="Đang tải số liệu tổng quan…" />
 
   const { accounts, pending_teacher_applications: pendingApps, unreviewed_content: unreviewed,
     open_content_reports: openReports, daily_active_learners: dau } = model.data
@@ -63,28 +49,28 @@ export function AdminDashboardPage({ href }) {
             <Badge tone="success">Hoạt động: {accounts.by_status.ACTIVE}</Badge>
             <Badge tone="warning">Khóa tạm: {accounts.by_status.LOCKED}</Badge>
           </div>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('account', 'admin', 'admin')}>Quản lý tài khoản</ButtonLink>
+          <a className={styles.noticeLink} href={href('account', 'admin', 'admin')}>Quản lý tài khoản</a>
         </article>
 
         <article className={styles.metricCard}>
           <p className={styles.meta}>Đơn giáo viên chờ duyệt</p>
           <p className={styles.metricValue}>{pendingApps}</p>
           <p className={styles.meta}>Đơn ở trạng thái PENDING cần xem xét và ghi nhận kết quả.</p>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('account', 'teacher-requests', 'admin')}>Xét đơn giáo viên</ButtonLink>
+          <a className={styles.noticeLink} href={href('account', 'teacher-requests', 'admin')}>Xét đơn giáo viên</a>
         </article>
 
         <article className={styles.metricCard}>
           <p className={styles.meta}>Nội dung chưa hậu kiểm</p>
           <p className={styles.metricValue}>{unreviewedTotal}</p>
           <p className={styles.meta}>Đề thi: {unreviewed?.exams ?? 0} · Ngữ pháp: {unreviewed?.grammar_versions ?? 0}</p>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('exams', 'moderation', 'admin')}>Mở hàng hậu kiểm</ButtonLink>
+          <a className={styles.noticeLink} href={href('exams', 'moderation', 'admin')}>Mở hàng hậu kiểm</a>
         </article>
 
         <article className={styles.metricCard}>
           <p className={styles.meta}>Báo lỗi nội dung đang mở</p>
           <p className={styles.metricValue}>{openReports}</p>
           <p className={styles.meta}>Báo cáo trạng thái OPEN chờ xử lý theo BR-21.</p>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('dictionary', 'reports', 'admin')}>Xem báo lỗi</ButtonLink>
+          <a className={styles.noticeLink} href={href('dictionary', 'reports', 'admin')}>Xem báo lỗi</a>
         </article>
       </section>
 

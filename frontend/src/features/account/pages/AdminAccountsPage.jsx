@@ -1,4 +1,4 @@
-import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
 import {
   accountStatusLabels, accountTypeLabels, isTemporarilyLocked, useAdminAccounts,
@@ -31,12 +31,8 @@ export function AdminAccountsPage({ href }) {
   const hasFilters = Boolean(model.query || model.accountType || model.status || model.lockedOnly)
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
-    return (
-      <section className={styles.panel}>
-        <AsyncState state="forbidden" description={model.failure.message}
-          action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập quản trị</ButtonLink>} />
-      </section>
-    )
+    return <AsyncState state="forbidden" description={model.failure.message}
+      action={<a href={href('account', 'login', 'guest')}>Đăng nhập quản trị</a>} />
   }
 
   const items = model.listState?.items ?? []
