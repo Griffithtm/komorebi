@@ -30,7 +30,7 @@ function KanaMastery({ mastery, href }) {
   </section>
 }
 
-function KanaDetail({ model, href }) {
+function KanaDetail({ model, href, settings }) {
   const { item, group, mastery, script } = model
   const stroke = item.strokeSvgKey ? strokeReference(item.glyph, item.strokeSvgKey) : undefined
 
@@ -39,7 +39,7 @@ function KanaDetail({ model, href }) {
       <span lang="ja" className={styles.glyph}>{item.glyph}</span>
       <p>Romaji <strong>{item.romaji}</strong></p>
       <div className={styles.row}>
-        <AudioCue key={item.id} item={item} />
+        <AudioCue key={item.id} item={item} enabled={settings?.sound_enabled} />
       </div>
       <KanaMastery key={item.id} mastery={mastery} href={href} />
       {stroke ? <img src={stroke} className={grid.stroke} alt={'Thứ tự nét của ' + item.glyph} />
@@ -50,7 +50,7 @@ function KanaDetail({ model, href }) {
   )
 }
 
-export function PublicKanaPage({ role, href }) {
+export function PublicKanaPage({ role, href, settings }) {
   const model = usePublicKana(role === 'guest')
   const [detail, setDetail] = useState(null)
   const detailHeading = useRef(null)
@@ -115,11 +115,11 @@ export function PublicKanaPage({ role, href }) {
           <h2 id="kana-detail-title" tabIndex={-1} ref={detailHeading}>Chi tiết chữ Kana</h2>
           <Button variant="text" onClick={closeDetail}>Về bảng chữ</Button>
         </div>
-        <KanaDetail model={model} href={href} />
+        <KanaDetail model={model} href={href} settings={settings} />
       </section>}
       <Dialog open={hasDetail && detail.mode === 'dialog'} onClose={closeDetail} title="Chi tiết chữ Kana">
         {hasDetail && detail.mode === 'dialog' && <>
-          <KanaDetail model={model} href={href} />
+          <KanaDetail model={model} href={href} settings={settings} />
           <div className={grid.close}><Button variant="secondary" onClick={closeDetail}>Về bảng chữ</Button></div>
         </>}
       </Dialog>

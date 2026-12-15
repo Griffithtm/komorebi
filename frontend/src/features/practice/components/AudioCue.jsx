@@ -3,13 +3,15 @@ import { Button } from '../../../shared/ui/index.js'
 import { sampleAudio, speakSample } from '../model/audio.js'
 import styles from '../Practice.module.css'
 
-export function AudioCue({ item, label = 'Nghe phát âm' }) {
+export function AudioCue({ item, label = 'Nghe phát âm', enabled = true }) {
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
   const file = sampleAudio(item)
   function playSample() {
     setError(!speakSample(item.speechText ?? item.glyph))
   }
+
+  if (!enabled) return <p className={styles.muted} role="status">Âm thanh đang tắt theo cài đặt học.</p>
 
   if (file) {
     return <div className={styles.stackSmall}>

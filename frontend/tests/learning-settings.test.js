@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { test, before, after } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+let server, readLearningSettings, LearningText, AudioCue
+before(async () => {
+  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  ;({ readLearningSettings } = await server.ssrLoadModule('/src/features/practice/api/learningSettingsApi.js'))
+  ;({ LearningText } = await server.ssrLoadModule('/src/features/practice/components/LearningText.jsx'))
+  ;({ AudioCue } = await server.ssrLoadModule('/src/features/practice/components/AudioCue.jsx'))
+})
+after(async () => { await server?.close() })
+
+const settings = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
+  sound_enabled: false, writing_grid: 'PLAIN' }
+const render = (component, props) => renderToStaticMarkup(createElement(component, props))
+
+test('FR-107: đọc cài đặt qua account/me, giữ false và không ghi tài khoản', async (t) => {
+  const controller = new AbortController()
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/v1/account/me')
+    assert.equal(options.method, undefined)
+    assert.equal(options.body, undefined)
+    assert.equal(options.signal, controller.signal)
+    return Response.json({ ...settings, user_id: '9007199254740993', current_level: 'N5' })
+  })
+  assert.deepEqual(await readLearningSettings(controller.signal), settings)
+})
+
+test('FR-107: cài đặt thiếu/sai kiểu không bị đổi thành mặc định của learner', async (t) => {
+  let payload
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
+  for (const value of [null, {}, { ...settings, sound_enabled: 'false' },
+    { ...settings, show_furigana: null }, { ...settings, writing_grid: 'UNKNOWN' }]) {
+    payload = value
+    await assert.rejects(readLearningSettings(), /cài đặt học không hợp lệ/)
+  }
+})
+
+test('FR-107: lỗi phiên/dịch vụ và hủy request vẫn được giữ', async (t) => {
+  for (const status of [401, 403, 503]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+      error_code: 'TEST_ERROR', message: 'Test only', request_id: 'test-settings',
+    }, { status }))
+    await assert.rejects(readLearningSettings(), (error) =>
+      error.status === status && error.request_id === 'test-settings')
+  }
+  const controller = new AbortController()
+  controller.abort()
+  t.mock.method(globalThis, 'fetch', async () => { throw controller.signal.reason })
+  await assert.rejects(readLearningSettings(controller.signal), { name: 'AbortError' })
+})
+
+test('FR-107: tắt furigana bỏ phần đọc, giữ nguyên chữ và ngôn ngữ Nhật', () => {
+  const text = '{日本|にほん}で{学|まな}ぶ。'
+  assert.match(render(LearningText, { text }), /<ruby>日本<rt>にほん<\/rt><\/ruby>/)
+  const hidden = render(LearningText, { text, showFurigana: false })
+  assert.equal(hidden, '<span lang="ja">日本で学ぶ。</span>')
+  assert.doesNotMatch(hidden, /にほん|まな|ruby|[{}]/)
+})
+
+test('FR-107: tắt âm thanh không tạo audio hay nút gọi giọng thiết bị', () => {
+  for (const glyph of ['あ', 'file-not-available']) {
+    const html = render(AudioCue, { item: { kind: 'kana', glyph }, enabled: false })
+    assert.match(html, /Âm thanh đang tắt/)
+    assert.doesNotMatch(html, /<audio|<button|src=/)
+  }
+  assert.match(render(AudioCue, { item: { kind: 'kana', glyph: 'あ' }, enabled: true }), /<audio/)
+})

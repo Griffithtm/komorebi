@@ -1,11 +1,11 @@
 import { AsyncState, Button } from '../../../shared/ui/index.js'
-import { Furigana } from '../../../shared/ui/Furigana.jsx'
+import { LearningText } from '../components/LearningText.jsx'
 import { useGrammarExercises } from '../model/useGrammarExercises.js'
 import styles from '../Practice.module.css'
 
 const questionLabels = { SINGLE_CHOICE: 'Chọn một đáp án', STAR_ORDER: 'Chọn thành phần ở vị trí ★' }
 
-export function GrammarExercises({ id, version, reload, href, onSubmitted }) {
+export function GrammarExercises({ id, version, reload, href, onSubmitted, showFurigana }) {
   const model = useGrammarExercises(id, version, onSubmitted)
   const { loaded, result, submitError, busy, submission } = model
   const currentError = loaded?.error ?? submitError
@@ -28,10 +28,10 @@ export function GrammarExercises({ id, version, reload, href, onSubmitted }) {
         const correction = result?.corrections.find((item) => item.question_id === question.id)
         return <fieldset className={styles.answer} key={question.id}>
           <legend>Câu {index + 1} · {questionLabels[question.type]}</legend>
-          <p><Furigana text={question.prompt} /></p>
+          <p><LearningText text={question.prompt} showFurigana={showFurigana} /></p>
           {question.options.map((option) => <label key={option.option_no}>
             <input type="radio" name={question.id} value={option.option_no} required disabled={Boolean(submission)} />{' '}
-            <Furigana text={option.content} />
+            <LearningText text={option.content} showFurigana={showFurigana} />
             {correction?.correct_option_no === option.option_no && <strong> · Đúng</strong>}
           </label>)}
           {correction?.explanation && <p>{correction.explanation}</p>}
