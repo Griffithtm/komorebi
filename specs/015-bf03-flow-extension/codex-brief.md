@@ -73,12 +73,14 @@ Không có `KOMOREBI_TEST_DB` thì test `[DatabaseFact]` tự bỏ qua: ghi rõ 
 
 ## 5. Cách làm một task
 
+0. Bật ponytail đầu phiên: gọi skill `$ponytail:ponytail` (mức `full`) và giữ suốt phiên. Không gọi được thì vẫn theo `AGENTS.md` mục 9 và ghi rõ trong báo cáo.
 1. Đọc task trong `tasks.md` và các file nó nêu. Viết kế hoạch ngắn (file đọc, file sửa, test sẽ viết, lệnh chạy) rồi chờ người đồng ý (`AGENTS.md` mục 5).
 2. Sửa OpenAPI.
 3. Viết test theo luật ở `spec.md` mục 5, rồi code backend cho test xanh.
 4. Làm giao diện của bước đó.
-5. Chạy đủ lệnh ở mục 4. Đánh dấu `[x]` task trong `tasks.md`, thêm một dòng vào bảng Bằng chứng.
-6. Commit, in báo cáo theo mục 6.
+5. Chạy `$ponytail:ponytail-review` trên thay đổi chưa commit. Sửa mọi phát hiện ở nhóm "Must fix"; với nhóm "Should fix" thì sửa hoặc ghi lý do không sửa vào báo cáo. Sau khi sửa, chạy lại bước 6.
+6. Chạy đủ lệnh ở mục 4. Đánh dấu `[x]` task trong `tasks.md`, thêm một dòng vào bảng Bằng chứng.
+7. Commit, in báo cáo theo mục 6.
 
 ## 6. Báo cáo cuối task (in đúng mẫu để Claude Code kiểm)
 
@@ -88,6 +90,7 @@ Commit: <hash> <message>
 File đã sửa: <danh sách>
 Endpoint hoặc tham số mới: <danh sách, đã có trong OpenAPI: có/không>
 Test mới: <tên test → luật nào trong spec mục 5>
+Ponytail: đã bật $ponytail:ponytail: có/không | ponytail-review: <các phát hiện, đã sửa gì, bỏ qua gì và vì sao>
 Đã chạy: dotnet test <kết quả> | lint <kết quả> | check:architecture <kết quả> | npm test <kết quả> | vite build <kết quả>
 Kiểm tay giao diện: <đã làm gì, thấy gì> hoặc "chưa kiểm"
 Self-check theo hiến pháp: <PASS/VIOLATION từng luật liên quan>
@@ -96,4 +99,4 @@ Chưa kiểm hoặc còn ngờ: <…>
 
 ## 7. Prompt mẫu cho mỗi phiên
 
-> Đọc `specs/015-bf03-flow-extension/codex-brief.md` rồi làm task T00N trong `specs/015-bf03-flow-extension/tasks.md`. Trình kế hoạch ngắn trước, chờ tôi đồng ý rồi mới sửa file. Xong thì in báo cáo theo mục 6.
+> $ponytail:ponytail Đọc `specs/015-bf03-flow-extension/codex-brief.md` rồi làm task T00N trong `specs/015-bf03-flow-extension/tasks.md`. Trình kế hoạch ngắn trước, chờ tôi đồng ý rồi mới sửa file. Trước khi commit chạy `$ponytail:ponytail-review` và sửa phát hiện. Xong thì in báo cáo theo mục 6.
