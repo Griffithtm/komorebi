@@ -1,5 +1,10 @@
 # Tasks
 
+## Quyết định phát hành mới
+
+- [x] T016. Người dùng giao agent tự nghiệm thu/duyệt mở ghi, không sửa API contract. Chấp nhận bản luyện tập chuột v2 theo development qualification, pin ApprovedGraderVersion trong appsettings. Không coi là holdout độc lập; T003 lịch sử dưới đây vẫn ghi đúng phần nghiệm thu độc lập chưa làm. Evidence: docs/reviews/bf02-writing-release-approval-2026-12-15.md.
+- [x] T017. Cấu hình mở lưu lượt/XP đã có trong repo, có hiệu lực khi API restart và không bị override môi trường. Không tuyên bố đã deploy/restart ứng dụng hoặc nghiệm thu nội dung production.
+
 ## Trạng thái hiện tại — chỉ dùng chuột
 
 - [x] T015. Kiểm bổ sung Writing HTTP với Teacher/Learner riêng, cùng UUID không lẫn, progress/mastery đọc lại, TRACE không tăng mastery, HINT không đạt, logout/INACTIVE không ghi. Backend44/44 không skip; browser fixtures v2 18/18. Audit read-only142 Kana thật có reference đầy đủ; catalogue Kanji/Word N5/N4 đều0, ghi BLOCKED thay vì tạo nội dung giả. Evidence: docs/reviews/bf02-writing-remaining-validation.md.

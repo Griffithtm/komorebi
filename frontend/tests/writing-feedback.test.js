@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { writingFeedback } from '../src/features/practice/model/writingFeedback.js'
 import { inspectStroke, acceptsStroke } from '../src/features/practice/model/writingGrader.js'
+import { gradeAttempt } from '../src/features/practice/model/writingGrader.js'
 
 test('v2 length policy rejects under half and over 180 percent without removing other checks', () => {
   const reference = [[.1, .4], [.5, .4]]
@@ -11,6 +12,21 @@ test('v2 length policy rejects under half and over 180 percent without removing 
   }
   assert.equal(acceptsStroke(reference, [[.1, .4], [.304, .4]]), true)
   assert.equal(acceptsStroke(reference, reference.toReversed()), false)
+})
+
+test('BR-14: three errors at stroke two trigger hint only within the same attempt; reset clears it', () => {
+  const first = [[.1, .2], [.8, .2]], second = [[.1, .7], [.8, .7]]
+  const correctFirst = { type: 'STROKE', points: first }
+  const wrongSecond = { type: 'STROKE', points: second.toReversed() }
+  const events = [correctFirst, wrongSecond, wrongSecond, wrongSecond]
+  const result = gradeAttempt([first, second], events)
+  assert.equal(result.used_hint, true)
+  assert.equal(result.stroke_error_count, 3)
+  assert.equal(result.is_passed, false)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal(gradeAttempt([first, second], [correctFirst, wrongSecond]).used_hint, false)
+  }
+  assert.equal(gradeAttempt([first, second], []).stroke_error_count, 0)
 })
 
 test('stroke feedback distinguishes direction, length, position and sequence without changing grade', () => {

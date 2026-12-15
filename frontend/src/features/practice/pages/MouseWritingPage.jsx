@@ -151,7 +151,8 @@ function MouseWriter({ reference, role, href, settings, onReload }) {
       {grade.used_hint && <Badge tone="warning">Đã dùng gợi ý</Badge>}</div>
     <p role="status" aria-live="polite">{message}{grade.used_hint && ' Mẫu gợi ý đã hiện; Nhớ viết không được tính đạt.'}</p>
     {showGuide && !grade.complete && <p>Đang chờ nét {accepted + 1}/{strokes.length}. Chấm và số trên mẫu chỉ điểm bắt đầu nét đang chờ.</p>}
-    <p className={styles.muted}>Phản hồi tại ô viết chưa phải kết quả được lưu. Máy chủ chỉ cho lưu khi bộ chấm đã được duyệt chất lượng chuột.</p>
+    <p className={styles.muted}>Phản hồi nét được hiển thị ngay. Bấm Kết thúc và lưu lượt để máy chủ chấm và ghi kết quả; chỉ thông báo Đã lưu xác nhận lượt đã được ghi. Có thể luyện nhiều lần, nhưng tối đa 3 lượt có thưởng XP cho mỗi chữ trong ngày.</p>
+    <p className={styles.muted}>Muốn thử gợi ý tự động: viết sai cùng một nét 3 lần trong cùng lượt. Bắt đầu lượt mới sẽ xóa nét và đặt lại toàn bộ số lỗi.</p>
     <div className={styles.row}>
       {activity === 'RECALL' && settings.show_stroke_hint && <Button variant="secondary" disabled={locked || grade.used_hint}
         onClick={() => { setEvents([...events, { type: 'HINT' }]); setMessage('Đã bật mẫu gợi ý.') }}>Gợi ý nét</Button>}
