@@ -266,6 +266,57 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         });
     }
 
+    // BR-19, BR-20: thống kê phục vụ kiểm nội dung theo cấp, chỉ Content Manager đọc được.
+    [HttpGet("topics/stats")]
+    [ProducesResponseType<DictionaryTopicStatsList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> TopicStats([FromQuery] string? level, CancellationToken cancellationToken)
+    {
+        var selectedLevel = Level(level);
+        if (Request.Query["level"].Count > 1) throw InvalidEdit("Chỉ chọn một cấp.");
+        Response.Headers.CacheControl = "no-store";
+        return await WithStore(async () => Ok(new DictionaryTopicStatsList(await editor.TopicStatsAsync(selectedLevel, cancellationToken))));
+    }
+
+    // BR-19: chỉ xóa chủ đề rỗng, kiểm dưới khóa ở store.
+    [HttpDelete("topics/{topic_id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> DeleteTopic([FromRoute(Name = "topic_id")] string topicId, CancellationToken cancellationToken)
+    {
+        if (!TryReadId(topicId, out var id)) throw TopicNotFound();
+        return await WithStore(async () =>
+        {
+            if (!await editor.DeleteTopicAsync(id, cancellationToken)) throw TopicNotFound();
+            return NoContent();
+        });
+    }
+
+    // BR-20: mã mục không thuộc chủ đề được coi như không tìm thấy.
+    [HttpDelete("topics/{topic_id}/items/{item_id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RemoveTopicItem([FromRoute(Name = "topic_id")] string topicId,
+        [FromRoute(Name = "item_id")] string itemId, CancellationToken cancellationToken)
+    {
+        if (!TryReadId(topicId, out var topic) || !TryReadId(itemId, out var item)) throw ItemNotFound();
+        return await WithStore(async () =>
+        {
+            if (!await editor.RemoveTopicItemAsync(topic, item, AccountSession.UserId(User), cancellationToken)) throw ItemNotFound();
+            return NoContent();
+        });
+    }
+
     // Trả chủ đề cùng dạng danh sách công khai GET /dictionary/topics (có item_count).
     private async Task<DictionaryTopic> TopicAsync(long topicId, CancellationToken cancellationToken)
     {
@@ -296,6 +347,10 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         catch (InvalidDictionaryEditException exception)
         {
             throw InvalidEdit(exception.Message);
+        }
+        catch (DictionaryTopicNotEmptyException)
+        {
+            throw new ApiFailureException(409, "TOPIC_NOT_EMPTY", "Chủ đề vẫn còn mục. Gỡ các mục trước khi xóa.");
         }
         catch (DictionaryTopicNotFoundException)
         {
@@ -349,4 +404,5 @@ public sealed record DictionaryImportChangeList(DateTimeOffset ImportedAt, IRead
 public sealed record CreateTopicRequest(string? Name, string? Level);
 public sealed record RenameTopicRequest(string? Name);
 public sealed record ReorderTopicsRequest(string? Level, IReadOnlyList<string?>? TopicIds);
+public sealed record DictionaryTopicStatsList(IReadOnlyList<DictionaryTopicStats> Items);
 public sealed record AssignTopicRequest(IReadOnlyList<string?>? ItemIds);

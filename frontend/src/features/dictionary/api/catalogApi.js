@@ -100,6 +100,21 @@ export function reorderTopics(level, topicIds) {
   return sendManage('/topics/order', 'PUT', { level, topic_ids: topicIds })
 }
 
+// BR-19, BR-20: một lần tải thống kê cho toàn bộ chủ đề của cấp.
+export function dictionaryTopicStatsPath(level) {
+  return basePath + '/manage/topics/stats?level=' + encodeURIComponent(level)
+}
+
+// BR-19: backend chỉ xóa chủ đề rỗng và đánh lại thứ tự.
+export function deleteTopic(id) {
+  return sendManage('/topics/' + encodeURIComponent(id), 'DELETE')
+}
+
+// BR-20: gỡ mục qua backend để ghi lịch sử TOPIC.
+export function removeTopicItem(topicId, itemId) {
+  return sendManage('/topics/' + encodeURIComponent(topicId) + '/items/' + encodeURIComponent(itemId), 'DELETE')
+}
+
 export function assignToTopic(id, itemIds) {
   return sendManage(`/topics/${encodeURIComponent(id)}/items`, 'POST', { item_ids: itemIds })
 }

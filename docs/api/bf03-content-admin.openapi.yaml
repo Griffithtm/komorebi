@@ -305,6 +305,22 @@ paths:
   /api/v1/dictionary/manage/topics/{topic_id}:
     parameters:
       - $ref: '#/components/parameters/TopicId'
+    delete:
+      tags: [DictionaryManage]
+      operationId: deleteTopic
+      summary: Xóa chủ đề rỗng và đánh lại thứ tự trong cấp
+      description: Khóa chủ đề, đếm mọi mục và xóa trong một giao dịch; thứ tự còn liền từ 1.
+      responses:
+        '204': { description: Đã xóa chủ đề }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409':
+          description: TOPIC_NOT_EMPTY. Chủ đề vẫn còn mục, không thay đổi dữ liệu.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     patch:
       tags: [DictionaryManage]
       operationId: renameTopic
@@ -411,6 +427,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409': { $ref: '#/components/responses/TopicLevelMismatch' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/{topic_id}/items/{item_id}:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+      - $ref: '#/components/parameters/ItemId'
+    delete:
+      tags: [DictionaryManage]
+      operationId: removeTopicItem
+      summary: Gỡ mục khỏi chủ đề, ghi lịch sử TOPIC nguồn MANUAL
+      responses:
+        '204': { description: Đã gỡ mục }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND. Không có mục hoặc mục không thuộc chủ đề này.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/stats:
+    get:
+      tags: [DictionaryManage]
+      operationId: topicStats
+      summary: Số kanji, từ và mục chưa kiểm của từng chủ đề trong cấp
+      parameters:
+        - in: query
+          name: level
+          required: true
+          schema: { $ref: '#/components/schemas/Level' }
+      responses:
+        '200':
+          description: Bao gồm chủ đề rỗng, theo sort_order; chỉ thống kê KANJI và WORD.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, level, sort_order, item_count, kanji_count, word_count, unverified_count]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        name: { type: string }
+                        level: { $ref: '#/components/schemas/Level' }
+                        sort_order: { type: integer }
+                        item_count: { type: integer }
+                        kanji_count: { type: integer }
+                        word_count: { type: integer }
+                        unverified_count: { type: integer }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
 components:

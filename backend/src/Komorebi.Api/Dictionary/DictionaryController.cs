@@ -23,6 +23,7 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
         if (!ReadSingle("q", out var query) || query?.Length > 100 || query?.Any(char.IsControl) == true ||
             !ReadSingle("kind", out var kind) || kind is not (null or "KANJI" or "WORD") ||
             !ReadLevel(out var level) || !ReadSingle("topic_id", out var topicId) ||
+            !ReadSingle("without_topic", out var withoutTopic) || withoutTopic is not (null or "true" or "false") ||
             !ReadSingle("verified", out var verified) || verified is not (null or "true" or "false") ||
             !ReadSingle("example_source", out var exampleSource) || exampleSource is not (null or "TATOEBA" or "SELF" or "AI_ASSISTED") ||
             !ReadNumber("limit", 30, 1, 100, out var limit) || !ReadNumber("offset", 0, 0, int.MaxValue, out var offset))
@@ -37,7 +38,7 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
 
         var search = string.IsNullOrWhiteSpace(query) ? null : query.Trim().Normalize(NormalizationForm.FormKC);
         return await ReadAsync(async () => Ok(await reader.SearchAsync(new DictionaryFilter(search, kind, level,
-            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource), cancellationToken)));
+            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource, withoutTopic == "true"), cancellationToken)));
     }
 
     [HttpGet("items/{item_id}")]

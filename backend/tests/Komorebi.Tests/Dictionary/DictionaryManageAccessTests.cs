@@ -22,13 +22,13 @@ public sealed class DictionaryManageAccessTests
 
         Assert.Contains(rules, rule => rule.Policy == "ActiveAccount");   // AccountSession.ActivePolicy: thiếu phiên → 401
         Assert.Contains(rules, rule => rule.Roles == "CONTENT_MANAGER");               // sai vai trò → 403
-        Assert.Equal(13, endpoints.Count);
+        Assert.Equal(16, endpoints.Count);
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportHistory));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportChanges));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Export));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.CreateItem));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.VerifyItems));
-        foreach (var name in new[] { nameof(DictionaryManageController.CreateItem), nameof(DictionaryManageController.VerifyItems), nameof(DictionaryManageController.Revert) })
+        foreach (var name in new[] { nameof(DictionaryManageController.CreateItem), nameof(DictionaryManageController.VerifyItems), nameof(DictionaryManageController.Revert), nameof(DictionaryManageController.DeleteTopic) })
         {
             var responses = controller.GetMethod(name)!.GetCustomAttributes<ProducesResponseTypeAttribute>().Select(response => response.StatusCode);
             Assert.Contains(401, responses);
@@ -37,7 +37,7 @@ public sealed class DictionaryManageAccessTests
         }
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Revert));
         Assert.All(endpoints, endpoint => Assert.Null(endpoint.GetCustomAttribute<AllowAnonymousAttribute>()));
-        foreach (var name in new[] { nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export) })
+        foreach (var name in new[] { nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export), nameof(DictionaryManageController.TopicStats), nameof(DictionaryManageController.RemoveTopicItem), nameof(DictionaryManageController.DeleteTopic) })
         {
             var responses = controller.GetMethod(name)!.GetCustomAttributes<ProducesResponseTypeAttribute>().Select(response => response.StatusCode);
             Assert.Contains(401, responses);
@@ -66,6 +66,9 @@ public sealed class DictionaryManageAccessTests
 
     public static TheoryData<string, Func<Task>> InvalidRequests => new()
     {
+        { "INVALID_DICTIONARY_EDIT", () => Controller.TopicStats("N3", default) },
+        { "TOPIC_NOT_FOUND", () => Controller.DeleteTopic("0", default) },
+        { "DICTIONARY_ITEM_NOT_FOUND", () => Controller.RemoveTopicItem("1", "0", default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, source: "BAD") },
         { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, source: "") },
         { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, field: "BAD") },

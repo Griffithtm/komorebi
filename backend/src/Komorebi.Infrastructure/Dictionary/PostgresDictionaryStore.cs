@@ -27,6 +27,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
               AND (@kind IS NULL OR item.item_type = @kind)
               AND (@level IS NULL OR item.level_code = @level)
               AND (@topic_id IS NULL OR item.topic_id = @topic_id)
+              AND (NOT @without_topic OR item.topic_id IS NULL)
               AND (@verified IS NULL OR item.meaning_vi_verified = @verified)
               AND (@example_source IS NULL OR EXISTS (SELECT 1 FROM public.example_sentence AS example
                    WHERE example.item_id = item.item_id AND example.source = @example_source))
@@ -47,6 +48,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         Parameter(command, "kind", NpgsqlDbType.Text, filter.Kind);
         Parameter(command, "level", NpgsqlDbType.Text, filter.Level);
         Parameter(command, "topic_id", NpgsqlDbType.Bigint, filter.TopicId);
+        Parameter(command, "without_topic", NpgsqlDbType.Boolean, filter.WithoutTopic);
         Parameter(command, "verified", NpgsqlDbType.Boolean, filter.Verified);
         Parameter(command, "example_source", NpgsqlDbType.Text, filter.ExampleSource);
         Parameter(command, "hiragana", NpgsqlDbType.Text, hiragana);

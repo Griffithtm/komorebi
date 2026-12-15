@@ -149,6 +149,10 @@ public sealed record DictionaryItemChange(string Id, string FieldName, string? O
 
 public sealed class InvalidDictionaryEditException(string message) : Exception(message);
 
+public sealed record DictionaryTopicStats(string Id, string Name, string Level, short SortOrder,
+    int ItemCount, int KanjiCount, int WordCount, int UnverifiedCount);
+public sealed class DictionaryTopicNotEmptyException : Exception;
+
 public sealed class DictionaryTopicNotFoundException : Exception;
 
 public sealed class DictionaryTopicLevelMismatchException(string message) : Exception(message);
@@ -187,6 +191,15 @@ public interface IDictionaryEditor
     /// <summary>Lưu thứ tự mới cho cả cấp trong một giao dịch (R-15).</summary>
     /// <returns>false nếu danh sách không đúng và đủ các chủ đề của cấp.</returns>
     Task<bool> ReorderTopicsAsync(string level, IReadOnlyList<long> topicIds, CancellationToken cancellationToken);
+
+    // BR-19: thống kê một lần cho cả cấp, kể cả chủ đề rỗng.
+    Task<IReadOnlyList<DictionaryTopicStats>> TopicStatsAsync(string level, CancellationToken cancellationToken);
+
+    // BR-19: chỉ xóa chủ đề rỗng và giữ thứ tự liền trong cấp.
+    Task<bool> DeleteTopicAsync(long topicId, CancellationToken cancellationToken);
+
+    // BR-20: gỡ đúng chủ đề và ghi lịch sử MANUAL; false nếu không thuộc chủ đề.
+    Task<bool> RemoveTopicItemAsync(long topicId, long itemId, long staffId, CancellationToken cancellationToken);
 
     /// <summary>Gán nhiều mục vào một chủ đề (R-16): có một mục sai thì không gán mục nào.</summary>
     /// <returns>false nếu có mã không phải kanji hoặc từ.</returns>

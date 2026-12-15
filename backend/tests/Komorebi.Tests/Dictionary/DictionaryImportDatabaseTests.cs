@@ -698,6 +698,152 @@ public sealed class DictionaryImportDatabaseTests
         Assert.Equal("IMPORT", Assert.Single(response.Items.Where(row => long.Parse(row.Id) > checkpoint)).Source);
     }
 
+    // BR-19: dữ liệu nền chỉ chèn SQL và dọn cả mục lẫn chủ đề dù assert thất bại.
+    [DatabaseFact]
+    public async Task TopicStatisticsAndUnassignedFilterMatchOnlyDictionaryItems()
+    {
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var topics = new List<long>();
+        var ids = new List<long>();
+        var prefix = "topic-background-" + Guid.NewGuid().ToString("N");
+        var checkpoint = await LastChangeIdAsync();
+        try
+        {
+            topics.Add(await TopicFixtureAsync("Thử thống kê"));
+            topics.Add(await TopicFixtureAsync("Thử chủ đề rỗng"));
+            foreach (var (kind, assigned, verified, level) in new[] {
+                ("KANJI", true, false, "N4"), ("WORD", true, true, "N4"),
+                ("WORD", false, false, "N4"), ("WORD", false, false, "N5"), ("GRAMMAR", false, false, "N4") })
+            {
+                ids.Add((long)(await ScalarAsync("""
+                    INSERT INTO study_item (item_type, item_text, level_code, reading, stroke_count, stroke_svg_key, point_code, lesson_no, topic_id, meaning_vi_verified)
+                    VALUES (@kind, @text, @level, CASE WHEN @kind = 'WORD' THEN 'てすと' END,
+                        CASE WHEN @kind = 'KANJI' THEN 1 END, CASE WHEN @kind = 'KANJI' THEN 'kanjivg/test.svg' END,
+                        CASE WHEN @kind = 'GRAMMAR' THEN right(@text, 20) END,
+                        CASE WHEN @kind = 'GRAMMAR' THEN (SELECT coalesce(max(lesson_no), 0) + 1 FROM study_item WHERE level_code = @level) END,
+                        @topic, @verified) RETURNING item_id
+                    """, null, new("kind", kind), new("text", prefix + ids.Count), new("level", level),
+                    new NpgsqlParameter("topic", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = assigned ? topics[0] : DBNull.Value }, new("verified", verified)))!);
+            }
+            var stats = await editor.TopicStatsAsync("N4", default);
+            var populated = stats.Single(topic => topic.Id == topics[0].ToString());
+            Assert.Equal((2, 1, 1, 1), (populated.ItemCount, populated.KanjiCount, populated.WordCount, populated.UnverifiedCount));
+            var empty = stats.Single(topic => topic.Id == topics[1].ToString());
+            Assert.Equal((0, 0, 0, 0), (empty.ItemCount, empty.KanjiCount, empty.WordCount, empty.UnverifiedCount));
+            var filter = new DictionaryFilter(prefix, "WORD", "N4", null, 100, 0, null, Verified: false, WithoutTopic: true);
+            Assert.Equal(ids[2].ToString(), Assert.Single((await reader.SearchAsync(filter, default)).Items).Id);
+            Assert.Empty((await reader.SearchAsync(filter with { TopicId = topics[0] }, default)).Items);
+            Assert.Equal(2, (await reader.SearchAsync(filter with { WithoutTopic = false, Verified = null }, default)).Items.Count);
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM study_item WHERE item_id = ANY(@ids); DELETE FROM topic WHERE topic_id = ANY(@topics)",
+                null, new("ids", ids.ToArray()), new("topics", topics.ToArray()));
+        }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_id = ANY(@ids)", null, new("ids", ids.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+    }
+
+    // BR-19, BR-20: gán nguyên tử và gỡ chỉ ghi TOPIC khi mục thuộc đúng chủ đề.
+    [DatabaseFact]
+    public async Task RemovingTopicMemberLogsManualChangeAndRejectsWrongTopic()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var first = await RevertFixtureAsync("topic-member-first-test");
+        var second = await RevertFixtureAsync("topic-member-second-test");
+        var topic = await TopicFixtureAsync("Thử gỡ mục");
+        try
+        {
+            var checkpoint = await LastChangeIdAsync();
+            Assert.False(await editor.AssignTopicAsync(topic, [first, long.MaxValue], staff, default));
+            Assert.Null((await Service<IPublicDictionaryReader>().GetAsync(first, null, default))!.Topic);
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+            Assert.True(await editor.AssignTopicAsync(topic, [first, second], staff, default));
+            checkpoint = await LastChangeIdAsync();
+            var conflict = await Assert.ThrowsAsync<ApiFailureException>(() => ManageController(staff).DeleteTopic(topic.ToString(), default));
+            Assert.Equal((409, "TOPIC_NOT_EMPTY"), (conflict.Status, conflict.ErrorCode));
+            var missing = await Assert.ThrowsAsync<ApiFailureException>(() => ManageController(staff).RemoveTopicItem(long.MaxValue.ToString(), first.ToString(), default));
+            Assert.Equal(404, missing.Status);
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+            Assert.IsType<NoContentResult>(await ManageController(staff).RemoveTopicItem(topic.ToString(), first.ToString(), default));
+            var change = Assert.Single((await editor.ListChangesAsync(first, default))!.Where(row => long.Parse(row.Id) > checkpoint));
+            Assert.Equal(("TOPIC", topic.ToString(), (string?)null, "MANUAL"), (change.FieldName, change.OldValue, change.NewValue, change.Source));
+            checkpoint = await LastChangeIdAsync();
+            Assert.False(await editor.RemoveTopicItemAsync(topic, first, staff, default));
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+        }
+        finally
+        {
+            await ScalarAsync("UPDATE study_item SET topic_id = NULL WHERE topic_id = @topic; DELETE FROM topic WHERE topic_id = @topic", null, new("topic", topic));
+        }
+    }
+
+    // BR-19: xóa giữa dãy phải qua hai bước để không vi phạm uq_topic_sort tức thời.
+    [DatabaseFact]
+    public async Task DeletingMiddleTopicKeepsContiguousOrder()
+    {
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var original = (await reader.ListTopicsAsync("N4", null, default)).Select(topic => long.Parse(topic.Id)).ToArray();
+        var topics = new List<long>();
+        try
+        {
+            for (var index = 0; index < 4; index++) topics.Add(await TopicFixtureAsync("Thử xóa giữa " + index));
+            Assert.True(await editor.ReorderTopicsAsync("N4", [.. topics, .. original], default));
+            Assert.IsType<NoContentResult>(await ManageController(await StaffIdAsync()).DeleteTopic(topics[1].ToString(), default));
+            var remaining = await reader.ListTopicsAsync("N4", null, default);
+            Assert.Equal(new[] { topics[0], topics[2], topics[3] }.Select(id => id.ToString()), remaining.Take(3).Select(topic => topic.Id));
+            Assert.Equal(Enumerable.Range(1, remaining.Count), remaining.Select(topic => (int)topic.SortOrder));
+            Assert.False(await editor.DeleteTopicAsync(topics[1], default));
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray()));
+            if (original.Length > 0) Assert.True(await editor.ReorderTopicsAsync("N4", original, default));
+        }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+    }
+
+    // BR-19: tạo và xóa đồng thời không lấy trùng thứ tự, mọi chủ đề thử đều được dọn.
+    [DatabaseFact]
+    public async Task ConcurrentTopicCreationAndDeletionKeepContiguousOrder()
+    {
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var original = (await reader.ListTopicsAsync("N4", null, default)).Select(topic => long.Parse(topic.Id)).ToArray();
+        var topics = new List<long>();
+        // Ghi nhận từng mã ngay sau khi tạo để finally vẫn dọn được nếu tác vụ còn lại lỗi.
+        async Task<long> Create(string name)
+        {
+            var id = await editor.CreateTopicAsync(name, "N4", default);
+            lock (topics) topics.Add(id);
+            return id;
+        }
+        try
+        {
+            var created = await Task.WhenAll(Create("Thử đồng thời A"), Create("Thử đồng thời B"));
+            await Task.WhenAll(editor.DeleteTopicAsync(created[0], default), Create("Thử đồng thời C"));
+            var remaining = await reader.ListTopicsAsync("N4", null, default);
+            Assert.Equal(original.Length + 2, remaining.Count);
+            Assert.Equal(Enumerable.Range(1, remaining.Count), remaining.Select(topic => (int)topic.SortOrder));
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray()));
+            if (original.Length > 0) Assert.True(await editor.ReorderTopicsAsync("N4", original, default));
+        }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+    }
+
+    // BR-19: chủ đề nền chèn trực tiếp ở cuối cấp và luôn được dọn trong finally của test.
+    private static async Task<long> TopicFixtureAsync(string name) => (long)(await ScalarAsync("""
+        INSERT INTO topic (topic_name, level_code, sort_order)
+        SELECT @name, 'N4', coalesce(max(sort_order), 0) + 1 FROM topic WHERE level_code = 'N4' RETURNING topic_id
+        """, null, new("name", name)))!;
+
     // BR-20: mục có lịch sử dùng tên cố định và khôi phục dữ liệu nền bằng SQL, không sinh thêm mục mỗi lần chạy.
     private static async Task<long> RevertFixtureAsync(string text)
     {

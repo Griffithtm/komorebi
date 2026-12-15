@@ -31,6 +31,10 @@ paths:
           name: topic_id
           schema: { $ref: '#/components/schemas/Id' }
         - in: query
+          name: without_topic
+          schema: { type: boolean, default: false }
+          description: true chỉ lấy mục chưa có chủ đề; false không hạn chế chủ đề. Chỉ nhận true/false, kết hợp AND với bộ lọc khác.
+        - in: query
           name: verified
           schema: { type: boolean }
           description: Lọc cờ đã kiểm nghĩa; chỉ nhận true hoặc false. Kết hợp AND với các bộ lọc khác.

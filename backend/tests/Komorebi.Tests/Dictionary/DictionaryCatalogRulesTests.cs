@@ -38,6 +38,11 @@ public sealed class DictionaryCatalogRulesTests
 
     // BR-20: bộ lọc sai phải bị chặn trước khi truy vấn CSDL.
     [Theory]
+    [InlineData("?without_topic=unknown")]
+    [InlineData("?without_topic=")]
+    [InlineData("?without_topic=1")]
+    [InlineData("?without_topic=True")]
+    [InlineData("?without_topic=true&without_topic=false")]
     [InlineData("?verified=unknown")]
     [InlineData("?verified=")]
     [InlineData("?verified=1")]
@@ -62,9 +67,10 @@ public sealed class DictionaryCatalogRulesTests
         var controller = new DictionaryController(reader, NullLogger<DictionaryController>.Instance) {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
-        controller.Request.QueryString = new QueryString("?verified=" + value + "&example_source=AI_ASSISTED&kind=WORD&level=N4");
+        controller.Request.QueryString = new QueryString("?verified=" + value + "&without_topic=" + value + "&example_source=AI_ASSISTED&kind=WORD&level=N4");
         Assert.IsType<OkObjectResult>(await controller.Search(default));
         Assert.Equal(expected, reader.LastFilter!.Verified);
+        Assert.Equal(expected, reader.LastFilter.WithoutTopic);
         Assert.Equal("AI_ASSISTED", reader.LastFilter.ExampleSource);
         Assert.Equal(("WORD", "N4"), (reader.LastFilter.Kind, reader.LastFilter.Level));
     }
