@@ -96,8 +96,59 @@ public sealed class WritingPostgresTests(PracticeDatabase db) : IClassFixture<Pr
             await Error(await client.PostAsJsonAsync(route, Body(input with { Activity = "TRACE" })), HttpStatusCode.Conflict, "WRITING_ATTEMPT_REUSED");
             var extra = Input(reference) with { Events = [..input.Events, new("HINT")] };
             await Error(await client.PostAsJsonAsync(route, Body(extra)), HttpStatusCode.BadRequest, "INVALID_WRITING_INPUT");
+            var progress = await client.GetFromJsonAsync<JsonElement>("/api/v1/study/progress");
+            Assert.Equal(10, progress.GetProperty("total_xp").GetInt32());
+            Assert.Equal(1, progress.GetProperty("passed_today").GetInt32());
+            var mastery = await client.GetFromJsonAsync<JsonElement>($"/api/v1/study/items/{item}/mastery");
+            Assert.Equal(1, mastery.GetProperty("mastery_level").GetInt32());
+            var trace = await client.PostAsJsonAsync(route, Body(Input(reference, "TRACE")));
+            Assert.Equal(HttpStatusCode.Created, trace.StatusCode);
+            var traceResult = await trace.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(JsonValueKind.Null, traceResult.GetProperty("is_passed").ValueKind);
+            Assert.Equal(2, traceResult.GetProperty("xp_awarded").GetInt32());
+            var afterTrace = await client.GetFromJsonAsync<JsonElement>($"/api/v1/study/items/{item}/mastery");
+            Assert.Equal(mastery.GetRawText(), afterTrace.GetRawText());
+            var hinted = Input(reference) with { Events = [new("HINT"), ..input.Events] };
+            var hintedResult = await client.PostAsJsonAsync(route, Body(hinted));
+            Assert.Equal(HttpStatusCode.Created, hintedResult.StatusCode);
+            var hintBody = await hintedResult.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.False(hintBody.GetProperty("is_passed").GetBoolean());
+            Assert.True(hintBody.GetProperty("used_hint").GetBoolean());
+            Assert.Equal(0, hintBody.GetProperty("xp_awarded").GetInt32());
+
+            using var teacher = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer() }) { BaseAddress = client.BaseAddress };
+            teacher.DefaultRequestHeaders.Add("X-Komorebi-Request", "1");
+            var teacherEmail = Guid.NewGuid().ToString("N") + "@example.test";
+            var teacherPassword = "Aa1!" + Guid.NewGuid().ToString("N");
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync("/api/v1/auth/register",
+                new { email = teacherEmail, password = teacherPassword, full_name = "Isolated Writing Teacher fixture" })).StatusCode);
+            var teacherId = (long)(await db.Scalar("SELECT user_id FROM user_account WHERE email=@email", ("email", teacherEmail)))!;
+            var admin = await db.Learner();
+            await db.Execute("""
+                UPDATE user_account SET account_type='ADMIN',google_sub=NULL,
+                password_hash=(SELECT password_hash FROM user_account WHERE user_id=@teacher) WHERE user_id=@admin;
+                INSERT INTO teacher_application(applicant_id,status,experience,specialty,region,contact_channel,decided_by,decided_at)
+                VALUES(@teacher,'APPROVED','Fixture','Fixture','Fixture','Fixture',@admin,now())
+                """, ("admin", admin), ("teacher", teacherId));
+            Assert.Equal(HttpStatusCode.OK, (await teacher.PostAsJsonAsync("/api/v1/auth/login",
+                new { email = teacherEmail, password = teacherPassword })).StatusCode);
+            Assert.Equal(0, (await teacher.GetFromJsonAsync<JsonElement>("/api/v1/study/progress")).GetProperty("total_xp").GetInt32());
+            // Same client UUID is scoped to the session owner, not shared between accounts.
+            var teacherSave = await teacher.PostAsJsonAsync(route, Body(input));
+            Assert.Equal(HttpStatusCode.Created, teacherSave.StatusCode);
+            var teacherBody = await teacherSave.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.NotEqual(saved.GetProperty("practice_attempt_id").GetString(), teacherBody.GetProperty("practice_attempt_id").GetString());
+            Assert.Equal(10, (await teacher.GetFromJsonAsync<JsonElement>("/api/v1/study/progress")).GetProperty("total_xp").GetInt32());
+            Assert.Equal(12, (await client.GetFromJsonAsync<JsonElement>("/api/v1/study/progress")).GetProperty("total_xp").GetInt32());
+            await db.Execute("UPDATE user_account SET status='INACTIVE' WHERE user_id=@id", ("id", teacherId));
+            await Error(await teacher.PostAsJsonAsync(route, Body(Input(reference))), HttpStatusCode.Unauthorized, "AUTHENTICATION_REQUIRED");
+            Assert.Equal(1L, await db.Scalar("SELECT count(*) FROM practice_attempt WHERE learner_id=@id", ("id", teacherId)));
             client.DefaultRequestHeaders.Remove("X-Komorebi-Request");
             await Error(await client.PostAsJsonAsync(route, Body(Input(reference))), HttpStatusCode.BadRequest, "INVALID_REQUEST_ORIGIN");
+            client.DefaultRequestHeaders.Add("X-Komorebi-Request", "1");
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+            await Error(await client.PostAsJsonAsync(route, Body(Input(reference))), HttpStatusCode.Unauthorized, "AUTHENTICATION_REQUIRED");
+            Assert.Equal(3L, await db.Scalar("SELECT count(*) FROM practice_attempt WHERE learner_id=@id", ("id", learner)));
         }
         finally
         {

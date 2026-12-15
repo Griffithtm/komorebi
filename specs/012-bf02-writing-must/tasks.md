@@ -2,6 +2,16 @@
 
 ## Trạng thái hiện tại — chỉ dùng chuột
 
+- [x] T015. Kiểm bổ sung Writing HTTP với Teacher/Learner riêng, cùng UUID không lẫn, progress/mastery đọc lại, TRACE không tăng mastery, HINT không đạt, logout/INACTIVE không ghi. Backend44/44 không skip; browser fixtures v2 18/18. Audit read-only142 Kana thật có reference đầy đủ; catalogue Kanji/Word N5/N4 đều0, ghi BLOCKED thay vì tạo nội dung giả. Evidence: docs/reviews/bf02-writing-remaining-validation.md.
+
+- [x] T014. Theo ủy quyền mới, hoàn thiện bước1–2: v2 min-length0.5/max1.8, giữ hướng/số/thứ tự/shape; JS/C# đồng bộ. Nhãn #119/#199 theo xác nhận chat lưu sidecar, không sửa CSV gốc. Frontend127/backend44 không skip, lint/architecture/build đạt. Báo cáo đầy đủ FN#203 và Tomoe comparison giảm: docs/reviews/bf02-writing-v2-criteria-quality.md. Đây là candidate/development qualification, chưa duyệt gate.
+
+- [x] T013. Sẵn sàng tự kiểm thử: phản hồi riêng hướng/độ dài/vị trí/thứ tự, chấm bắt đầu+nét đang chờ chỉ khi Tô/đã hint; không thay quyết định chấm/ngưỡng. Frontend 126/126, lint/architecture/build đạt; browser thật kiểm reverse→retry→2/2, reset và Recall không lộ guide; không console error. Hướng dẫn: docs/reviews/bf02-writing-self-test.md. Giữ gate và nhãn gốc; chưa ACCEPTED.
+
+- [x] T012. Dùng chung bước raw→request với writer, hỗ trợ mẫu collector >256 điểm mà không sửa raw/contract; kiểm toàn bộ 212 KanjiVG/964 nét trong JS và C# (canonical/reverse/tiny), giữ parity 338 và regression Tomoe/negative. Frontend 125/125, backend 43/43 PostgreSQL riêng không skip; lint/architecture/build đạt. Không tự thay ngưỡng hoặc mở gate. Evidence: docs/reviews/bf02-shared-writer-completion-2026-12-15.md.
+
+- [x] T011. Theo xác nhận chưa có holdout: chuẩn bị CLI nghiệm thu offline, manifest nhãn riêng/hash/phiên bản, chặn trùng calibration và thiếu duyệt tiêu chí; confusion matrix và accuracy/precision/recall/FAR/FRR. Có 4 tests mới; frontend 121/121, lint/architecture đạt. Hướng dẫn: docs/reviews/bf02-independent-mouse-acceptance-guide.md. Đây là chuẩn bị công cụ, không phải nghiệm thu độc lập hoặc duyệt gate.
+
 - [x] T007. Đồng bộ phạm vi chuột trong spec/plan, collector và writer; loại touch/pen/right button/non-primary, bỏ nét bị hủy.
 - [x] T008. Đóng gói KanjiVG thật và triển khai hai endpoint Writing đúng contract có sẵn; replay server, validation, khóa ghi mặc định, UUID, transaction, XP và mastery.
 - [x] T009. Nối writer Tô/Nhớ viết theo item ID thật; feedback, hint, Guest không ghi, retry giữ nguyên request, kết quả từ server và refresh mastery. Giữ preview ngoài phạm vi Must riêng biệt.
