@@ -29,7 +29,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> Import(IFormFile? file, CancellationToken cancellationToken)
+    public async Task<IActionResult> Import(IFormFile? file, [FromQuery] bool dry_run, CancellationToken cancellationToken)
     {
         if (file is null || file.Length == 0) throw InvalidFile("Chọn một file CSV hoặc JSON.");
         if (file.Length > DictionaryImportFile.MaxBytes) throw InvalidFile("File lớn hơn 2 MB.");
@@ -45,7 +45,38 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
             throw InvalidFile(exception.Message);
         }
 
-        return await WithStore(async () => Ok(await import.ImportAsync(parsed, AccountSession.UserId(User), cancellationToken)));
+        return await WithStore(async () => Ok(dry_run
+            ? await import.DryRunAsync(parsed, AccountSession.UserId(User), cancellationToken)
+            : await import.ImportAsync(parsed, AccountSession.UserId(User), cancellationToken)));
+    }
+
+    // BR-19: xem các lần nhập từ lịch sử thay đổi.
+    [HttpGet("imports")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ImportHistory(CancellationToken cancellationToken) =>
+        await WithStore(async () => Ok(new DictionaryImportSummaryList(await import.ListImportsAsync(cancellationToken))));
+
+    // BR-19: mở chi tiết bằng thời điểm chính xác của lần nhập.
+    [HttpGet("imports/changes")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ImportChanges([FromQuery] DateTimeOffset? at, CancellationToken cancellationToken)
+    {
+        if (at is null) throw InvalidEdit("at là bắt buộc.");
+        return await WithStore(async () => Ok(new DictionaryImportChangeList(at.Value, await import.ListImportChangesAsync(at.Value, cancellationToken))));
+    }
+
+    // BR-19: tải CSV tương thích với tệp nhập.
+    [HttpGet("exports")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [Produces("text/csv")]
+    public async Task<IActionResult> Export([FromQuery] string? level, [FromQuery] long? topic_id, CancellationToken cancellationToken)
+    {
+        var selectedLevel = Level(level);
+        return await WithStore(async () =>
+            File(System.Text.Encoding.UTF8.GetBytes(await import.ExportCsvAsync(selectedLevel, topic_id, cancellationToken)), "text/csv; charset=utf-8", "dictionary.csv"));
     }
 
     /// <summary>Sửa một kanji hoặc từ, có hiệu lực ngay (FR-207, R-11, R-12). Trả mục sau khi sửa, cùng dạng GET /dictionary/items/{id}.</summary>
@@ -237,6 +268,8 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
 }
 
 public sealed record DictionaryChangeList(IReadOnlyList<DictionaryItemChange> Items);
+public sealed record DictionaryImportSummaryList(IReadOnlyList<DictionaryImportSummary> Items);
+public sealed record DictionaryImportChangeList(DateTimeOffset ImportedAt, IReadOnlyList<DictionaryImportChange> Items);
 public sealed record CreateTopicRequest(string? Name, string? Level);
 public sealed record RenameTopicRequest(string? Name);
 public sealed record ReorderTopicsRequest(string? Level, IReadOnlyList<string?>? TopicIds);

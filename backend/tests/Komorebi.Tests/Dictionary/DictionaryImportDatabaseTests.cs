@@ -240,6 +240,110 @@ public sealed class DictionaryImportDatabaseTests
         }
     }
 
+    // BR-19: kiểm thử phải trả cùng báo cáo nhập thật mà không để lại thay đổi.
+    [DatabaseFact]
+    public async Task DryRunLeavesItemsAndChangesUnchangedAndMatchesRealImport()
+    {
+        var import = Service<IDictionaryImport>();
+        var staff = await StaffIdAsync();
+        var suffix = Guid.NewGuid().ToString("N");
+        var existing = "dry-existing-" + suffix;
+        var added = "dry-new-" + suffix;
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            $"kind,text,level,reading,meaning_vi\nWORD,{existing},N4,てすと,cũ")), "test.csv"), staff, default);
+        var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            $"kind,text,level,reading,meaning_vi\nWORD,{existing},N4,てすと,mới\nWORD,{added},N5,てすと,tạo mới\nWORD,thiếu cách đọc,N5,,lỗi")), "test.csv");
+        const string snapshotSql = """
+            SELECT jsonb_build_object(
+                'study_item', (SELECT jsonb_agg(to_jsonb(i) ORDER BY item_id) FROM study_item i),
+                'item_change', (SELECT jsonb_agg(to_jsonb(c) ORDER BY item_change_id) FROM item_change c),
+                'item_meaning', (SELECT jsonb_agg(to_jsonb(m) ORDER BY item_id, sort_order) FROM item_meaning m))::text
+            """;
+        var before = await ScalarAsync(snapshotSql);
+        var preview = await import.DryRunAsync(file, staff, default);
+        Assert.Equal(before, await ScalarAsync(snapshotSql));
+        var saved = await import.ImportAsync(file, staff, default);
+
+        Assert.Equal((1, 1, 1), (preview.Created, preview.Updated, preview.Failed.Count));
+        Assert.Equal((saved.TotalRows, saved.Created, saved.Updated, saved.ProtectedFields, saved.WithoutTopic),
+            (preview.TotalRows, preview.Created, preview.Updated, preview.ProtectedFields, preview.WithoutTopic));
+        Assert.Equal(saved.NewKanji.ToArray(), preview.NewKanji.ToArray());
+        Assert.Equal(saved.Failed.ToArray(), preview.Failed.ToArray());
+    }
+
+    // BR-19, BR-20: thời điểm từ danh sách phải mở đúng trường của lần nhập đó.
+    [DatabaseFact]
+    public async Task ImportHistoryTimestampReturnsOnlyChangesFromThatImport()
+    {
+        var import = Service<IDictionaryImport>();
+        var staff = await StaffIdAsync();
+        var text = "history-" + Guid.NewGuid().ToString("N");
+        var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,ban đầu")), "test.csv");
+        await import.ImportAsync(file, staff, default);
+        var first = (await import.ListImportsAsync(default))[0];
+        await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
+            $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,đã đổi")), "test.csv"), staff, default);
+        var second = (await import.ListImportsAsync(default))[0];
+
+        var changes = await import.ListImportChangesAsync(first.ImportedAt, default);
+        Assert.Equal(("Import Test", 1, 3), (first.ImportedBy, first.ItemCount, first.FieldCount));
+        Assert.Equal(3, changes.Count);
+        Assert.All(changes, change => { Assert.Equal(text, change.ItemText); Assert.Null(change.OldValue); });
+        Assert.Equal(new[] { ("LEVEL", "N4"), ("MEANING_VI", "ban đầu"), ("READING", "てすと") },
+            changes.OrderBy(change => change.FieldName).Select(change => (change.FieldName, change.NewValue)).ToArray());
+        var changed = Assert.Single(await import.ListImportChangesAsync(second.ImportedAt, default));
+        Assert.Equal((text, "MEANING_VI", "ban đầu", "đã đổi"),
+            (changed.ItemText, changed.FieldName, changed.OldValue, changed.NewValue));
+    }
+
+    // BR-19: CSV xuất phải đọc lại được, lọc đúng cấp/chủ đề và loại ngữ pháp.
+    [DatabaseFact]
+    public async Task ExportCsvRoundTripsDictionaryRowsAndExcludesGrammar()
+    {
+        var import = Service<IDictionaryImport>();
+        var editor = Service<IDictionaryEditor>();
+        var staff = await StaffIdAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var text = "export-" + suffix;
+        var topic = await editor.CreateTopicAsync("Test xuất " + suffix, "N4", default);
+        var grammar = (long)(await ScalarAsync($"""
+            INSERT INTO study_item (item_type, item_text, level_code, point_code, lesson_no)
+            VALUES ('GRAMMAR', 'grammar-{suffix}', 'N4', 'exp-{suffix}', 1) RETURNING item_id
+            """))!;
+        try
+        {
+            var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes($$"""
+                [{"kind":"WORD","text":"{{text}}","level":"N4","reading":"てすと",
+                  "meaning_vi":"nghĩa, một;nghĩa \"hai\"","topic_id":{{topic}},"meaning_en":"line 1\nline 2"},
+                 {"kind":"WORD","text":"{{text}}-2","level":"N4","reading":"てすと","meaning_vi":"dòng hai","topic_id":{{topic}}}]
+                """)), "test.json");
+            await import.ImportAsync(file, staff, default);
+            var csv = await import.ExportCsvAsync("N4", topic, default);
+            var parsed = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(csv)), "export.csv");
+            Assert.Empty(parsed.Errors);
+            Assert.Equal(2, parsed.TotalRows);
+            Assert.Equal(file.Rows.Select(row => (row.Kind, row.Text, row.Level, row.Reading, row.TopicId)).ToArray(),
+                parsed.Rows.Select(row => (row.Kind, row.Text, row.Level, row.Reading, row.TopicId)).ToArray());
+            for (var index = 0; index < file.Rows.Count; index++)
+                Assert.Equal(file.Rows[index].MeaningsVi.ToArray(), parsed.Rows[index].MeaningsVi.ToArray());
+            Assert.Equal(file.Rows[0].Optional["meaning_en"], parsed.Rows[0].Optional["meaning_en"]);
+            var allCsv = await import.ExportCsvAsync("N4", null, default);
+            Assert.Contains(text, allCsv);
+            Assert.DoesNotContain("GRAMMAR", allCsv);
+            Assert.DoesNotContain("grammar-" + suffix, allCsv);
+            Assert.DoesNotContain(text, await import.ExportCsvAsync("N5", null, default));
+        }
+        finally
+        {
+            await ScalarAsync($"""
+                UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic};
+                DELETE FROM topic WHERE topic_id = {topic};
+                DELETE FROM study_item WHERE item_id = {grammar};
+                """);
+        }
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 

@@ -36,6 +36,27 @@ export function importDictionaryFile(file) {
   return httpClient(`${basePath}/manage/imports`, { method: 'POST', body })
 }
 
+// BR-19: backend kiểm cùng luật nhập thật nhưng rollback toàn bộ giao dịch.
+export function dryRunDictionaryFile(file) {
+  const body = new FormData()
+  body.append('file', file)
+  return httpClient(`${basePath}/manage/imports?dry_run=true`, { method: 'POST', body })
+}
+
+export const dictionaryImportHistoryPath = `${basePath}/manage/imports`
+
+// BR-19: giữ nguyên độ chính xác thời điểm khi mở chi tiết lần nhập.
+export function dictionaryImportChangesPath(importedAt) {
+  return importedAt ? `${basePath}/manage/imports/changes?at=${encodeURIComponent(importedAt)}` : null
+}
+
+// BR-19: tải CSV bằng phiên đăng nhập hiện có của trình duyệt.
+export function dictionaryExportPath(level, topicId) {
+  const params = new URLSearchParams({ level })
+  if (topicId) params.set('topic_id', topicId)
+  return basePath + '/manage/exports?' + params
+}
+
 export function dictionaryChangesPath(id) {
   return id ? `${basePath}/manage/items/${encodeURIComponent(id)}/changes` : null
 }

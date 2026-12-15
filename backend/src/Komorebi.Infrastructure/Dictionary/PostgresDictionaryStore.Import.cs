@@ -21,7 +21,13 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         ["reading"] = "text", ["level_code"] = "text", ["topic_id"] = "bigint",
     };
 
-    public Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken) =>
+    public Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken) => ImportInternalAsync(file, staffId, false, cancellationToken);
+
+    // BR-19: dùng đúng đường nhập rồi rollback để kiểm tệp mà không lưu.
+    public Task<DictionaryImportReport> DryRunAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken) => ImportInternalAsync(file, staffId, true, cancellationToken);
+
+    // BR-19, BR-20: giữ chung luật nhập thật và kiểm thử trong một giao dịch.
+    private Task<DictionaryImportReport> ImportInternalAsync(DictionaryImportParse file, long staffId, bool dryRun, CancellationToken cancellationToken) =>
         ReadAsync(async connection =>
         {
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -64,10 +70,80 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
             }
 
             var withoutTopic = await CountWithoutTopicAsync(connection, transaction, writtenIds, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (dryRun) await transaction.RollbackAsync(cancellationToken);
+            else await transaction.CommitAsync(cancellationToken);
             return new DictionaryImportReport(file.TotalRows, created, updated, protectedFields, withoutTopic, newKanji,
                 failed.OrderBy(error => error.Row).ToList());
         }, cancellationToken);
+
+    // BR-19: gom lịch sử IMPORT theo giao dịch và người nhập.
+    public Task<IReadOnlyList<DictionaryImportSummary>> ListImportsAsync(CancellationToken cancellationToken) =>
+        ReadAsync(async connection =>
+        {
+            const string sql = """
+                SELECT change.changed_at, COALESCE(account.full_name, ''), COUNT(DISTINCT change.item_id)::int, COUNT(*)::int
+                FROM public.item_change AS change
+                JOIN public.user_account AS account ON account.user_id = change.changed_by
+                WHERE change.change_source = 'IMPORT'
+                GROUP BY change.changed_at, change.changed_by, account.full_name
+                ORDER BY change.changed_at DESC
+                LIMIT 20
+                """;
+            await using var command = Command(connection, sql);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var result = new List<DictionaryImportSummary>();
+            while (await reader.ReadAsync(cancellationToken))
+                result.Add(new(reader.GetFieldValue<DateTimeOffset>(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3)));
+            return (IReadOnlyList<DictionaryImportSummary>)result;
+        }, cancellationToken);
+
+    // BR-19: dùng thời điểm gốc để lấy đúng các trường của lần nhập.
+    public Task<IReadOnlyList<DictionaryImportChange>> ListImportChangesAsync(DateTimeOffset importedAt, CancellationToken cancellationToken) =>
+        ReadAsync(async connection =>
+        {
+            const string sql = """
+                SELECT change.item_id::text, item.item_text, change.field_name, change.old_value, change.new_value
+                FROM public.item_change AS change JOIN public.study_item AS item ON item.item_id = change.item_id
+                WHERE change.change_source = 'IMPORT' AND change.changed_at = @at
+                ORDER BY change.item_id, change.item_change_id
+                """;
+            await using var command = Command(connection, sql);
+            Parameter(command, "at", NpgsqlDbType.TimestampTz, importedAt);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var result = new List<DictionaryImportChange>();
+            while (await reader.ReadAsync(cancellationToken))
+                result.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), OptionalText(reader, 3), OptionalText(reader, 4)));
+            return (IReadOnlyList<DictionaryImportChange>)result;
+        }, cancellationToken);
+
+    // BR-19: chỉ xuất kanji và từ, giữ cột tương thích với tệp nhập.
+    public Task<string> ExportCsvAsync(string level, long? topicId, CancellationToken cancellationToken) =>
+        ReadAsync(async connection =>
+        {
+            const string header = "kind,text,level,meaning_vi,reading,stroke_count,topic_id,onyomi,kunyomi,han_viet,radical,furigana,part_of_speech,meaning_en";
+            const string sql = """
+                SELECT item.item_type, item.item_text, item.level_code,
+                       COALESCE((SELECT string_agg(meaning.meaning_vi, ';' ORDER BY meaning.sort_order) FROM public.item_meaning meaning WHERE meaning.item_id = item.item_id), ''),
+                       COALESCE(item.reading, ''), COALESCE(item.stroke_count::text, ''), COALESCE(item.topic_id::text, ''),
+                       COALESCE(item.onyomi, ''), COALESCE(item.kunyomi, ''), COALESCE(item.han_viet, ''), COALESCE(item.radical, ''),
+                       COALESCE(item.furigana, ''), COALESCE(item.part_of_speech, ''), COALESCE(item.meaning_en, '')
+                FROM public.study_item item
+                WHERE item.item_type IN ('KANJI', 'WORD') AND item.level_code = @level
+                  AND (@topic_id IS NULL OR item.topic_id = @topic_id)
+                ORDER BY item.item_id
+                """;
+            await using var command = Command(connection, sql);
+            Parameter(command, "level", NpgsqlDbType.Text, level);
+            Parameter(command, "topic_id", NpgsqlDbType.Bigint, topicId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var lines = new List<string> { header };
+            while (await reader.ReadAsync(cancellationToken))
+                lines.Add(string.Join(',', Enumerable.Range(0, 14).Select(index => Csv(reader.GetValue(index)?.ToString() ?? ""))));
+            return string.Join("\r\n", lines) + "\r\n";
+        }, cancellationToken);
+
+    // BR-19: bao ô CSV để giữ dấu phẩy, xuống dòng và ngoặc kép khi nhập lại.
+    private static string Csv(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
 
     private static async Task<long> CreateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, DictionaryImportRow row,
         long staffId, CancellationToken cancellationToken)

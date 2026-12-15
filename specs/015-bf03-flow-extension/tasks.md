@@ -6,7 +6,7 @@ Sau mỗi task: Codex commit trên nhánh `015-bf03-flow-extension` (không push
 
 ## Bước 1 · Nạp dữ liệu (S62)
 
-- [ ] T001. X01 kiểm thử tệp, X02 lịch sử các lần nhập, X03 chi tiết một lần nhập, X04 xuất CSV.
+- [x] T001. X01 kiểm thử tệp, X02 lịch sử các lần nhập, X03 chi tiết một lần nhập, X04 xuất CSV.
   - Backend: `DictionaryManageController.cs`, `PostgresDictionaryStore.Import.cs`; interface trong `Komorebi.Application/Dictionary/`.
   - Test: X01 CSDL không đổi sau khi gọi; X03 trả đúng các dòng của lần nhập; X04 xuất rồi `DictionaryImportFile.Parse` đọc lại đúng; 401/403 cho 3 endpoint mới.
   - Giao diện `DictionaryImportPage.jsx`: nút "Kiểm thử tệp" cạnh "Nhập tệp" (cùng biểu mẫu, cùng báo cáo, ghi rõ "Chưa ghi gì vào từ điển"); bảng "Các lần nhập" bấm một dòng để xem chi tiết; khối "Xuất CSV" chọn cấp và chủ đề.
@@ -72,6 +72,7 @@ Sau mỗi task: Codex commit trên nhánh `015-bf03-flow-extension` (không push
 
 | Task | Commit | Đã kiểm | Ghi chú |
 |---|---|---|---|
+| T001 | Commit chứa dòng này: `feat(bf03): complete dictionary import preview history and export` | Ponytail review: không có Must fix/Should fix; lint PASS (142 tệp); check:architecture PASS (124 module); npm test PASS (86/86); vite build PASS; git diff --check PASS | Đã viết 3 DatabaseFact: rollback và báo cáo tương đương; thời điểm lịch sử trả đúng thay đổi; CSV đọc lại đúng, loại GRAMMAR. Thêm kiểm metadata 401/403 và đầu vào API. Chưa chạy dotnet test, không chạy dotnet build theo yêu cầu; chưa kiểm tay giao diện. Vite cảnh báo bundle chính 573 kB. |
 
 ## Escape Hatch
 

@@ -33,6 +33,11 @@ paths:
                   type: string
                   format: binary
                   description: CSV UTF-8 có dòng tiêu đề, hoặc JSON là mảng object cùng tên cột. Tối đa 2 MB, 2.000 dòng.
+      parameters:
+        - in: query
+          name: dry_run
+          schema: { type: boolean, default: false }
+          description: Kiểm thử và rollback toàn bộ giao dịch, không ghi dữ liệu.
       responses:
         '200':
           description: Báo cáo nhập
@@ -40,6 +45,57 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ImportReport' }
         '400': { $ref: '#/components/responses/InvalidImportFile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+    get:
+      tags: [DictionaryManage]
+      operationId: listDictionaryImports
+      summary: Lịch sử 20 lần nhập gần nhất
+      responses:
+        '200':
+          description: Các lần nhập, mới nhất trước
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportSummaryList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/dictionary/manage/imports/changes:
+    get:
+      tags: [DictionaryManage]
+      operationId: listDictionaryImportChanges
+      summary: Chi tiết một lần nhập theo thời điểm chính xác
+      parameters:
+        - in: query
+          name: at
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Các trường đã đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportChangeList' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/dictionary/manage/exports:
+    get:
+      tags: [DictionaryManage]
+      operationId: exportDictionaryCsv
+      summary: Xuất CSV theo cấp và chủ đề
+      parameters:
+        - { in: query, name: level, required: true, schema: { type: string, enum: [N5, N4] } }
+        - { in: query, name: topic_id, schema: { type: string } }
+      responses:
+        '200':
+          description: CSV UTF-8 cùng định dạng nhập
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -281,6 +337,37 @@ components:
         failed:
           type: array
           items: { $ref: '#/components/schemas/ImportRowError' }
+    ImportSummaryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [imported_at, imported_by, item_count, field_count]
+            properties:
+              imported_at: { type: string, format: date-time }
+              imported_by: { type: string }
+              item_count: { type: integer }
+              field_count: { type: integer }
+    ImportChangeList:
+      type: object
+      required: [imported_at, items]
+      properties:
+        imported_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, item_text, field_name]
+            properties:
+              item_id: { $ref: '#/components/schemas/Id' }
+              item_text: { type: string }
+              field_name: { type: string }
+              old_value: { type: string, nullable: true }
+              new_value: { type: string, nullable: true }
     ImportRowError:
       type: object
       required: [row, error_code, message]

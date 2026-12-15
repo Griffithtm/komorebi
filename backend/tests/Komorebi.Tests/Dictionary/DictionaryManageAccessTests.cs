@@ -2,6 +2,7 @@ using System.Reflection;
 using Komorebi.Api.Common;
 using Komorebi.Api.Dictionary;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Xunit;
 
@@ -20,8 +21,17 @@ public sealed class DictionaryManageAccessTests
 
         Assert.Contains(rules, rule => rule.Policy == "ActiveAccount");   // AccountSession.ActivePolicy: thiếu phiên → 401
         Assert.Contains(rules, rule => rule.Roles == "CONTENT_MANAGER");               // sai vai trò → 403
-        Assert.Equal(7, endpoints.Count);   // thêm endpoint thì đếm lại và thêm ca vào bằng chứng T005
+        Assert.Equal(10, endpoints.Count);
+        Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportHistory));
+        Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportChanges));
+        Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Export));
         Assert.All(endpoints, endpoint => Assert.Null(endpoint.GetCustomAttribute<AllowAnonymousAttribute>()));
+        foreach (var name in new[] { nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export) })
+        {
+            var responses = controller.GetMethod(name)!.GetCustomAttributes<ProducesResponseTypeAttribute>().Select(response => response.StatusCode);
+            Assert.Contains(401, responses);
+            Assert.Contains(403, responses);
+        }
     }
 
     // Controller không có tầng CSDL (null): các ca này phải bị chặn trước khi chạm tới nó.
@@ -29,6 +39,8 @@ public sealed class DictionaryManageAccessTests
 
     public static TheoryData<string, Func<Task>> InvalidRequests => new()
     {
+        { "INVALID_DICTIONARY_EDIT", () => Controller.ImportChanges(null, default) },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.Export("N3", null, default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest("   ", "N5"), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest(new string('a', 101), "N5"), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest("Gia đình", "N3"), default) },

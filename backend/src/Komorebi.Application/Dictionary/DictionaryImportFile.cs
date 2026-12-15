@@ -245,4 +245,11 @@ public sealed class InvalidImportFileException(string message) : Exception(messa
 public interface IDictionaryImport
 {
     Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken);
+    Task<DictionaryImportReport> DryRunAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryImportSummary>> ListImportsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryImportChange>> ListImportChangesAsync(DateTimeOffset importedAt, CancellationToken cancellationToken);
+    Task<string> ExportCsvAsync(string level, long? topicId, CancellationToken cancellationToken);
 }
+
+public sealed record DictionaryImportSummary(DateTimeOffset ImportedAt, string ImportedBy, int ItemCount, int FieldCount);
+public sealed record DictionaryImportChange(string ItemId, string ItemText, string FieldName, string? OldValue, string? NewValue);
