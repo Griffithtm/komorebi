@@ -1280,7 +1280,7 @@ public sealed class DictionaryImportDatabaseTests
             INSERT INTO item_change (item_id, field_name, old_value, new_value, change_source, changed_by, changed_at)
             SELECT @item, 'MEANING_EN', 'old', n::text,
                    CASE WHEN n % 2 = 0 THEN 'MANUAL' ELSE 'IMPORT' END, @staff, now() + (n % 3) * interval '1 microsecond'
-            FROM generate_series(1, 24) AS series(n) ORDER BY n;
+            FROM generate_series(1, 24) AS series(n) ORDER BY series.n;
             INSERT INTO item_change (item_id, field_name, old_value, new_value, change_source, changed_by)
             VALUES (@item, 'MEANING_EN', 'old', 'other', 'MANUAL', @other)
             """, staff, new NpgsqlParameter("item", item), new NpgsqlParameter("other", other));
