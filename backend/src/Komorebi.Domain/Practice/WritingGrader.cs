@@ -5,7 +5,7 @@ public sealed record WritingGrade(bool Complete, int StrokeErrorCount, bool Used
 
 public static class WritingGrader
 {
-    public const string Version = "writing-mouse-v1-candidate";
+    public const string Version = "writing-mouse-v2-candidate";
     private static double Distance(double[] a, double[] b) => Math.Sqrt(Math.Pow(a[0] - b[0], 2) + Math.Pow(a[1] - b[1], 2));
     private static double Length(double[][] p) => p.Skip(1).Select((v, i) => Distance(p[i], v)).Sum();
     public static double[][] Resample(double[][] points)
@@ -43,7 +43,7 @@ public static class WritingGrader
             var magnitude = Math.Sqrt(ax * ax + ay * ay) * Math.Sqrt(bx * bx + by * by);
             if (magnitude > 1e-12) { direction += (ax * bx + ay * by) / magnitude; segments++; }
         }
-        return ratio >= .3 && ratio <= 1.8 && segments > 0 && direction / segments >= .5 &&
+        return ratio >= .5 && ratio <= 1.8 && segments > 0 && direction / segments >= .5 &&
             Distance(expected[0], actual[0]) / Math.Sqrt(2) <= .18 &&
             Distance(expected[^1], actual[^1]) / Math.Sqrt(2) <= .18 && Mean(expected, actual) <= .12;
     }

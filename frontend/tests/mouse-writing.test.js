@@ -1,9 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { isWritingMouse, writingInput, writingPoint } from '../src/features/practice/model/mouseWriting.js'
-import { gradeAttempt } from '../src/features/practice/model/writingGrader.js'
+import { isWritingMouse, writingInput, writingPoint, writingRequestPoints, finishWritingPoints } from '../src/features/practice/model/mouseWriting.js'
+import { gradeAttempt, acceptsStroke } from '../src/features/practice/model/writingGrader.js'
 import { readWritingReference, saveWritingAttempt } from '../src/features/practice/api/writingApi.js'
+
+test('stationary pointer up at the point limit remains an ignored tap without resampling failure', () => {
+  assert.deepEqual(finishWritingPoints(Array.from({ length: 256 }, () => [.5, .5]), [.5, .5]), [[.5, .5], [.5, .5]])
+})
+
+test('raw collector trace becomes bounded request without altering source or losing endpoints', () => {
+  for (const count of [2, 256, 257, 273, 1024]) {
+    const raw = Array.from({ length: count }, (_, i) => [i / (count - 1), .5])
+    const before = JSON.stringify(raw), result = writingRequestPoints(raw)
+    assert.ok(result.length >= 2 && result.length <= 256)
+    assert.deepEqual(result[0], raw[0])
+    assert.deepEqual(result.at(-1), raw.at(-1))
+    assert.equal(JSON.stringify(raw), before)
+    assert.equal(gradeAttempt([[[0, .5], [1, .5]]], [{ type: 'STROKE', points: result }]).is_passed, true)
+  }
+})
+
+test('all bundled KanjiVG strokes preserve canonical travel and reject reverse and tiny paths', () => {
+  const resources = JSON.parse(readFileSync(new URL('../../backend/src/Komorebi.Infrastructure/Practice/writing-references.json', import.meta.url)))
+  assert.equal(Object.keys(resources).length, 212)
+  for (const [key, strokes] of Object.entries(resources)) {
+    assert.equal(gradeAttempt(strokes, strokes.map((points) => ({ type: 'STROKE', points }))).is_passed, true, key)
+    for (const stroke of strokes) {
+      assert.equal(acceptsStroke(stroke, stroke), true, key)
+      assert.equal(acceptsStroke(stroke, stroke.toReversed()), false, key)
+      const anchor = stroke[0]
+      assert.equal(acceptsStroke(stroke, stroke.map((p) => p.map((v, k) => anchor[k] + (v - anchor[k]) * .05))), false, key)
+    }
+  }
+})
 
 test('only primary left mouse starts writing; coordinates use the whole board', () => {
   const mouse = { pointerType: 'mouse', isPrimary: true, button: 0 }

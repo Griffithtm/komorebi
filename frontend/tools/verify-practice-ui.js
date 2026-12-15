@@ -300,7 +300,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     } finally { globalThis.matchMedia = originalMatchMedia }
   })
   const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
-    grader_version: 'writing-mouse-v1-candidate', strokes: [{ index: 0,
+    grader_version: 'writing-mouse-v2-candidate', strokes: [{ index: 0,
       points: Array.from({ length: 32 }, (_, i) => [.1 + .7 * i / 31, .5]) }] }
   async function mountWriting(role) {
     history.replaceState(null, '', '?item_id=42')

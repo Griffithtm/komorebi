@@ -32,6 +32,36 @@ public sealed class WritingTests
         }
     }
     [Fact]
+    public void AllBundledKanjiVgStrokesRejectReverseAndTinyPaths()
+    {
+        var resources = JsonSerializer.Deserialize<Dictionary<string, double[][][]>>(File.ReadAllText(Path.Combine(Root(),
+            "backend/src/Komorebi.Infrastructure/Practice/writing-references.json")))!;
+        Assert.Equal(212, resources.Count);
+        foreach (var strokes in resources.Values)
+        {
+            Assert.True(WritingGrader.Grade(strokes, strokes.Select(p => new WritingEvent("STROKE", p)).ToArray(), "RECALL").IsPassed);
+            foreach (var stroke in strokes)
+            {
+                Assert.True(WritingGrader.Accepts(stroke, stroke));
+                Assert.False(WritingGrader.Accepts(stroke, stroke.Reverse().ToArray()));
+                Assert.False(WritingGrader.Accepts(stroke, stroke.Select(p => new[] {
+                    stroke[0][0] + (p[0] - stroke[0][0]) * .05,
+                    stroke[0][1] + (p[1] - stroke[0][1]) * .05 }).ToArray()));
+            }
+        }
+    }
+
+    [Fact]
+    public void V2LengthPolicyRejectsShortLongAndReversedStrokes()
+    {
+        double[][] reference = [[.1, .4], [.5, .4]];
+        Assert.False(WritingGrader.Accepts(reference, [[.1, .4], [.296, .4]]));
+        Assert.True(WritingGrader.Accepts(reference, [[.1, .4], [.304, .4]]));
+        Assert.False(WritingGrader.Accepts(reference, [[.1, .4], [.824, .4]]));
+        Assert.False(WritingGrader.Accepts(reference, reference.Reverse().ToArray()));
+    }
+
+    [Fact]
     public void EventsAfterCompletionAndZeroLengthCannotBeGraded()
     {
         double[][] stroke = [[.1, .1], [.8, .1]];
