@@ -26,7 +26,7 @@ export function PublishedGrammarPage({ href, settings }) {
   }, [selected])
 
   return (
-    <div className={styles.flow}>
+    <div className={styles.flow + ' ' + styles.grammarPage}>
       <header className={styles.heading}>
         <h1>Gỡ từng nút ngữ pháp</h1>
         <p className={styles.muted}>Xem bài học, làm bài tập và theo dõi hạn ôn.</p>

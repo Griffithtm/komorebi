@@ -17,7 +17,7 @@ export function PublishedExamCatalogPage({ href }) {
   const items = model.items?.filter((item) => (item.title + ' ' + item.level).toLocaleLowerCase('vi').includes(query))
 
   if (exam) return (
-    <div className={styles.shell}>
+    <div className={styles.shell + ' ' + styles.catalogPage}>
       <header className={styles.titleRow}>
         <h1>{exam.title}</h1>
         <Button variant="secondary" onClick={() => setExam(null)} disabled={busy}>Về kho đề</Button>
@@ -56,7 +56,7 @@ export function PublishedExamCatalogPage({ href }) {
   )
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell + ' ' + styles.catalogPage}>
       <header className={styles.titleRow}>
         <div className={styles.heading}>
           <h1>Đo một bước tiến</h1>

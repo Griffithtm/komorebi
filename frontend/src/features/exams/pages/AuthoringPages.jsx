@@ -33,7 +33,7 @@ export function AuthoringPages({ screen, href }) {
   }
   const Page = screen === 'grammar-editor' ? GrammarEditor
     : screen === 'question-bank' ? QuestionBank : ExamEditor
-  return <div className={styles.shell}>
+  return <div className={styles.shell + ' ' + styles.authoring}>
     <header className={styles.heading}><h1>{title}</h1></header>
     {model.message && <p role={model.message.success ? 'status' : 'alert'}>{model.message.text}</p>}
     <Page model={model} href={href} />
