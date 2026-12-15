@@ -932,6 +932,92 @@ public sealed class DictionaryImportDatabaseTests
         }
     }
 
+    // BR-13, NFR-06: hạn Việt Nam chỉ lấy mastery của người xem, không lấy mục chưa học.
+    [DatabaseFact]
+    public async Task DueFilterUsesVietnamDateAndOnlyCurrentLearner()
+    {
+        var ids = new List<long>();
+        var learner = await LearnerIdAsync();
+        var other = await StaffIdAsync();
+        var prefix = "due-filter-" + Guid.NewGuid().ToString("N");
+        var topic = await TopicFixtureAsync("Thử đến hạn");
+        try
+        {
+            for (var index = 0; index < 4; index++) ids.Add(await DictionaryFixtureAsync("WORD", prefix + index, "N4"));
+            await ScalarAsync("""
+                UPDATE study_item SET topic_id = @topic WHERE item_id = ANY(@ids);
+                INSERT INTO mastery (learner_id, item_id, mastery_level, due_on)
+                VALUES (@learner, @past, 1, vn_date(now()) - 1), (@learner, @today, 3, vn_date(now())),
+                       (@learner, @future, 4, vn_date(now()) + 1), (@other, @future, 2, vn_date(now()) - 1),
+                       (@other, @unlearned, 5, vn_date(now()))
+                """, null, new NpgsqlParameter("topic", topic), new NpgsqlParameter("ids", ids.ToArray()),
+                new NpgsqlParameter("learner", learner), new NpgsqlParameter("other", other), new NpgsqlParameter("past", ids[0]),
+                new NpgsqlParameter("today", ids[1]), new NpgsqlParameter("future", ids[2]), new NpgsqlParameter("unlearned", ids[3]));
+            var reader = Service<IPublicDictionaryReader>();
+            // NFR-06: buộc ngày phiên CSDL khác Việt Nam để current_date không thể qua test nhờ trùng ngày.
+            var timezone = (string)(await ScalarAsync("""
+                SELECT CASE WHEN (now() AT TIME ZONE 'Etc/GMT+12')::date <> vn_date(now())
+                       THEN 'Etc/GMT+12' ELSE 'Pacific/Kiritimati' END
+                """))!;
+            var settings = new NpgsqlConnectionStringBuilder(ConnectionString);
+            settings["Timezone"] = timezone;
+            using var provider = new ServiceCollection().AddDictionary(settings.ConnectionString).BuildServiceProvider();
+            reader = provider.GetRequiredService<IPublicDictionaryReader>();
+            var filter = new DictionaryFilter(prefix, "WORD", "N4", topic, 100, 0, learner, Due: true);
+            Assert.Equal(ids.Take(2).Select(id => id.ToString()), (await reader.SearchAsync(filter, default)).Items.Select(item => item.Id));
+            Assert.Equal(ids.Skip(2).Select(id => id.ToString()), (await reader.SearchAsync(filter with { LearnerId = other }, default)).Items.Select(item => item.Id));
+            Assert.Empty((await reader.SearchAsync(filter with { Mastery = "NEW" }, default)).Items);
+            Assert.Empty((await reader.SearchAsync(filter with { Mastery = "MASTERED" }, default)).Items);
+            Assert.Equal(4, (await reader.SearchAsync(filter with { Due = false }, default)).Items.Count);
+            Assert.Equal(true, await ScalarAsync("""
+                SET TIME ZONE 'UTC';
+                SELECT vn_date('2026-12-15 16:59:59+00'::timestamptz) = DATE '2026-12-15'
+                   AND vn_date('2026-12-15 17:00:00+00'::timestamptz) = DATE '2026-12-16'
+                """));
+        }
+        finally
+        {
+            try { await DeleteDictionaryFixturesAsync(ids); }
+            finally { await ScalarAsync("DELETE FROM topic WHERE topic_id = @id", null, new NpgsqlParameter("id", topic)); }
+        }
+    }
+
+    // BR-18: tiến độ làm tròn xuống và không ghép mức của người khác.
+    [DatabaseFact]
+    public async Task LevelProgressAlwaysReturnsBothLevelsAndFloorsPersonalPercent()
+    {
+        var ids = new List<long>();
+        var learner = await LearnerIdAsync();
+        var other = await StaffIdAsync();
+        var reader = Service<IPublicDictionaryReader>();
+        var baseline = await reader.ProgressAsync(learner, default);
+        var otherBaseline = await reader.ProgressAsync(other, default);
+        try
+        {
+            for (var index = 0; index < 3; index++) ids.Add(await DictionaryFixtureAsync("WORD", "progress-" + Guid.NewGuid().ToString("N"), "N4"));
+            await ScalarAsync("""
+                INSERT INTO mastery (learner_id, item_id, mastery_level, due_on)
+                VALUES (@learner, @first, 4, vn_date(now())), (@learner, @second, 3, vn_date(now())),
+                       (@other, @second, 5, vn_date(now())), (@other, @third, 5, vn_date(now()))
+                """, null, new NpgsqlParameter("learner", learner), new NpgsqlParameter("other", other),
+                new NpgsqlParameter("first", ids[0]), new NpgsqlParameter("second", ids[1]), new NpgsqlParameter("third", ids[2]));
+            var progress = await reader.ProgressAsync(learner, default);
+            Assert.Equal(new[] { "N5", "N4" }, progress.Select(item => item.Level));
+            Assert.Equal(baseline[0], progress[0]);
+            var n4 = progress[1];
+            Assert.Equal((baseline[1].ItemCount + 3, baseline[1].MasteredCount + 1), (n4.ItemCount, n4.MasteredCount));
+            Assert.Equal((int)Math.Floor(100m * n4.MasteredCount / n4.ItemCount), n4.Percent);
+            var otherProgress = (await reader.ProgressAsync(other, default))[1];
+            Assert.Equal(otherBaseline[1].MasteredCount + 2, otherProgress.MasteredCount);
+            Assert.Equal((int)Math.Floor(100m * otherProgress.MasteredCount / otherProgress.ItemCount), otherProgress.Percent);
+            Assert.All(await reader.ProgressAsync(long.MaxValue, default), item => Assert.Equal((0, 0), (item.MasteredCount, item.Percent)));
+        }
+        finally
+        {
+            await DeleteDictionaryFixturesAsync(ids);
+        }
+    }
+
     // BR-12: dữ liệu nền không có lịch sử, mỗi mã được giữ để dọn trong finally.
     private static async Task<long> DictionaryFixtureAsync(string kind, string text, string level, string? radical = null, int? strokes = null) =>
         (long)(await ScalarAsync("""

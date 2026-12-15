@@ -22,6 +22,9 @@ export function loadDictionary(path, signal) {
   return httpClient(path, { signal })
 }
 
+// BR-18: chỉ tải khi người học đã đăng nhập để không gửi yêu cầu Guest.
+export const dictionaryProgressPath = basePath + '/progress'
+
 export const dictionaryReportsPath = `${basePath}/reports`
 export const dictionaryReviewQueuePath = `${dictionaryReportsPath}/review`
 

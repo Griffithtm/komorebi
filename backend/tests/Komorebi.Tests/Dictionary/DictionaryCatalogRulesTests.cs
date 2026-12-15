@@ -77,6 +77,10 @@ public sealed class DictionaryCatalogRulesTests
 
     // BR-18: Guest bị chặn trước truy vấn, kể cả tham số không hợp lệ.
     [Theory]
+    [InlineData("?due=true")]
+    [InlineData("?due=false")]
+    [InlineData("?due=")]
+    [InlineData("?due=BAD")]
     [InlineData("?mastery=NEW")]
     [InlineData("?mastery=")]
     [InlineData("?mastery=BAD")]
@@ -89,6 +93,11 @@ public sealed class DictionaryCatalogRulesTests
 
     // BR-12, BR-18: các biên và giá trị enum được kiểm trước khi vào CSDL.
     [Theory]
+    [InlineData("?due=false")]
+    [InlineData("?due=1")]
+    [InlineData("?due=True")]
+    [InlineData("?due=")]
+    [InlineData("?due=true&due=true")]
     [InlineData("?stroke_count=0")]
     [InlineData("?stroke_count=31")]
     [InlineData("?stroke_count=1.5")]
@@ -118,9 +127,25 @@ public sealed class DictionaryCatalogRulesTests
         var controller = new DictionaryController(reader, NullLogger<DictionaryController>.Instance) {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Learner } }
         };
-        controller.Request.QueryString = new QueryString("?radical=木&stroke_count=" + strokes + "&mastery=" + mastery);
+        controller.Request.QueryString = new QueryString("?radical=木&stroke_count=" + strokes + "&mastery=" + mastery + "&due=true");
         Assert.IsType<OkObjectResult>(await controller.Search(default));
+        Assert.True(reader.LastFilter!.Due);
         Assert.Equal(("木", (int?)strokes, mastery, (long?)7), (reader.LastFilter!.Radical, reader.LastFilter.StrokeCount, reader.LastFilter.Mastery, reader.LastFilter.LearnerId));
+    }
+
+    // BR-18: tiến độ là dữ liệu cá nhân, không truy vấn trước khi Guest đăng nhập.
+    [Fact]
+    public async Task GuestCannotReadProgress()
+    {
+        Assert.IsType<UnauthorizedObjectResult>(await Controller(Guest).Progress(default));
+        var reader = new FakeReader("WORD");
+        var controller = new DictionaryController(reader, NullLogger<DictionaryController>.Instance) {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Learner } }
+        };
+        var result = Assert.IsType<DictionaryProgressList>(Assert.IsType<OkObjectResult>(await controller.Progress(default)).Value);
+        Assert.Equal((long?)7, reader.LastProgressLearnerId);
+        Assert.Equal(new[] { "N5", "N4" }, result.Items.Select(item => item.Level));
+        Assert.All(result.Items, item => Assert.Equal((0, 0, 0), (item.ItemCount, item.MasteredCount, item.Percent)));
     }
 
     private static DictionaryController Controller(ClaimsPrincipal user, string kind = "KANJI") =>
@@ -131,6 +156,12 @@ public sealed class DictionaryCatalogRulesTests
 
     private sealed class FakeReader(string kind) : IPublicDictionaryReader
     {
+        public long? LastProgressLearnerId { get; private set; }
+        public Task<IReadOnlyList<DictionaryLevelProgress>> ProgressAsync(long learnerId, CancellationToken cancellationToken)
+        {
+            LastProgressLearnerId = learnerId;
+            return Task.FromResult<IReadOnlyList<DictionaryLevelProgress>>([new DictionaryLevelProgress("N5", 0, 0, 0), new DictionaryLevelProgress("N4", 0, 0, 0)]);
+        }
         public DictionaryFilter? LastFilter { get; private set; }
 
         public Task<DictionaryPage> SearchAsync(DictionaryFilter filter, CancellationToken cancellationToken)

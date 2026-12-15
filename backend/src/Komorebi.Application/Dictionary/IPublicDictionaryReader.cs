@@ -6,12 +6,15 @@ namespace Komorebi.Application.Dictionary;
 /// </summary>
 public interface IPublicDictionaryReader
 {
+    // BR-18: trả đủ N5/N4 và chỉ tính tiến độ của người xem.
+    Task<IReadOnlyList<DictionaryLevelProgress>> ProgressAsync(long learnerId, CancellationToken cancellationToken);
     Task<DictionaryPage> SearchAsync(DictionaryFilter filter, CancellationToken cancellationToken);
     Task<DictionaryDetail?> GetAsync(long id, long? learnerId, CancellationToken cancellationToken);
     Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken);
 }
 
-public sealed record DictionaryFilter(string? Query, string? Kind, string? Level, long? TopicId, int Limit, int Offset, long? LearnerId, bool? Verified = null, string? ExampleSource = null, bool WithoutTopic = false, string? Radical = null, int? StrokeCount = null, string? Mastery = null);
+public sealed record DictionaryFilter(string? Query, string? Kind, string? Level, long? TopicId, int Limit, int Offset, long? LearnerId, bool? Verified = null, string? ExampleSource = null, bool WithoutTopic = false, string? Radical = null, int? StrokeCount = null, string? Mastery = null, bool Due = false);
+public sealed record DictionaryLevelProgress(string Level, int ItemCount, int MasteredCount, int Percent);
 public sealed record DictionaryPage(IReadOnlyList<DictionaryItem> Items, bool HasMore);
 public sealed record DictionaryItem(string Id, string Kind, string Text, string Level, string? Reading,
     string? MeaningVi, bool MeaningViVerified, int? MasteryLevel);

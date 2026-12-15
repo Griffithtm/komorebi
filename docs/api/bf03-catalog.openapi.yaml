@@ -50,6 +50,10 @@ paths:
           name: stroke_count
           schema: { type: integer, minimum: 1, maximum: 30 }
         - in: query
+          name: due
+          schema: { type: boolean, enum: [true] }
+          description: Chỉ nhận true; chỉ lấy mastery của người hiện tại có due_on <= vn_date(now()). Guest gửi tham số này trả 401, kể cả giá trị sai.
+        - in: query
           name: mastery
           schema: { type: string, enum: [NEW, LEARNING, MASTERED] }
           description: Chỉ mức thuộc của Learner/Teacher hiện tại. Guest gửi tham số này trả 401. Không có dòng là NEW, mức 1–3 LEARNING, mức 4–5 MASTERED.
@@ -72,7 +76,7 @@ paths:
                   has_more: { type: boolean }
         '400': { $ref: '#/components/responses/InvalidFilter' }
         '401':
-          description: AUTHENTICATION_REQUIRED. Cần đăng nhập để lọc trạng thái thuộc.
+          description: AUTHENTICATION_REQUIRED. Cần đăng nhập để lọc trạng thái thuộc hoặc đến hạn.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -131,6 +135,39 @@ paths:
                     allOf:
                       - $ref: '#/components/schemas/Id'
         '400': { $ref: '#/components/responses/InvalidFilter' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+  /api/v1/dictionary/progress:
+    get:
+      tags: [Catalog]
+      operationId: dictionaryProgress
+      summary: Tiến độ KANJI và WORD của người đang đăng nhập theo cấp
+      description: Luôn trả N5 rồi N4; phần trăm làm tròn xuống, cấp rỗng là 0%. Chỉ tính mastery của chính người xem.
+      responses:
+        '200':
+          description: Tiến độ đủ hai cấp, kể cả chưa có mục hoặc mastery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    minItems: 2
+                    maxItems: 2
+                    items:
+                      type: object
+                      required: [level, item_count, mastered_count, percent]
+                      properties:
+                        level: { $ref: '#/components/schemas/Level' }
+                        item_count: { type: integer, minimum: 0 }
+                        mastered_count: { type: integer, minimum: 0 }
+                        percent: { type: integer, minimum: 0, maximum: 100 }
+        '401':
+          description: AUTHENTICATION_REQUIRED. Guest cần đăng nhập.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/CatalogUnavailable' }
 components:
   parameters:

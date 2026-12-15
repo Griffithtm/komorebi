@@ -22,8 +22,8 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
     public async Task<IActionResult> Search(CancellationToken cancellationToken)
     {
         // BR-18: Guest không được gửi bộ lọc cá nhân, kể cả giá trị sai hoặc rỗng.
-        if (Request.Query.ContainsKey("mastery") && User.Identity?.IsAuthenticated != true)
-            return Unauthorized(Error("AUTHENTICATION_REQUIRED", "Đăng nhập để lọc trạng thái thuộc."));
+        if ((Request.Query.ContainsKey("mastery") || Request.Query.ContainsKey("due")) && User.Identity?.IsAuthenticated != true)
+            return Unauthorized(Error("AUTHENTICATION_REQUIRED", "Đăng nhập để lọc trạng thái thuộc hoặc mục đến hạn."));
         if (!ReadSingle("q", out var query) || query?.Length > 100 || query?.Any(char.IsControl) == true ||
             !ReadSingle("kind", out var kind) || kind is not (null or "KANJI" or "WORD") ||
             !ReadLevel(out var level) || !ReadSingle("topic_id", out var topicId) ||
@@ -32,6 +32,7 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
             !ReadSingle("example_source", out var exampleSource) || exampleSource is not (null or "TATOEBA" or "SELF" or "AI_ASSISTED") ||
             !ReadSingle("radical", out var radical) || radical is { Length: < 1 or > 10 } || radical?.Any(char.IsControl) == true || string.IsNullOrWhiteSpace(radical) && radical is not null ||
             !ReadSingle("stroke_count", out var strokes) || strokes is not null && (!int.TryParse(strokes, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count is < 1 or > 30) ||
+            !ReadSingle("due", out var due) || due is not (null or "true") ||
             !ReadSingle("mastery", out var mastery) || mastery is not (null or "NEW" or "LEARNING" or "MASTERED") ||
             !ReadNumber("limit", 30, 1, 100, out var limit) || !ReadNumber("offset", 0, 0, int.MaxValue, out var offset))
             return InvalidFilter();
@@ -45,7 +46,7 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
 
         var search = string.IsNullOrWhiteSpace(query) ? null : query.Trim().Normalize(NormalizationForm.FormKC);
         return await ReadAsync(async () => Ok(await reader.SearchAsync(new DictionaryFilter(search, kind, level,
-            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource, withoutTopic == "true", radical, strokes is null ? null : int.Parse(strokes, CultureInfo.InvariantCulture), mastery), cancellationToken)));
+            topic, limit, offset, LearnerId(), verified is null ? null : verified == "true", exampleSource, withoutTopic == "true", radical, strokes is null ? null : int.Parse(strokes, CultureInfo.InvariantCulture), mastery, due == "true"), cancellationToken)));
     }
 
     [HttpGet("items/{item_id}")]
@@ -82,6 +83,19 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
             var suggested = topics.FirstOrDefault(topic => topic.ItemCount > 0 && topic.MasteredPercent < 100);
             return Ok(new DictionaryTopicList(topics, suggested?.Id));
         });
+    }
+
+    // BR-18: chỉ trả tiến độ của người đang đăng nhập; AllowAnonymous trên controller nên kiểm tại action.
+    [HttpGet("progress")]
+    [ProducesResponseType<DictionaryProgressList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Progress(CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true)
+            return Unauthorized(Error("AUTHENTICATION_REQUIRED", "Đăng nhập để xem tiến độ."));
+        Response.Headers.CacheControl = "no-store";
+        return await ReadAsync(async () => Ok(new DictionaryProgressList(await reader.ProgressAsync(AccountSession.UserId(User), cancellationToken))));
     }
 
     // Người học đang đăng nhập (cùng vai trò với chính sách LearnerAccess); Guest và nhân viên không có mức thuộc.
@@ -127,4 +141,5 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
     }
 }
 
+public sealed record DictionaryProgressList(IReadOnlyList<DictionaryLevelProgress> Items);
 public sealed record DictionaryTopicList(IReadOnlyList<DictionaryTopic> Items, string? SuggestedTopicId = null);

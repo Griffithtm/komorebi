@@ -25,6 +25,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
             FROM public.study_item AS item
             LEFT JOIN public.mastery AS learned ON learned.item_id = item.item_id AND learned.learner_id = @learner
             WHERE item.item_type IN ('KANJI', 'WORD')
+              AND (NOT @due OR learned.due_on <= public.vn_date(now()))
               AND (@radical IS NULL OR item.radical = @radical)
               AND (@strokes IS NULL OR item.stroke_count = @strokes)
               AND (@mastery IS NULL OR (@mastery = 'NEW' AND learned.item_id IS NULL)
@@ -51,6 +52,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         await using var command = Command(connection, sql.Replace("{{ItemColumns}}", ItemColumns));
         var hiragana = filter.Query is null ? null : KanaSearch.Hiragana(filter.Query);
         Parameter(command, "q", NpgsqlDbType.Text, filter.Query);
+        Parameter(command, "due", NpgsqlDbType.Boolean, filter.Due);
         Parameter(command, "radical", NpgsqlDbType.Text, filter.Radical);
         Parameter(command, "strokes", NpgsqlDbType.Integer, filter.StrokeCount);
         Parameter(command, "mastery", NpgsqlDbType.Text, filter.Mastery);
@@ -103,6 +105,30 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
                 KanjiParts = await KanjiPartsAsync(connection, detail.Item.Text, cancellationToken) }
             : detail with { RelatedWords = await RelatedWordsAsync(connection, id, detail.Item.Text, learnerId, cancellationToken) };
     }, cancellationToken);
+
+    // BR-18: một câu nhóm cả hai cấp, nullif/coalesce giữ cấp rỗng ở 0% mà không chia cho 0.
+    public Task<IReadOnlyList<DictionaryLevelProgress>> ProgressAsync(long learnerId, CancellationToken cancellationToken) =>
+        ReadAsync<IReadOnlyList<DictionaryLevelProgress>>(async connection =>
+        {
+            const string sql = """
+                SELECT levels.code, count(item.item_id)::integer,
+                       count(learned.item_id) FILTER (WHERE learned.mastery_level >= 4)::integer,
+                       coalesce((count(learned.item_id) FILTER (WHERE learned.mastery_level >= 4) * 100
+                                 / nullif(count(item.item_id), 0)), 0)::integer
+                FROM (VALUES ('N5', 1), ('N4', 2)) AS levels(code, position)
+                LEFT JOIN public.study_item AS item ON item.level_code = levels.code AND item.item_type IN ('KANJI', 'WORD')
+                LEFT JOIN public.mastery AS learned ON learned.item_id = item.item_id AND learned.learner_id = @learner
+                GROUP BY levels.code, levels.position
+                ORDER BY levels.position
+                """;
+            await using var command = Command(connection, sql);
+            Parameter(command, "learner", NpgsqlDbType.Bigint, learnerId);
+            await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+            var result = new List<DictionaryLevelProgress>();
+            while (await rows.ReadAsync(cancellationToken))
+                result.Add(new DictionaryLevelProgress(rows.GetString(0), rows.GetInt32(1), rows.GetInt32(2), rows.GetInt32(3)));
+            return result;
+        }, cancellationToken);
 
     public Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken) =>
         ReadAsync<IReadOnlyList<DictionaryTopic>>(async connection =>
