@@ -15,15 +15,17 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
 {
     [HttpGet]
     [Authorize(Policy = AccountSession.LearnerPolicy)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<DictionaryReportList>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public Task<IActionResult> Mine(CancellationToken cancellationToken)
     {
+        var status = ReadReportStatus();
         Response.Headers.CacheControl = "no-store";
         return WithStore(async () => Ok(new DictionaryReportList(
-            await reports.ListMineAsync(AccountSession.UserId(User), cancellationToken))));
+            await reports.ListMineAsync(AccountSession.UserId(User), cancellationToken, status))));
     }
 
     [HttpPost]
@@ -41,9 +43,8 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
     {
         // Gửi đúng một trong ba mã: item_id (kanji, từ, điểm ngữ pháp), question_id hoặc exam_id.
         string?[] targets = [request?.ItemId, request?.QuestionId, request?.ExamId];
-        var description = request?.Description?.Trim();
-        if (targets.Count(target => target is not null) != 1 || !TryReadId(targets.Single(target => target is not null), out _) ||
-            !IsValidText(description, 1000))
+        var description = ReportDescription(request?.Description);
+        if (targets.Count(target => target is not null) != 1 || !TryReadId(targets.Single(target => target is not null), out _))
             throw new ApiFailureException(400, "INVALID_REPORT_INPUT",
                 "Chọn đúng một nội dung cần báo lỗi và nhập mô tả lỗi từ 1 đến 1000 ký tự.");
 
@@ -54,6 +55,45 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
             return report is null
                 ? throw new ApiFailureException(404, "REPORT_TARGET_NOT_FOUND", "Không tìm thấy nội dung cần báo lỗi.")
                 : StatusCode(StatusCodes.Status201Created, report);
+        });
+    }
+
+    // BR-21: kiểm cùng luật mô tả như tạo, chủ sở hữu và trạng thái được khóa tại store.
+    [HttpPatch("{report_id}")]
+    [Authorize(Policy = AccountSession.LearnerPolicy)]
+    [Consumes("application/json")]
+    [ProducesResponseType<DictionaryReport>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> EditDescription([FromRoute(Name = "report_id")] string reportId,
+        [FromBody] EditDictionaryReportRequest? request, CancellationToken cancellationToken)
+    {
+        if (!TryReadId(reportId, out var id)) throw InvalidReport();
+        var description = ReportDescription(request?.Description);
+        return WithStore(async () => Ok(await reports.EditDescriptionAsync(id, AccountSession.UserId(User), description, cancellationToken) ?? throw ReportNotFound()));
+    }
+
+    // BR-21: xóa báo lỗi đang mở của người gửi, không dùng đường xử lý của biên tập viên.
+    [HttpDelete("{report_id}")]
+    [Authorize(Policy = AccountSession.LearnerPolicy)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> Withdraw([FromRoute(Name = "report_id")] string reportId, CancellationToken cancellationToken)
+    {
+        if (!TryReadId(reportId, out var id)) throw InvalidReport();
+        return WithStore(async () => {
+            if (!await reports.WithdrawAsync(id, AccountSession.UserId(User), cancellationToken)) throw ReportNotFound();
+            return NoContent();
         });
     }
 
@@ -114,6 +154,25 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
             correctedMeaning, cancellationToken) ?? throw ReportNotFound()));
     }
 
+    // BR-21: tạo và sửa dùng một đường trim, giới hạn và kiểm ký tự điều khiển.
+    private static string ReportDescription(string? value)
+    {
+        var description = value?.Trim();
+        return IsValidText(description, 1000) ? description! : throw InvalidReport();
+    }
+
+    // BR-21: không gửi status giữ hành vi xem mọi báo lỗi của mình.
+    private string? ReadReportStatus()
+    {
+        var values = Request.Query["status"];
+        if (values.Count == 0) return null;
+        if (values.Count != 1 || values[0] is not ("OPEN" or "RESOLVED" or "DISMISSED")) throw InvalidReport();
+        return values[0];
+    }
+
+    // BR-21: mã lỗi chung của dữ liệu người gửi báo lỗi.
+    private static ApiFailureException InvalidReport() => new(400, "INVALID_REPORT_INPUT", "Mã, bộ lọc hoặc mô tả báo lỗi không hợp lệ; mô tả cần từ 1 đến 1000 ký tự.");
+
     // R-06: Content Manager xử lý kanji và từ; Admin xử lý điểm ngữ pháp, câu hỏi và đề.
     private string[] HandledKinds() => User.IsInRole("ADMIN") ? ["GRAMMAR", "QUESTION", "EXAM"] : ["KANJI", "WORD"];
 
@@ -164,5 +223,6 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
 }
 
 public sealed record DictionaryReportList(IReadOnlyList<DictionaryReport> Items);
+public sealed record EditDictionaryReportRequest(string? Description);
 public sealed record SubmitDictionaryReportRequest(string? ItemId, string? QuestionId, string? ExamId, string? Description);
 public sealed record HandleDictionaryReportRequest(string? Status, string? HandlerNote, string? CorrectedMeaningVi);

@@ -21,16 +21,17 @@ internal sealed partial class PostgresDictionaryStore
         LEFT JOIN public.exam ON exam.exam_id = report.exam_id
         """;
 
-    public Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken, string? status = null) =>
         ReadAsync<IReadOnlyList<DictionaryReport>>(async connection =>
         {
             await using var command = Command(connection, ReportQuery + """
 
-                WHERE report.reporter_id = @reporter_id
+                WHERE report.reporter_id = @reporter_id AND (@status IS NULL OR report.status = @status)
                 ORDER BY report.created_at DESC, report.report_id DESC
                 LIMIT 50
                 """);
             Parameter(command, "reporter_id", NpgsqlDbType.Bigint, reporterId);
+            Parameter(command, "status", NpgsqlDbType.Text, status);
             return await ReadReportsAsync(command, cancellationToken);
         }, cancellationToken);
 
@@ -81,6 +82,40 @@ internal sealed partial class PostgresDictionaryStore
             if (result is null) return null;                                         // không có dòng: nội dung không tồn tại
             if (result is DBNull) throw new DictionaryReportAlreadyOpenException();  // có nội dung nhưng không chèn được
             return await FindReportAsync(connection, (long)result, null, cancellationToken);
+        }, cancellationToken);
+
+    // BR-21: sửa và rút chia sẻ khóa chủ sở hữu/trạng thái với thao tác xử lý báo lỗi.
+    public Task<DictionaryReport?> EditDescriptionAsync(long id, long reporterId, string description, CancellationToken cancellationToken) =>
+        ChangeOwnReportAsync(id, reporterId, description, cancellationToken);
+
+    // BR-21: giá trị null là rút báo lỗi; kết quả null nghĩa là không thuộc người gửi.
+    public async Task<bool> WithdrawAsync(long id, long reporterId, CancellationToken cancellationToken) =>
+        await ChangeOwnReportAsync(id, reporterId, null, cancellationToken) is not null;
+
+    // BR-21: khóa và kiểm quyền trước trạng thái, để báo lỗi của người khác luôn là 404.
+    private Task<DictionaryReport?> ChangeOwnReportAsync(long id, long reporterId, string? description, CancellationToken cancellationToken) =>
+        ReadAsync<DictionaryReport?>(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await using (var find = Command(connection, "SELECT status FROM public.content_report WHERE report_id = @id AND reporter_id = @owner FOR UPDATE"))
+            {
+                find.Transaction = transaction;
+                Parameter(find, "id", NpgsqlDbType.Bigint, id);
+                Parameter(find, "owner", NpgsqlDbType.Bigint, reporterId);
+                var status = await find.ExecuteScalarAsync(cancellationToken) as string;
+                if (status is null) return null;
+                if (status != "OPEN") throw new DictionaryReportAlreadyHandledException();
+            }
+            var report = await FindReportAsync(connection, id, transaction, cancellationToken);
+            await using var command = Command(connection, description is null
+                ? "DELETE FROM public.content_report WHERE report_id = @id"
+                : "UPDATE public.content_report SET description = @description WHERE report_id = @id");
+            command.Transaction = transaction;
+            Parameter(command, "id", NpgsqlDbType.Bigint, id);
+            if (description is not null) Parameter(command, "description", NpgsqlDbType.Text, description);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return report! with { Description = description ?? report.Description };
         }, cancellationToken);
 
     private static async Task<IReadOnlyList<DictionaryReport>> ReadReportsAsync(NpgsqlCommand command, CancellationToken cancellationToken)

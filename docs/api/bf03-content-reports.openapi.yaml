@@ -17,6 +17,11 @@ paths:
       tags: [Dictionary reports]
       operationId: listMyDictionaryReports
       summary: Xem 50 báo lỗi gần nhất do tài khoản hiện tại gửi
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [OPEN, RESOLVED, DISMISSED] }
+          description: Không gửi thì lấy mọi trạng thái. Rỗng, lặp hoặc giá trị lạ trả 400.
       responses:
         '200':
           description: Các báo lỗi của chính tài khoản hiện tại, sắp theo ngày gửi và ID giảm dần.
@@ -27,6 +32,11 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+        '400':
+          description: INVALID_REPORT_INPUT. Bộ lọc không hợp lệ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/SessionRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -148,6 +158,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '415': { description: Nội dung gửi cần dùng application/json. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dictionary/reports/{report_id}:
+    parameters:
+      - in: path
+        name: report_id
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      - $ref: '#/components/parameters/RequestOrigin'
+    patch:
+      tags: [Dictionary reports]
+      operationId: editMyReport
+      summary: Người gửi sửa mô tả báo lỗi OPEN, cùng luật kiểm như tạo mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/ReportResult' }
+        '400':
+          description: INVALID_REPORT_INPUT. Mã hoặc mô tả sai.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReportNotFound' }
+        '409':
+          description: DICTIONARY_REPORT_ALREADY_HANDLED. Báo lỗi không còn OPEN.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { description: Cần application/json. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Dictionary reports]
+      operationId: withdrawMyReport
+      summary: Người gửi rút báo lỗi OPEN; người khác nhận 404
+      responses:
+        '204': { description: Đã rút báo lỗi, không tạo thông báo. }
+        '400':
+          description: INVALID_REPORT_INPUT. Mã báo lỗi sai.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/SessionRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReportNotFound' }
+        '409':
+          description: DICTIONARY_REPORT_ALREADY_HANDLED. Báo lỗi không còn OPEN.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:

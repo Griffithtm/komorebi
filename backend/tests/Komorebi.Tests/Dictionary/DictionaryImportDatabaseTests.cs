@@ -1037,6 +1037,106 @@ public sealed class DictionaryImportDatabaseTests
         Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM mastery WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
     }
 
+    // BR-21: chủ sở hữu được kiểm trước trạng thái, mọi lỗi không đổi dữ liệu.
+    [DatabaseFact]
+    public async Task OnlyOwnerCanEditOrWithdrawOpenReportsAndFilterOwnStatuses()
+    {
+        var owner = await LearnerIdAsync();
+        var other = await StaffIdAsync();
+        var ids = new List<long>();
+        var text = "own-report-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            ids.Add(await DictionaryFixtureAsync("WORD", text, "N4"));
+            var open = await ReportFixtureAsync(ids[0], owner, "OPEN");
+            var resolved = await ReportFixtureAsync(ids[0], owner, "RESOLVED");
+            var dismissed = await ReportFixtureAsync(ids[0], owner, "DISMISSED");
+            var foreign = await ReportFixtureAsync(ids[0], other, "OPEN");
+            foreach (var id in new[] { open, resolved, dismissed })
+            {
+                Assert.Equal(404, (await Assert.ThrowsAsync<ApiFailureException>(() => ReportsController(other, "LEARNER").EditDescription(id.ToString(), new EditDictionaryReportRequest("sửa"), default))).Status);
+                Assert.Equal(404, (await Assert.ThrowsAsync<ApiFailureException>(() => ReportsController(other, "LEARNER").Withdraw(id.ToString(), default))).Status);
+            }
+            foreach (var id in new[] { resolved, dismissed })
+            {
+                var error = await Assert.ThrowsAsync<ApiFailureException>(() => ReportsController(owner, "LEARNER").EditDescription(id.ToString(), new EditDictionaryReportRequest("sửa"), default));
+                Assert.Equal((409, "DICTIONARY_REPORT_ALREADY_HANDLED"), (error.Status, error.ErrorCode));
+                Assert.Equal(409, (await Assert.ThrowsAsync<ApiFailureException>(() => ReportsController(owner, "LEARNER").Withdraw(id.ToString(), default))).Status);
+            }
+            var changed = Assert.IsType<DictionaryReport>(Assert.IsType<OkObjectResult>(await ReportsController(owner, "LEARNER").EditDescription(open.ToString(), new EditDictionaryReportRequest("  mới\nđúng  "), default)).Value);
+            Assert.Equal("mới\nđúng", changed.Description);
+            foreach (var (status, id) in new[] { ("OPEN", open), ("RESOLVED", resolved), ("DISMISSED", dismissed) })
+            {
+                var controller = ReportsController(owner, "LEARNER");
+                controller.Request.QueryString = new QueryString("?status=" + status);
+                var list = Assert.IsType<DictionaryReportList>(Assert.IsType<OkObjectResult>(await controller.Mine(default)).Value);
+                Assert.Equal(id.ToString(), Assert.Single(list.Items.Where(row => row.ItemId == ids[0].ToString())).Id);
+                Assert.DoesNotContain(list.Items, row => row.Id == foreign.ToString());
+            }
+            Assert.IsType<NoContentResult>(await ReportsController(owner, "LEARNER").Withdraw(open.ToString(), default));
+            Assert.Equal(404, (await Assert.ThrowsAsync<ApiFailureException>(() => ReportsController(owner, "LEARNER").Withdraw(open.ToString(), default))).Status);
+            Assert.Equal(3L, await ScalarAsync("SELECT count(*) FROM content_report WHERE item_id = @id", null, new NpgsqlParameter("id", ids[0])));
+        }
+        finally { await DeleteReportFixturesAsync(ids, text); }
+    }
+
+    // BR-21: sửa/rút và xử lý cùng khóa một báo lỗi, không có ghi dở hoặc thông báo lặp.
+    [DatabaseFact]
+    public async Task OwnerEditsAndWithdrawalsSerializeWithReportHandling()
+    {
+        var owner = await LearnerIdAsync();
+        var staff = await StaffIdAsync();
+        var ids = new List<long>();
+        var text = "report-race-" + Guid.NewGuid().ToString("N");
+        async Task<int> Attempt(Func<Task<IActionResult>> operation)
+        {
+            try { var result = await operation(); return result is ObjectResult value ? value.StatusCode ?? 200 : ((StatusCodeResult)result).StatusCode; }
+            catch (ApiFailureException error) { return error.Status; }
+        }
+        try
+        {
+            ids.Add(await DictionaryFixtureAsync("WORD", text, "N4"));
+            var edit = await ReportFixtureAsync(ids[0], owner, "OPEN");
+            var statuses = await Task.WhenAll(
+                Attempt(() => ReportsController(owner, "LEARNER").EditDescription(edit.ToString(), new EditDictionaryReportRequest("bản sửa"), default)),
+                Attempt(() => ReportsController(staff, "CONTENT_MANAGER").Review(edit.ToString(), new HandleDictionaryReportRequest("RESOLVED", "đã kiểm", null), default)));
+            Assert.Equal(200, statuses[1]);
+            Assert.Contains(statuses[0], new[] { 200, 409 });
+            var report = (await Service<IDictionaryReports>().GetForReviewAsync(edit, default))!;
+            Assert.Equal(("RESOLVED", statuses[0] == 200 ? "bản sửa" : "nền"), (report.Status, report.Description));
+            var withdraw = await ReportFixtureAsync(ids[0], owner, "OPEN");
+            statuses = await Task.WhenAll(
+                Attempt(() => ReportsController(owner, "LEARNER").Withdraw(withdraw.ToString(), default)),
+                Attempt(() => ReportsController(staff, "CONTENT_MANAGER").Review(withdraw.ToString(), new HandleDictionaryReportRequest("DISMISSED", "đã kiểm", null), default)));
+            Assert.True(statuses.SequenceEqual(new[] { 204, 404 }) || statuses.SequenceEqual(new[] { 409, 200 }));
+            Assert.Equal(statuses[1] == 200 ? 2L : 1L, await ScalarAsync("SELECT count(*) FROM notification WHERE event_type = 'REPORT_HANDLED' AND strpos(message, @text) > 0", null, new NpgsqlParameter("text", text)));
+        }
+        finally { await DeleteReportFixturesAsync(ids, text); }
+    }
+
+    // BR-21: fixture chèn SQL, không gọi đường sửa nghĩa để không phát sinh lịch sử không xóa được.
+    private static async Task<long> ReportFixtureAsync(long itemId, long owner, string status) => (long)(await ScalarAsync("""
+        INSERT INTO content_report (reporter_id, item_id, description, status, handled_by, handled_at, handler_note)
+        VALUES (@owner, @item, 'nền', @status, CASE WHEN @status <> 'OPEN' THEN @owner END,
+                CASE WHEN @status <> 'OPEN' THEN now() END, CASE WHEN @status <> 'OPEN' THEN 'đã kiểm' END) RETURNING report_id
+        """, null, new NpgsqlParameter("owner", owner), new NpgsqlParameter("item", itemId), new NpgsqlParameter("status", status)))!;
+
+    // BR-21: chỉ dọn thông báo có chữ mục GUID của test và báo lỗi gắn các mã nền của test.
+    private static async Task DeleteReportFixturesAsync(IReadOnlyList<long> ids, string text)
+    {
+        await ScalarAsync("DELETE FROM notification WHERE event_type = 'REPORT_HANDLED' AND strpos(message, @text) > 0; DELETE FROM content_report WHERE item_id = ANY(@ids)",
+            null, new NpgsqlParameter("text", text), new NpgsqlParameter("ids", ids.ToArray()));
+        await DeleteDictionaryFixturesAsync(ids);
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM content_report WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM notification WHERE event_type = 'REPORT_HANDLED' AND strpos(message, @text) > 0", null, new NpgsqlParameter("text", text)));
+    }
+
+    // BR-21: gọi controller thật để kiểm mã HTTP và luôn lấy chủ sở hữu từ phiên.
+    private static DictionaryReportsController ReportsController(long userId, string role) => new(Service<IDictionaryReports>(), NullLogger<DictionaryReportsController>.Instance) {
+        ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(ClaimTypes.Role, role)], "test")) } }
+    };
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 

@@ -65,6 +65,87 @@ public sealed class DictionaryReportRulesTests
         Assert.Equal((null, 5L, null), reports.Target);
     }
 
+    // BR-21: tạo và sửa phải nhận cùng tập mô tả và cùng cách trim.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("x\u0001y")]
+    public async Task CreateAndEditRejectTheSameInvalidDescriptions(string? description)
+    {
+        var controller = Controller("LEARNER", new FakeReports("WORD"));
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.Submit(new SubmitDictionaryReportRequest("1", null, null, description), default))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.EditDescription("1", new EditDictionaryReportRequest(description), default))).Status);
+    }
+
+    // BR-21: hai biên độ dài dùng chung quy tắc ở ranh giới HTTP.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(1000, true)]
+    [InlineData(1001, false)]
+    public async Task CreateAndEditShareDescriptionLengthBounds(int length, bool valid)
+    {
+        var reports = new FakeReports("WORD");
+        var controller = Controller("LEARNER", reports);
+        var description = "  " + new string('a', length) + "  ";
+        if (valid)
+        {
+            await controller.Submit(new SubmitDictionaryReportRequest("1", null, null, description), default);
+            Assert.Equal(description.Trim(), reports.Description);
+            await controller.EditDescription("1", new EditDictionaryReportRequest(description), default);
+            Assert.Equal(description.Trim(), reports.Description);
+            Assert.Equal((long?)7, reports.Owner);
+            Assert.IsType<NoContentResult>(await controller.Withdraw("1", default));
+        }
+        else
+        {
+            Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.Submit(new SubmitDictionaryReportRequest("1", null, null, description), default))).Status);
+            Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.EditDescription("1", new EditDictionaryReportRequest(description), default))).Status);
+        }
+    }
+
+    // BR-21: người gửi không có ALL; giá trị lạ, rỗng hoặc lặp bị chặn trước store.
+    [Theory]
+    [InlineData("?status=ALL")]
+    [InlineData("?status=BAD")]
+    [InlineData("?status=")]
+    [InlineData("?status=OPEN&status=RESOLVED")]
+    public async Task MineRejectsInvalidStatus(string query)
+    {
+        var controller = Controller("LEARNER", new FakeReports("WORD"));
+        controller.Request.QueryString = new QueryString(query);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.Mine(default))).Status);
+    }
+
+    // BR-21: mã không hợp lệ bị chặn trước khi gọi store.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("01")]
+    [InlineData("abc")]
+    public async Task OwnReportActionsRejectInvalidIds(string id)
+    {
+        var controller = Controller("LEARNER", new FakeReports("WORD"));
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.EditDescription(id, new EditDictionaryReportRequest("sửa"), default))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ApiFailureException>(() => controller.Withdraw(id, default))).Status);
+    }
+
+    // BR-21: đủ metadata 401/403 và chính sách người học cho hai thao tác của người gửi.
+    [Fact]
+    public void OwnReportActionsRequireLearnerAccess()
+    {
+        foreach (var name in new[] { nameof(DictionaryReportsController.EditDescription), nameof(DictionaryReportsController.Withdraw) })
+        {
+            var action = typeof(DictionaryReportsController).GetMethod(name)!;
+            var rules = action.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>();
+            Assert.Contains(rules, rule => rule.Policy == Komorebi.Api.Accounts.AccountSession.LearnerPolicy);
+            var statuses = action.GetCustomAttributes(typeof(ProducesResponseTypeAttribute), true).Cast<ProducesResponseTypeAttribute>().Select(value => value.StatusCode);
+            Assert.Contains(401, statuses);
+            Assert.Contains(403, statuses);
+            Assert.Contains(409, statuses);
+        }
+    }
+
     private static DictionaryReportsController Controller(string role, IDictionaryReports reports) =>
         new(reports, NullLogger<DictionaryReportsController>.Instance)
         {
@@ -87,13 +168,32 @@ public sealed class DictionaryReportRulesTests
 
         private DictionaryReport Report() => new("1", "9", kind, "学", "Sai", "OPEN", DateTime.UtcNow, null);
 
-        public Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken, string? status = null)
+        {
+            Status = status;
+            Owner = reporterId;
+            return Task.FromResult<IReadOnlyList<DictionaryReport>>([Report()]);
+        }
+        public string? Status { get; private set; }
+        public long? Owner { get; private set; }
+        public string? Description { get; private set; }
+        public Task<DictionaryReport?> EditDescriptionAsync(long id, long reporterId, string description, CancellationToken cancellationToken)
+        {
+            Owner = reporterId;
+            Description = description;
+            return Task.FromResult<DictionaryReport?>(Report() with { Description = description });
+        }
+        public Task<bool> WithdrawAsync(long id, long reporterId, CancellationToken cancellationToken)
+        {
+            Owner = reporterId;
+            return Task.FromResult(true);
+        }
 
         public Task<DictionaryReport?> SubmitAsync(long reporterId, long? itemId, long? questionId, long? examId, string description,
             CancellationToken cancellationToken)
         {
             Target = (itemId, questionId, examId);
+            Description = description;
             return Task.FromResult<DictionaryReport?>(Report());
         }
 

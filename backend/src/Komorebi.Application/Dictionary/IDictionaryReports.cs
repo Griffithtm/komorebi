@@ -6,7 +6,11 @@ namespace Komorebi.Application.Dictionary;
 /// </summary>
 public interface IDictionaryReports
 {
-    Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken, string? status = null);
+    // BR-21: chỉ người gửi được sửa mô tả khi còn OPEN.
+    Task<DictionaryReport?> EditDescriptionAsync(long id, long reporterId, string description, CancellationToken cancellationToken);
+    // BR-21: rút báo lỗi OPEN của chính mình, không tạo thông báo.
+    Task<bool> WithdrawAsync(long id, long reporterId, CancellationToken cancellationToken);
     Task<DictionaryReport?> SubmitAsync(long reporterId, long? itemId, long? questionId, long? examId, string description,
         CancellationToken cancellationToken);
     /// <summary>Hàng chờ OPEN, chỉ gồm các loại nội dung người xử lý được phép xử lý (kinds).</summary>

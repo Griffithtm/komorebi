@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submitDictionaryReport } from '../src/features/dictionary/api/catalogApi.js'
+import { submitDictionaryReport, myDictionaryReportsPath, editMyDictionaryReport, withdrawMyDictionaryReport } from '../src/features/dictionary/api/catalogApi.js'
 
 // Gửi sai tên trường thì backend gắn báo lỗi vào nội dung khác có cùng mã, nên mỗi loại phải ra đúng một trường.
 test('báo lỗi gửi mã nội dung dưới đúng tên trường theo loại', async (t) => {
@@ -20,4 +20,22 @@ test('báo lỗi gửi mã nội dung dưới đúng tên trường theo loại'
     { item_id: '209', description: 'Sai' },
     { item_id: '209', description: 'Sai' },
   ])
+})
+
+test('own report edits and withdrawals preserve ids, csrf and request bodies', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, ...options })
+    return options.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ id: '9007199254740993' })
+  })
+  assert.equal(myDictionaryReportsPath(), '/api/v1/dictionary/reports')
+  assert.equal(myDictionaryReportsPath('OPEN'), '/api/v1/dictionary/reports?status=OPEN')
+  await editMyDictionaryReport('9007199254740993', 'mô tả')
+  assert.equal(await withdrawMyDictionaryReport('9007199254740993'), null)
+  assert.equal(calls[0].url, '/api/v1/dictionary/reports/9007199254740993')
+  assert.equal(calls[0].method, 'PATCH')
+  assert.deepEqual(JSON.parse(calls[0].body), { description: 'mô tả' })
+  assert.equal(calls[1].method, 'DELETE')
+  assert.equal(calls[1].body, undefined)
+  for (const call of calls) assert.equal(call.headers.get('X-Komorebi-Request'), '1')
 })

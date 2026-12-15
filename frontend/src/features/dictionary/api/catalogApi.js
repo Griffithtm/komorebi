@@ -26,6 +26,23 @@ export function loadDictionary(path, signal) {
 export const dictionaryProgressPath = basePath + '/progress'
 
 export const dictionaryReportsPath = `${basePath}/reports`
+// BR-21: bỏ status để xem mọi trạng thái của chính người gửi.
+export function myDictionaryReportsPath(status = '') {
+  return dictionaryReportsPath + (status ? '?status=' + encodeURIComponent(status) : '')
+}
+
+// BR-21: backend kiểm cùng luật mô tả với tạo mới và kiểm chủ sở hữu.
+export function editMyDictionaryReport(id, description) {
+  return httpClient(dictionaryReportsPath + '/' + encodeURIComponent(id), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description }),
+  })
+}
+
+// BR-21: chỉ rút OPEN, không gửi chủ sở hữu từ trình duyệt.
+export function withdrawMyDictionaryReport(id) {
+  return httpClient(dictionaryReportsPath + '/' + encodeURIComponent(id), { method: 'DELETE' })
+}
+
 export const dictionaryReviewQueuePath = `${dictionaryReportsPath}/review`
 
 export function dictionaryReviewPath(id) {
