@@ -10,6 +10,7 @@
 - [x] T008. Backend: mở rộng moderation cho chi tiết/gỡ/khôi phục câu và nhóm, danh sách đề bị ảnh hưởng, audit và test.
 - [x] T009. Frontend: nối UI Admin cho hậu kiểm câu/nhóm; hiển thị đề bị ảnh hưởng, xác nhận thao tác và test.
 - [x] T010. Kiểm tra tích hợp BF-04 với BF-02, rà hợp đồng/ranh giới import, cập nhật `docs/api/README.md` và chạy toàn bộ lệnh kiểm chứng.
+- [x] T011. Mở soạn, nhân bản, đăng và lưu trữ đề FULL N5/N4 theo cấu trúc đã chốt; thêm kiểm thử kiểm quyền và cấu trúc. Kiểm thử PostgreSQL cần `KOMOREBI_TEST_ADMIN`.
 
 ## Thứ tự và điều kiện
 

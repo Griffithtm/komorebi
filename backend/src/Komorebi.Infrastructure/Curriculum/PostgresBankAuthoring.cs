@@ -142,7 +142,6 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     },ct);
 
     public Task<ExamDraft> CreateExamAsync(ExamDraftWrite x,long actorId,CancellationToken ct)=>UseAsync(async c=>{
-        if(x.ExamType!="SHORT")throw Conflict("Chỉ tạo đề SHORT trong phạm vi hiện tại.");
         await using var tx=await c.BeginTransactionAsync(ct);var id=await InsertExamAsync(c,tx,x,actorId,null,ct);await ReplaceExamSectionsAsync(c,tx,id,x.Level,x.Sections,ct);
         var r=await ReadExamAsync(c,tx,id,ct)??throw Conflict("Không thể tạo đề.");await tx.CommitAsync(ct);return r;
     },ct);
@@ -150,10 +149,11 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamDraft?> UpdateExamAsync(long id,ExamDraftWrite x,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var l=Command(c,tx,"SELECT status,exam_type FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var lr=await l.ExecuteReaderAsync(ct);if(!await lr.ReadAsync(ct))return null;var status=Txt(lr,0)??"";var type=lr.GetString(1);await lr.CloseAsync();
-        if(status!="DRAFT"||type!="SHORT"||x.ExamType!="SHORT")throw Conflict("Chỉ đề SHORT ở trạng thái DRAFT mới được cập nhật.");
+        if(status!="DRAFT"||type=="GENERATED")throw Conflict("Chỉ đề DRAFT mới được cập nhật.");
+        await using(var d=Command(c,tx,"DELETE FROM exam_question WHERE exam_id=@id",("id",id)))await d.ExecuteNonQueryAsync(ct);
         var minutes=Minutes(x.Sections);await using var u=Command(c,tx,"UPDATE exam SET title=@title,level_code=@level,exam_type=@type,vocabulary_minutes=@vocabulary,grammar_reading_minutes=@grammar,listening_minutes=@listening WHERE exam_id=@id",
             ("title",x.Title),("level",x.Level),("type",x.ExamType),("vocabulary",minutes["VOCABULARY"]),("grammar",minutes["GRAMMAR_READING"]),("listening",minutes["LISTENING"]),("id",id));
-        await u.ExecuteNonQueryAsync(ct);await using(var d=Command(c,tx,"DELETE FROM exam_question WHERE exam_id=@id",("id",id)))await d.ExecuteNonQueryAsync(ct);
+        await u.ExecuteNonQueryAsync(ct);
         await ReplaceExamSectionsAsync(c,tx,id,x.Level,x.Sections,ct);var r=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return r;
     },ct);
 
@@ -164,7 +164,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamClone?> CloneExamAsync(long id,string? title,long actorId,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT level_code,exam_type,title,vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var sr=await s.ExecuteReaderAsync(ct);if(!await sr.ReadAsync(ct))return null;
-        var level=sr.GetString(0);var type=sr.GetString(1);var sourceTitle=sr.GetString(2);var v=sr.GetInt16(3);var g=sr.GetInt16(4);var l=sr.GetInt16(5);await sr.CloseAsync();if(type!="SHORT")throw Conflict("Chỉ nhân bản đề SHORT trong phạm vi hiện tại.");
+        var level=sr.GetString(0);var type=sr.GetString(1);var sourceTitle=sr.GetString(2);var v=sr.GetInt16(3);var g=sr.GetInt16(4);var l=sr.GetInt16(5);await sr.CloseAsync();if(type is not ("SHORT" or "FULL"))throw Conflict("Không thể nhân bản loại đề này.");
         var write=new ExamDraftWrite(string.IsNullOrWhiteSpace(title)?sourceTitle:title.Trim(),level,type,[new("VOCABULARY",v,[]),new("GRAMMAR_READING",g,[]),new("LISTENING",l,[])]);
         var newId=await InsertExamAsync(c,tx,write,actorId,id,ct);var excluded=new List<ExamExcludedItem>();
         await using(var lockQuestions=Command(c,tx,"SELECT q.question_id FROM question q JOIN exam_question eq ON eq.question_id=q.question_id WHERE eq.exam_id=@id ORDER BY q.question_id FOR UPDATE OF q",("id",id)))
@@ -185,14 +185,14 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<ExamDraft?> PublishExamAsync(long id,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT level_code,exam_type,status FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var r=await s.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;var level=r.GetString(0);var type=r.GetString(1);var status=Txt(r,2)??"";await r.CloseAsync();
-        if(status!="DRAFT")throw Conflict("Chỉ đề DRAFT mới được đăng.");if(type=="FULL")throw Conflict("Đề FULL chưa thể đăng vì số câu theo Phụ lục A chưa được điền.");if(type!="SHORT")throw Conflict("Chỉ đề SHORT được đăng trong phạm vi hiện tại.");
-        await ValidateShortPublishAsync(c,tx,id,level,ct);await using var u=Command(c,tx,"UPDATE exam SET status='PUBLISHED',published_at=now(),reviewed_at=NULL,reviewed_by=NULL WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);
+        if(status!="DRAFT"||type is not ("SHORT" or "FULL"))throw Conflict("Chỉ đề DRAFT hợp lệ mới được đăng.");
+        await ValidatePublishAsync(c,tx,id,level,type,ct);await using var u=Command(c,tx,"UPDATE exam SET status='PUBLISHED',published_at=now(),reviewed_at=NULL,reviewed_by=NULL WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);
         var result=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return result;
     },ct);
 
     public Task<ExamDraft?> ArchiveExamAsync(long id,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);await using var s=Command(c,tx,"SELECT exam_type,status FROM exam WHERE exam_id=@id FOR UPDATE",("id",id));await using var r=await s.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;var type=r.GetString(0);var status=Txt(r,1)??"";await r.CloseAsync();
-        if(type!="SHORT"||status!="PUBLISHED")throw Conflict("Chỉ đề SHORT đang đăng mới được lưu trữ.");
+        if(type is not ("SHORT" or "FULL")||status!="PUBLISHED")throw Conflict("Chỉ đề đang đăng mới được lưu trữ.");
         await using var u=Command(c,tx,"UPDATE exam SET status='ARCHIVED' WHERE exam_id=@id",("id",id));await u.ExecuteNonQueryAsync(ct);var result=await ReadExamAsync(c,tx,id,ct);await tx.CommitAsync(ct);return result;
     },ct);
 
@@ -260,17 +260,22 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     }}}
     private static async Task InsertExamQuestionAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,string section,long qid,short sort,CancellationToken ct){await using var i=Command(c,tx,"INSERT INTO exam_question(exam_id,question_id,level_code,section_code,sort_order) VALUES(@exam,@question,@level,@section,@sort)",("exam",examId),("question",qid),("level",level),("section",section),("sort",sort));await i.ExecuteNonQueryAsync(ct);}
 
-    private async Task ValidateShortPublishAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,CancellationToken ct){
+    private async Task ValidatePublishAsync(NpgsqlConnection c,NpgsqlTransaction tx,long examId,string level,string type,CancellationToken ct){
         await using(var lockQuestions=Command(c,tx,"SELECT q.question_id FROM question q JOIN exam_question eq ON eq.question_id=q.question_id WHERE eq.exam_id=@id ORDER BY q.question_id FOR UPDATE OF q",("id",examId)))
         await using(var locked=await lockQuestions.ExecuteReaderAsync(ct)){while(await locked.ReadAsync(ct)){}}
         await using(var lockGroups=Command(c,tx,"SELECT question_group_id FROM question_group WHERE question_group_id IN (SELECT DISTINCT q.question_group_id FROM exam_question eq JOIN question q ON q.question_id=eq.question_id WHERE eq.exam_id=@id AND q.question_group_id IS NOT NULL) ORDER BY question_group_id FOR UPDATE",("id",examId)))
         await using(var locked=await lockGroups.ExecuteReaderAsync(ct)){while(await locked.ReadAsync(ct)){}}
         await using var sc=Command(c,tx,"SELECT section_code,count(*) FROM exam_question WHERE exam_id=@id GROUP BY section_code",("id",examId));var counts=new Dictionary<string,long>();await using var sr=await sc.ExecuteReaderAsync(ct);while(await sr.ReadAsync(ct))counts[sr.GetString(0)]=sr.GetInt64(1);await sr.CloseAsync();
-        foreach(var code in new[]{"VOCABULARY","GRAMMAR_READING","LISTENING"})if(!counts.TryGetValue(code,out var n)||n<5)throw Conflict("Đề SHORT phải có ít nhất 5 câu ở mỗi phần.");
+        foreach(var code in new[]{"VOCABULARY","GRAMMAR_READING","LISTENING"}) {
+            counts.TryGetValue(code,out var n);
+            if(type=="SHORT" ? n<5 : n!=FullExamStructure.Section(level,code).Count)
+                throw Conflict(type=="SHORT" ? "Đề SHORT phải có ít nhất 5 câu ở mỗi phần." : $"Phần {code} của đề FULL phải có đúng {FullExamStructure.Section(level,code).Count} câu.");
+        }
         await using var h=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id LEFT JOIN question_group g ON g.question_group_id=q.question_group_id WHERE eq.exam_id=@id AND (q.taken_down_at IS NOT NULL OR g.taken_down_at IS NOT NULL))",("id",examId));if((bool)(await h.ExecuteScalarAsync(ct))!)throw Conflict("Đề chứa câu hoặc nhóm đã bị gỡ.");
         await using var groups=Command(c,tx,"SELECT EXISTS(SELECT q.question_group_id FROM exam_question eq JOIN question q ON q.question_id=eq.question_id WHERE eq.exam_id=@id AND q.question_group_id IS NOT NULL GROUP BY q.question_group_id HAVING COUNT(*)<>(SELECT COUNT(*) FROM question member WHERE member.question_group_id=q.question_group_id) OR MAX(eq.sort_order)-MIN(eq.sort_order)+1<>COUNT(*) OR ARRAY_AGG(q.question_id ORDER BY eq.sort_order)<>(SELECT ARRAY_AGG(member.question_id ORDER BY member.sort_order) FROM question member WHERE member.question_group_id=q.question_group_id))",("id",examId));if((bool)(await groups.ExecuteScalarAsync(ct))!)throw Conflict("Đề phải giữ nguyên toàn bộ câu hỏi theo thứ tự của từng nhóm.");
         await using var audio=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id LEFT JOIN question_group g ON g.question_group_id=q.question_group_id WHERE eq.exam_id=@id AND eq.section_code='LISTENING' AND COALESCE(g.audio_key,q.audio_key) IS NULL)",("id",examId));if((bool)(await audio.ExecuteScalarAsync(ct))!)throw Conflict("Mỗi câu nghe cần audio riêng hoặc audio dùng chung của nhóm.");
-        await using var m=Command(c,tx,"SELECT vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id",("id",examId));await using var mr=await m.ExecuteReaderAsync(ct);if(!await mr.ReadAsync(ct)||mr.GetInt16(0)<=0||mr.GetInt16(1)<=0||mr.GetInt16(2)<=0)throw Conflict("Mỗi phần đề SHORT phải có thời gian dương.");await mr.CloseAsync();
+        await using var m=Command(c,tx,"SELECT vocabulary_minutes,grammar_reading_minutes,listening_minutes FROM exam WHERE exam_id=@id",("id",examId));await using var mr=await m.ExecuteReaderAsync(ct);if(!await mr.ReadAsync(ct)||mr.GetInt16(0)<=0||mr.GetInt16(1)<=0||mr.GetInt16(2)<=0)throw Conflict("Mỗi phần phải có thời gian dương.");
+        if(type=="FULL" && (mr.GetInt16(0)!=FullExamStructure.Section(level,"VOCABULARY").Minutes || mr.GetInt16(1)!=FullExamStructure.Section(level,"GRAMMAR_READING").Minutes || mr.GetInt16(2)!=FullExamStructure.Section(level,"LISTENING").Minutes))throw Conflict("Thời gian đề FULL phải đúng cấu trúc đã chốt.");await mr.CloseAsync();
         await using var x=Command(c,tx,"SELECT EXISTS(SELECT 1 FROM exam_question eq JOIN question q ON q.question_id=eq.question_id JOIN exam e ON e.exam_id=eq.exam_id WHERE eq.exam_id=@id AND(q.level_code<>e.level_code OR q.level_code<>@level OR q.section_code<>eq.section_code))",("id",examId),("level",level));if((bool)(await x.ExecuteScalarAsync(ct))!)throw Conflict("Câu và đề phải cùng cấp và phần.");
     }
 

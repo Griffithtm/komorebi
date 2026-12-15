@@ -52,6 +52,8 @@ frontend/                         Khung React + Vite và trang mẫu UI
 
 ## Quyết định
 
+- 15/12/2026: BF-04 đăng đề FULL theo số câu cố định N5 21/22/24, N4 28/29/28 và thời gian Phụ lục A. Cấu trúc chi tiết ở `specs/010-bf04-curriculum/spec.md`.
+
 - 09/12/2026: PostgreSQL 16; cloud đề xuất Azure for Students.
 - 10/12/2026: Tên sản phẩm là **Komorebi**.
 - 10/12/2026: Bỏ Spring Boot, backend chuyển sang **C# ASP.NET Core**. Giữ nguyên CSDL. Migration giữ file SQL, đặt ở `db/migration/`; không dùng EF Core migrations.

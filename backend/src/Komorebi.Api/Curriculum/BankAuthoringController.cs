@@ -117,8 +117,6 @@ public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<Ba
         ExecuteAsync(async () =>
         {
             var command = ValidateExam(request);
-            if (command.ExamType != "SHORT")
-                throw Conflict("Chỉ tạo đề SHORT trong phạm vi hiện tại.");
             var result = await authoring.CreateExamAsync(command, AccountSession.UserId(User), cancellationToken);
             return CreatedAtRoute(nameof(GetExam), new { exam_id = result.Id }, result);
         });
@@ -132,8 +130,6 @@ public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<Ba
         ExecuteAsync(async () =>
         {
             var command = ValidateExam(request);
-            if (command.ExamType != "SHORT")
-                throw Conflict("Chỉ soạn đề SHORT trong phạm vi hiện tại.");
             return Ok(await authoring.UpdateExamAsync(ReadId(examId, "Mã đề"), command, cancellationToken) ?? throw Missing("Đề"));
         });
 

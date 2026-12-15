@@ -27,7 +27,7 @@ export function useAuthoring(screen) {
       : screen === 'question-bank'
         ? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal })])
           .then(([questions, groups]) => ({ ...emptyData, questions, groups }))
-        : Promise.all([listQuestions({ signal }), listQuestionGroups({ signal }), listAuthoringExams({ examType: 'SHORT', signal })])
+        : Promise.all([listQuestions({ signal }), listQuestionGroups({ signal }), listAuthoringExams({ signal })])
           .then(([questions, groups, exams]) => ({ ...emptyData, questions, groups, exams }))
     requests.then(
       (value) => { if (!signal.aborted) setOutcome({ key: dataKey, value }) },
