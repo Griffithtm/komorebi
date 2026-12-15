@@ -4,8 +4,8 @@ info:
   version: 3.0.0
   description: >
     Thiết kế tối giản kịch trần theo sách Google AIP (AIP-121, 131–135, 157, 158, 160, 164, 193) và OWASP API Top 10:
-    chỉ 12 URL paths · 18 HTTP operations thuần GET / POST / PATCH / DELETE (0 custom verb),
-    bao phủ trọn 60 DB transactions (T01–T60).
+    các thao tác chính dùng GET / POST / PATCH / DELETE và bao phủ các transaction T01–T60.
+    Những đường dẫn cũ có nhãn deprecated để các bản frontend và API client trước đó tiếp tục hoạt động.
 servers:
   - url: /
 paths:
@@ -405,6 +405,104 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/auth/register:
+    post:
+      operationId: registerAccountLegacy
+      deprecated: true
+      summary: Đăng ký Learner qua đường dẫn tương thích. Bản mới dùng POST /api/v1/accounts.
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email, password]
+              properties:
+                full_name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '201': { description: Đã tạo tài khoản Learner. }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/v1/auth/login:
+    post:
+      operationId: loginAccountLegacy
+      deprecated: true
+      summary: Đăng nhập bằng email và mật khẩu qua đường dẫn tương thích. Bản mới dùng POST /api/v1/auth/session.
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/PendingDeletion' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutAccountLegacy
+      deprecated: true
+      summary: Đăng xuất qua đường dẫn tương thích. Bản mới dùng DELETE /api/v1/auth/session.
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      responses:
+        '204': { description: Phiên trình duyệt đã đóng. }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/v1/account/password:
+    post:
+      operationId: changeAccountPasswordLegacy
+      deprecated: true
+      summary: Đổi mật khẩu hiện có. Bản mới dùng PATCH /api/v1/account/me.
+      security: [{ Session: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/v1/notifications/{notification_id}/read:
+    patch:
+      operationId: readNotificationLegacy
+      deprecated: true
+      summary: Đánh dấu đã đọc một thông báo. Bản mới dùng PATCH /api/v1/notifications.
+      security: [{ Session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+        - { name: notification_id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '204': { description: Đã đánh dấu thông báo là đã đọc. }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 
 components:
   securitySchemes:

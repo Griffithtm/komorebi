@@ -31,7 +31,8 @@ builder.Services.AddRateLimiter(options =>
 {
     options.OnRejected = (context, _) =>
     {
-        var isLogin = context.HttpContext.Request.Path.StartsWithSegments("/api/v1/auth/session");
+        var path = context.HttpContext.Request.Path;
+        var isLogin = path.StartsWithSegments("/api/v1/auth/session") || path.StartsWithSegments("/api/v1/auth/login");
         return new ValueTask(ApiError.WriteAsync(context.HttpContext, 429,
             isLogin ? "RATE_LIMITED" : "PASSWORD_RESET_RATE_LIMITED",
             "Đã gửi quá nhiều yêu cầu. Hãy thử lại sau một phút."));

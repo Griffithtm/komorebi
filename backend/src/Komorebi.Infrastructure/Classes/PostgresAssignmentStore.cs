@@ -98,7 +98,11 @@ internal sealed class PostgresAssignmentStore(string? connectionString) : IAssig
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
         await RequireActiveClassAsync(db, tx, teacherId, classId, ct);
-        await ValidateContentAsync(db, tx, input, ct);
+        var examId = input.ExamId;
+        if (input.GeneratedExam is { } generated)
+            examId = await PostgresGeneratedExam.CreateAsync(db, tx, teacherId, input.Title, generated, ct);
+        else
+            await ValidateContentAsync(db, tx, input, ct);
 
         await using var insert = new NpgsqlCommand("""
             INSERT INTO public.assignment(classroom_id, assignment_type, title, exam_id, due_at, assigned_at)
@@ -108,7 +112,7 @@ internal sealed class PostgresAssignmentStore(string? connectionString) : IAssig
         insert.Parameters.AddWithValue("class", classId);
         insert.Parameters.AddWithValue("type", input.Type);
         insert.Parameters.AddWithValue("title", input.Title);
-        insert.Parameters.AddWithValue("exam_id", NpgsqlDbType.Bigint, (object?)input.ExamId ?? DBNull.Value);
+        insert.Parameters.AddWithValue("exam_id", NpgsqlDbType.Bigint, (object?)examId ?? DBNull.Value);
         insert.Parameters.AddWithValue("due", input.DueAt);
         if (await insert.ExecuteScalarAsync(ct) is not long id) throw InvalidDeadline();
 

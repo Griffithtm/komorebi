@@ -21,6 +21,7 @@ public sealed class PasswordResetController(
     private const string InvalidCode = "Mã xác nhận sai hoặc hết hạn. Hãy thử lại hoặc yêu cầu mã mới.";
 
     [HttpPost]
+    [HttpPost("request")]
     public async Task<IActionResult> RequestCode(ResetRequest body, CancellationToken ct)
     {
         var email = AccountController.ValidateEmail(body.Email);
@@ -55,6 +56,7 @@ public sealed class PasswordResetController(
     }
 
     [HttpPatch]
+    [HttpPost("confirm")]
     public async Task<IActionResult> Confirm(ConfirmRequest body, CancellationToken ct)
     {
         var email = AccountController.ValidateEmail(body.Email);

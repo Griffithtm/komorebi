@@ -22,6 +22,7 @@ public sealed class AccountController(
 {
     [EnableRateLimiting("Login")]
     [HttpPost("accounts")]
+    [HttpPost("auth/register")]
     public async Task<IActionResult> Register(RegisterRequest body, CancellationToken ct)
     {
         var email = ValidateEmail(body.Email);
@@ -70,11 +71,17 @@ public sealed class AccountController(
     }
 
     [HttpDelete("auth/session")]
+    [HttpPost("auth/logout")]
     public async Task<IActionResult> DeleteSession()
     {
         await HttpContext.SignOutAsync();
         return NoContent();
     }
+
+    [EnableRateLimiting("Login")]
+    [HttpPost("auth/login")]
+    public Task<IActionResult> LoginWithPassword(PasswordLoginRequest body, CancellationToken ct) =>
+        CreateSession(new SessionRequest(body.Email, body.Password), ct);
 
     private async Task<IActionResult> SignInAndReturnAsync(Account account)
     {
@@ -163,22 +170,15 @@ public sealed class AccountController(
             if (!props.TryGetValue("new_password", out var newPwEl) || newPwEl.ValueKind != JsonValueKind.String)
                 throw Invalid("Cần cung cấp mật khẩu mới.");
             var newPassword = newPwEl.GetString();
-            RequireNewPassword(newPassword);
-
             string? currentPassword = null;
             if (props.TryGetValue("current_password", out var curPwEl) && curPwEl.ValueKind != JsonValueKind.Null)
             {
-                if (curPwEl.ValueKind != JsonValueKind.String || !FitsBcrypt(curPwEl.GetString()))
+                if (curPwEl.ValueKind != JsonValueKind.String)
                     throw Invalid("Kiểm tra mật khẩu hiện tại.");
                 currentPassword = curPwEl.GetString();
-                if (currentPassword == newPassword)
-                    throw Invalid("Chọn mật khẩu khác mật khẩu hiện tại.");
             }
 
-            latest = await store.SetPasswordAsync(userId, currentPassword, newPassword!, ct);
-            if (latest is null)
-                throw Invalid("Mật khẩu hiện tại không đúng.");
-            await AccountSession.SignInAsync(HttpContext, latest);
+            latest = await UpdatePasswordAsync(userId, currentPassword, newPassword, ct);
         }
 
         if (props.TryGetValue("avatar_key", out var avatarEl))
@@ -227,6 +227,29 @@ public sealed class AccountController(
         }
 
         return Ok(PublicAccount(latest!));
+    }
+
+    [Authorize]
+    [HttpPost("account/password")]
+    public async Task<IActionResult> ChangePassword(PasswordChangeRequest body, CancellationToken ct)
+    {
+        if (!FitsBcrypt(body.CurrentPassword))
+            throw Invalid("Kiểm tra mật khẩu hiện tại.");
+        var account = await UpdatePasswordAsync(AccountSession.UserId(User), body.CurrentPassword, body.NewPassword, ct);
+        return Ok(PublicAccount(account));
+    }
+
+    private async Task<Account> UpdatePasswordAsync(long userId, string? currentPassword, string? newPassword, CancellationToken ct)
+    {
+        RequireNewPassword(newPassword);
+        if (currentPassword is not null && !FitsBcrypt(currentPassword))
+            throw Invalid("Kiểm tra mật khẩu hiện tại.");
+        if (currentPassword == newPassword)
+            throw Invalid("Chọn mật khẩu khác mật khẩu hiện tại.");
+        var updated = await store.SetPasswordAsync(userId, currentPassword, newPassword!, ct)
+            ?? throw Invalid("Mật khẩu hiện tại không đúng.");
+        await AccountSession.SignInAsync(HttpContext, updated);
+        return updated;
     }
 
     [Authorize(Policy = AccountSession.LearnerPolicy)]
@@ -329,12 +352,24 @@ public sealed class AccountController(
             return Ok(new { UnreadCount = remaining });
         }
 
-        if (!long.TryParse(body.NotificationId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+        var unreadCount = await MarkNotificationReadAsync(body.NotificationId!, ct);
+        return Ok(new { UnreadCount = unreadCount });
+    }
+
+    [Authorize(Policy = AccountSession.ActivePolicy)]
+    [HttpPatch("notifications/{notificationId}/read")]
+    public async Task<IActionResult> ReadNotification(string notificationId, CancellationToken ct)
+    {
+        await MarkNotificationReadAsync(notificationId, ct);
+        return NoContent();
+    }
+
+    private async Task<int> MarkNotificationReadAsync(string notificationId, CancellationToken ct)
+    {
+        if (!long.TryParse(notificationId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
             throw Invalid("Mã thông báo không hợp lệ.");
-        var unreadCount = await store.ReadNotificationAsync(userId, id, ct);
-        if (unreadCount is null)
-            throw new ApiFailureException(404, "NOTIFICATION_NOT_FOUND", "Không tìm thấy thông báo.");
-        return Ok(new { UnreadCount = unreadCount.Value });
+        return await store.ReadNotificationAsync(AccountSession.UserId(User), id, ct)
+            ?? throw new ApiFailureException(404, "NOTIFICATION_NOT_FOUND", "Không tìm thấy thông báo.");
     }
 
     private static object PublicAccount(Account account) => new
@@ -372,6 +407,8 @@ public sealed class AccountController(
     }
 
     public sealed record SessionRequest(string? Email, string? Password, string? GoogleCredential = null, bool CancelDeletion = false);
+    public sealed record PasswordLoginRequest(string? Email, string? Password);
     public sealed record RegisterRequest(string? Email, string? FullName, string? Password);
+    public sealed record PasswordChangeRequest(string? CurrentPassword, string? NewPassword);
     public sealed record ReadNotificationsRequest(string? NotificationId = null, bool? All = null);
 }

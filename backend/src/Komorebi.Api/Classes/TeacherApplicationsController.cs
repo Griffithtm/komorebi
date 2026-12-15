@@ -53,20 +53,51 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
         var normalized = string.IsNullOrWhiteSpace(status) ? "PENDING" : status.Trim().ToUpperInvariant();
         if (!AllowedStatuses.Contains(normalized))
             throw Invalid("Trạng thái đơn giáo viên không hợp lệ.");
-        var result = await applications.ListForAdminAsync(normalized, q, cancellationToken);
+        var result = await applications.ListForAdminAsync(normalized, ReadOptionalText(q, 100, "Từ khóa"), cancellationToken);
         return Ok(new { result.Items, result.PendingCount });
     });
 
     [Authorize(Policy = AccountSession.AdminPolicy)]
+    [HttpGet("admin/teacher-applications/{id}")]
+    public Task<IActionResult> Detail(string id, CancellationToken cancellationToken) => WithStore(async () =>
+        Ok(await applications.FindForReviewAsync(ReadId(id), cancellationToken)
+            ?? throw new ApiFailureException(404, "APPLICATION_NOT_FOUND", "Không tìm thấy đơn giáo viên.")));
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
     [HttpPatch("admin/teacher-applications/{id}")]
-    public Task<IActionResult> Review(string id, ReviewInput input, CancellationToken cancellationToken) => WithStore(async () =>
+    public Task<IActionResult> Review(string id, ReviewInput input, CancellationToken cancellationToken) =>
+        ReviewDecision(id, input.Status, input.Reason, cancellationToken);
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
+    [HttpPost("admin/teacher-applications/{id}/decision")]
+    public Task<IActionResult> Decide(string id, DecisionInput input, CancellationToken cancellationToken) =>
+        ReviewDecision(id, input.Decision, input.Reason, cancellationToken);
+
+    private Task<IActionResult> ReviewDecision(string id, string? status, string? inputReason,
+        CancellationToken cancellationToken) => WithStore(async () =>
     {
-        var nextStatus = input.Status?.Trim().ToUpperInvariant();
+        var nextStatus = status?.Trim().ToUpperInvariant();
         if (nextStatus is not ("APPROVED" or "REJECTED"))
             throw Invalid("Chọn duyệt (APPROVED) hoặc từ chối (REJECTED) đơn.");
         var approve = nextStatus == "APPROVED";
-        var reason = approve ? ReadOptionalText(input.Reason, 1000, "Lý do") : ReadText(input.Reason, 1000, "Lý do từ chối");
+        var reason = approve ? ReadOptionalText(inputReason, 1000, "Lý do") : ReadText(inputReason, 1000, "Lý do từ chối");
         return Ok(await applications.DecideAsync(AccountSession.UserId(User), ReadId(id), approve, reason, cancellationToken));
+    });
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
+    [HttpGet("admin/teachers")]
+    public Task<IActionResult> Teachers(CancellationToken cancellationToken) => WithStore(async () =>
+        Ok(new { Items = await applications.ListTeachersAsync(cancellationToken) }));
+
+    [Authorize(Policy = AccountSession.AdminPolicy)]
+    [HttpPost("admin/teacher-applications/{id}/status")]
+    public Task<IActionResult> ChangeStatus(string id, StatusInput input, CancellationToken cancellationToken) => WithStore(async () =>
+    {
+        if (input.Action is not ("SUSPEND" or "RESTORE"))
+            throw Invalid("Chọn tạm ngưng hoặc khôi phục giáo viên.");
+        var suspend = input.Action == "SUSPEND";
+        var reason = suspend ? ReadText(input.Reason, 1000, "Lý do tạm ngưng") : ReadOptionalText(input.Reason, 1000, "Lý do");
+        return Ok(await applications.ChangeTeacherStatusAsync(AccountSession.UserId(User), ReadId(id), suspend, reason, cancellationToken));
     });
 
     private async Task<IActionResult> WithStore(Func<Task<IActionResult>> action)
@@ -100,4 +131,6 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
         string? ContactChannel, bool? IsExperiencePublic, bool? IsCertificatePublic, bool? IsContactPublic);
 
     public sealed record ReviewInput(string? Status, string? Reason);
+    public sealed record DecisionInput(string? Decision, string? Reason);
+    public sealed record StatusInput(string? Action, string? Reason);
 }

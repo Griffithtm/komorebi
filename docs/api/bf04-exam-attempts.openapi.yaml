@@ -31,6 +31,9 @@ paths:
     post:
       operationId: startExamAttempt
       summary: Bắt đầu hoặc tiếp tục lượt đang làm cho cùng đề và chế độ
+      description: >-
+        Đề sinh riêng cho lớp chỉ mở ở chế độ Thi thử cho học viên đang tham gia
+        lớp, bài giao còn mở và bài làm chưa được nộp.
       parameters:
         - $ref: '#/components/parameters/Origin'
       requestBody:

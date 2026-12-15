@@ -37,9 +37,8 @@ export async function listTeacherApplicationsForReview(filters = {}, signal) {
   return items
 }
 
-export async function getTeacherApplicationForReview(id, signal) {
-  const items = await listTeacherApplicationsForReview({ status: 'ALL' }, signal)
-  return items.find((item) => item.id === id) ?? null
+export function getTeacherApplicationForReview(id, signal) {
+  return httpClient(`${reviewPath}/${encodeURIComponent(id)}`, { signal })
 }
 
 export function decideTeacherApplication(id, decision, reason) {
@@ -48,4 +47,13 @@ export function decideTeacherApplication(id, decision, reason) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: decision, reason }),
   })
+}
+
+export async function listManagedTeachers(_, signal) {
+  const { items } = await httpClient('/api/v1/admin/teachers', { signal })
+  return items
+}
+
+export function changeTeacherStatus(id, action, reason) {
+  return post(`${reviewPath}/${encodeURIComponent(id)}/status`, { action, reason })
 }

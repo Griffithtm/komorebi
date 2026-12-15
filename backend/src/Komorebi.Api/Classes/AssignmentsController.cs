@@ -42,11 +42,25 @@ public sealed class AssignmentsController(IAssignmentStore assignments, ILogger<
         var title = input.Title?.Trim();
         if (string.IsNullOrEmpty(title) || title.Length > 200 || title.Any(char.IsControl))
             throw Invalid("Nhập tên bài giao từ 1 đến 200 ký tự.");
-        var type = ReadType(input.Type);
+        var type = input.Type == "GENERATED_EXAM" ? input.Type : ReadType(input.Type);
         var dueAt = ReadDeadline(input.DueAt);
         long? examId = null;
         long[] items = [];
-        if (type == "EXAM")
+        GeneratedExamSettings? generated = null;
+        if (type == "GENERATED_EXAM")
+        {
+            if (input.ExamId is not null || input.ItemIds is not null ||
+                input.GeneratedExam is not { Level: "N5" or "N4", VocabularyCount: >= 5 and <= short.MaxValue,
+                    GrammarReadingCount: >= 5 and <= short.MaxValue, ListeningCount: >= 5 and <= short.MaxValue } settings)
+                throw Invalid("Chọn cấp N5 hoặc N4 và ít nhất 5 câu mỗi phần cho đề tự sinh.");
+            generated = new GeneratedExamSettings(settings.Level!, settings.VocabularyCount!.Value,
+                settings.GrammarReadingCount!.Value, settings.ListeningCount!.Value);
+        }
+        else if (input.GeneratedExam is not null)
+        {
+            throw Invalid("Cấu hình sinh đề chỉ dùng cho bài giao đề tự sinh.");
+        }
+        else if (type == "EXAM")
         {
             if (input.ItemIds is not null || input.ExamId is null) throw Invalid("Chọn một đề đã công bố cho bài giao.");
             examId = ReadId(input.ExamId);
@@ -60,7 +74,7 @@ public sealed class AssignmentsController(IAssignmentStore assignments, ILogger<
         }
 
         var submitted = await assignments.CreateAsync(AccountSession.UserId(User), ReadId(classId),
-            new AssignmentInput(type, title, dueAt, examId, items), ct);
+            new AssignmentInput(type, title, dueAt, examId, items, generated), ct);
         return StatusCode(StatusCodes.Status201Created, submitted);
     });
 
@@ -105,6 +119,8 @@ public sealed class AssignmentsController(IAssignmentStore assignments, ILogger<
 
     private static ApiFailureException Invalid(string message) => new(400, "INVALID_ASSIGNMENT_INPUT", message);
 
-    public sealed record CreateAssignment(string? Type, string? Title, string? DueAt, string? ExamId, string?[]? ItemIds);
+    public sealed record CreateAssignment(string? Type, string? Title, string? DueAt, string? ExamId, string?[]? ItemIds,
+        GenerateExam? GeneratedExam);
+    public sealed record GenerateExam(string? Level, int? VocabularyCount, int? GrammarReadingCount, int? ListeningCount);
     public sealed record DeadlineInput(string? DueAt);
 }
