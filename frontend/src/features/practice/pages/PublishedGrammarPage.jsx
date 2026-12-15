@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
+import { reportHref } from '../../dictionary/index.js'
 import { usePublishedGrammar } from '../model/usePublishedGrammar.js'
 import { GrammarExercises } from './GrammarExercises.jsx'
 import styles from '../Practice.module.css'
@@ -52,6 +53,7 @@ export function PublishedGrammarPage({ href }) {
         {detail.loading && <AsyncState state="loading" title="Đang tải bài học…" />}
         {detail.error && <GrammarError error={detail.error} href={href} retry={detail.retry} />}
         {detail.data && <GrammarDetail detail={detail.data} />}
+        {detail.data && <p><a href={reportHref(href, 'grammar', selected.id, selected.title)}>Báo lỗi điểm ngữ pháp</a></p>}
       </section>}
       {detail.data && <GrammarExercises key={detail.data.id + ':' + detail.data.version_no}
         id={detail.data.id} version={detail.data.version_no} reload={detail.retry} href={href}

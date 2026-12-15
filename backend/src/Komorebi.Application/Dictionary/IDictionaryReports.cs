@@ -1,15 +1,22 @@
 namespace Komorebi.Application.Dictionary;
 
+/// <summary>
+/// Báo lỗi nội dung (FR-208, BR-21). Mỗi báo lỗi trỏ tới đúng một nội dung: kanji, từ, điểm ngữ pháp
+/// (cùng bảng study_item, nên dùng itemId), một câu hỏi (questionId) hoặc một đề (examId).
+/// </summary>
 public interface IDictionaryReports
 {
     Task<IReadOnlyList<DictionaryReport>> ListMineAsync(long reporterId, CancellationToken cancellationToken);
-    Task<DictionaryReport?> SubmitAsync(long reporterId, long itemId, string description, CancellationToken cancellationToken);
-    Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(CancellationToken cancellationToken);
-    Task<DictionaryReport?> GetForReviewAsync(long id, CancellationToken cancellationToken);
-    Task<DictionaryReport?> HandleAsync(long id, long staffId, string status, string note, string? correctedMeaning,
+    Task<DictionaryReport?> SubmitAsync(long reporterId, long? itemId, long? questionId, long? examId, string description,
         CancellationToken cancellationToken);
+    /// <summary>Hàng chờ OPEN, chỉ gồm các loại nội dung người xử lý được phép xử lý (kinds).</summary>
+    Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken);
+    Task<DictionaryReport?> GetForReviewAsync(long id, CancellationToken cancellationToken);
+    Task<DictionaryReport?> HandleAsync(long id, IReadOnlyList<string> kinds, long staffId, string status, string note,
+        string? correctedMeaning, CancellationToken cancellationToken);
 }
 
+/// <summary>ItemKind là KANJI, WORD, GRAMMAR, QUESTION hoặc EXAM; ItemId là mã của nội dung đó; ItemText là chữ để hiển thị.</summary>
 public sealed record DictionaryReport(string Id, string ItemId, string ItemKind, string ItemText, string Description,
     string Status, DateTime CreatedAt, string? HandlerNote);
 
@@ -18,3 +25,6 @@ public sealed class DictionaryReportAlreadyOpenException : Exception;
 public sealed class DictionaryReportAlreadyHandledException : Exception;
 
 public sealed class DictionaryReportMeaningConflictException : Exception;
+
+/// <summary>Báo lỗi thuộc loại nội dung mà vai trò hiện tại không xử lý (R-06).</summary>
+public sealed class DictionaryReportOtherRoleException : Exception;

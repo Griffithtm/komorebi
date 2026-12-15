@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Komorebi.Api.Accounts;
 using Komorebi.Api.Practice;
 using Komorebi.Application.Dictionary;
 using Microsoft.AspNetCore.Authorization;
@@ -34,12 +35,13 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
 
         var search = string.IsNullOrWhiteSpace(query) ? null : query.Trim().Normalize(NormalizationForm.FormKC);
         return await ReadAsync(async () => Ok(await reader.SearchAsync(new DictionaryFilter(search, kind, level,
-            topic, limit, offset), cancellationToken)));
+            topic, limit, offset, LearnerId()), cancellationToken)));
     }
 
     [HttpGet("items/{item_id}")]
     [ProducesResponseType<DictionaryDetail>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Get([FromRoute(Name = "item_id")] string itemId, CancellationToken cancellationToken)
@@ -47,10 +49,12 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
         if (!ReadId(itemId, out var id)) return InvalidFilter();
         return await ReadAsync(async () =>
         {
-            var detail = await reader.GetAsync(id, cancellationToken);
-            return detail is null
-                ? NotFound(Error("DICTIONARY_ITEM_NOT_FOUND", "Không tìm thấy mục từ."))
-                : Ok(detail);
+            var detail = await reader.GetAsync(id, LearnerId(), cancellationToken);
+            if (detail is null) return NotFound(Error("DICTIONARY_ITEM_NOT_FOUND", "Không tìm thấy mục từ."));
+            // BR-11: Guest chỉ xem chi tiết kana và kanji; chi tiết từ vựng cần đăng nhập.
+            if (detail.Item.Kind == "WORD" && User.Identity?.IsAuthenticated != true)
+                return Unauthorized(Error("AUTHENTICATION_REQUIRED", "Đăng nhập để xem chi tiết từ vựng."));
+            return Ok(detail);
         });
     }
 
@@ -61,8 +65,18 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
     public async Task<IActionResult> ListTopics(CancellationToken cancellationToken)
     {
         if (!ReadLevel(out var level)) return InvalidFilter();
-        return await ReadAsync(async () => Ok(new DictionaryTopicList(await reader.ListTopicsAsync(level, cancellationToken))));
+        return await ReadAsync(async () =>
+        {
+            var topics = await reader.ListTopicsAsync(level, LearnerId(), cancellationToken);
+            // Gợi ý học tiếp: chủ đề đầu tiên theo thứ tự (N5 trước N4) còn chưa thuộc hết; bỏ qua chủ đề rỗng.
+            var suggested = topics.FirstOrDefault(topic => topic.ItemCount > 0 && topic.MasteredPercent < 100);
+            return Ok(new DictionaryTopicList(topics, suggested?.Id));
+        });
     }
+
+    // Người học đang đăng nhập (cùng vai trò với chính sách LearnerAccess); Guest và nhân viên không có mức thuộc.
+    private long? LearnerId() =>
+        User.IsInRole("LEARNER") || User.IsInRole("TEACHER") ? AccountSession.UserId(User) : null;
 
     private bool ReadSingle(string name, out string? value)
     {
@@ -103,4 +117,4 @@ public sealed class DictionaryController(IPublicDictionaryReader reader, ILogger
     }
 }
 
-public sealed record DictionaryTopicList(IReadOnlyList<DictionaryTopic> Items);
+public sealed record DictionaryTopicList(IReadOnlyList<DictionaryTopic> Items, string? SuggestedTopicId = null);

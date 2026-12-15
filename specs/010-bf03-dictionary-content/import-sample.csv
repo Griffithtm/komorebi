@@ -1,0 +1,7 @@
+kind,text,level,meaning_vi,reading,stroke_count,topic_id,onyomi,kunyomi,han_viet,radical,furigana,part_of_speech,meaning_en
+KANJI,学,N5,học;việc học,,8,,ガク,まな.ぶ,Học,子,,,study
+KANJI,山,N5,núi,,3,,サン,やま,Sơn,山,,,mountain
+KANJI,猫,N3,mèo,,11,,ビョウ,ねこ,Miêu,犭,,,cat
+WORD,学校,N5,trường học,がっこう,,,,,,,{学|がっ}{校|こう},danh từ,school
+WORD,山道,N4,đường núi,やまみち,,,,,,,{山|やま}{道|みち},danh từ,mountain path
+WORD,先生,N5,giáo viên,,,,,,,,,danh từ,teacher

@@ -13,7 +13,9 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         coalesce(item.reading, concat_ws(' · ', item.onyomi, item.kunyomi)) AS reading,
         (SELECT meaning.meaning_vi FROM public.item_meaning AS meaning WHERE meaning.item_id = item.item_id
          ORDER BY meaning.sort_order LIMIT 1) AS meaning_vi,
-        item.meaning_vi_verified
+        item.meaning_vi_verified,
+        CASE WHEN @learner IS NOT NULL THEN coalesce((SELECT mastery.mastery_level FROM public.mastery AS mastery
+             WHERE mastery.item_id = item.item_id AND mastery.learner_id = @learner), 0)::integer END AS mastery_level
         """;
 
     public Task<DictionaryPage> SearchAsync(DictionaryFilter filter, CancellationToken cancellationToken) => ReadAsync(async connection =>
@@ -46,13 +48,14 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         Parameter(command, "katakana", NpgsqlDbType.Text, hiragana is null ? null : KanaSearch.Katakana(hiragana));
         Parameter(command, "limit", NpgsqlDbType.Integer, filter.Limit + 1);
         Parameter(command, "offset", NpgsqlDbType.Integer, filter.Offset);
+        Parameter(command, "learner", NpgsqlDbType.Bigint, filter.LearnerId);
         var items = await ReadItemsAsync(command, cancellationToken);
         if (items.Count <= filter.Limit) return new DictionaryPage(items, false);
         items.RemoveAt(items.Count - 1);
         return new DictionaryPage(items, true);
     }, cancellationToken);
 
-    public Task<DictionaryDetail?> GetAsync(long id, CancellationToken cancellationToken) => ReadAsync<DictionaryDetail?>(async connection =>
+    public Task<DictionaryDetail?> GetAsync(long id, long? learnerId, CancellationToken cancellationToken) => ReadAsync<DictionaryDetail?>(async connection =>
     {
         const string sql = """
             SELECT {{ItemColumns}},
@@ -66,43 +69,55 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
             """;
         await using var command = Command(connection, sql.Replace("{{ItemColumns}}", ItemColumns));
         Parameter(command, "id", NpgsqlDbType.Bigint, id);
+        Parameter(command, "learner", NpgsqlDbType.Bigint, learnerId);
         DictionaryDetail detail;
         await using (var row = await command.ExecuteReaderAsync(cancellationToken))
         {
             if (!await row.ReadAsync(cancellationToken)) return null;
-            var topic = row.IsDBNull(9) ? null : new DictionaryTopicSummary(Id(row, 9), row.GetString(10));
-            detail = new DictionaryDetail(Item(row), row.GetFieldValue<string[]>(7), OptionalText(row, 8), topic,
-                OptionalText(row, 11), OptionalText(row, 12), OptionalText(row, 13), OptionalText(row, 14),
-                row.IsDBNull(15) ? null : row.GetInt16(15), OptionalText(row, 16), OptionalText(row, 17),
-                OptionalText(row, 18), OptionalText(row, 19), [], []);
+            // Cột 0–7 là ItemColumns (đọc bằng Item); chi tiết bắt đầu từ cột 8.
+            var topic = row.IsDBNull(10) ? null : new DictionaryTopicSummary(Id(row, 10), row.GetString(11));
+            detail = new DictionaryDetail(Item(row), row.GetFieldValue<string[]>(8), OptionalText(row, 9), topic,
+                OptionalText(row, 12), OptionalText(row, 13), OptionalText(row, 14), OptionalText(row, 15),
+                row.IsDBNull(16) ? null : row.GetInt16(16), OptionalText(row, 17), OptionalText(row, 18),
+                OptionalText(row, 19), OptionalText(row, 20), [], []);
         }
 
         return detail.Item.Kind == "WORD"
             ? detail with { Examples = await ExamplesAsync(connection, id, cancellationToken) }
-            : detail with { RelatedWords = await RelatedWordsAsync(connection, id, detail.Item.Text, cancellationToken) };
+            : detail with { RelatedWords = await RelatedWordsAsync(connection, id, detail.Item.Text, learnerId, cancellationToken) };
     }, cancellationToken);
 
-    public Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken) =>
         ReadAsync<IReadOnlyList<DictionaryTopic>>(async connection =>
         {
+            // % thuộc = số mục có mức ≥ 4 (P-01) ÷ số mục của chủ đề × 100, chia nguyên nên làm tròn xuống. Chủ đề rỗng là 0%.
             const string sql = """
-                SELECT topic.topic_id, topic.topic_name, topic.level_code, topic.sort_order,
-                       (SELECT count(*)::integer FROM public.study_item AS item WHERE item.topic_id = topic.topic_id)
+                SELECT topic.topic_id, topic.topic_name, topic.level_code, topic.sort_order, counts.item_count,
+                       CASE WHEN @learner IS NOT NULL THEN
+                           CASE WHEN counts.item_count = 0 THEN 0 ELSE counts.mastered * 100 / counts.item_count END END
                 FROM public.topic AS topic
+                CROSS JOIN LATERAL (
+                    SELECT count(*)::integer AS item_count,
+                           count(*) FILTER (WHERE mastery.mastery_level >= 4)::integer AS mastered
+                    FROM public.study_item AS item
+                    LEFT JOIN public.mastery AS mastery ON mastery.item_id = item.item_id AND mastery.learner_id = @learner
+                    WHERE item.topic_id = topic.topic_id) AS counts
                 WHERE @level IS NULL OR topic.level_code = @level
                 ORDER BY topic.level_code DESC, topic.sort_order, topic.topic_id
                 """;
             await using var command = Command(connection, sql);
             Parameter(command, "level", NpgsqlDbType.Text, level);
+            Parameter(command, "learner", NpgsqlDbType.Bigint, learnerId);
             await using var rows = await command.ExecuteReaderAsync(cancellationToken);
             var topics = new List<DictionaryTopic>();
             while (await rows.ReadAsync(cancellationToken))
-                topics.Add(new DictionaryTopic(Id(rows, 0), rows.GetString(1), rows.GetString(2), rows.GetInt16(3), rows.GetInt32(4)));
+                topics.Add(new DictionaryTopic(Id(rows, 0), rows.GetString(1), rows.GetString(2), rows.GetInt16(3), rows.GetInt32(4),
+                    rows.IsDBNull(5) ? null : rows.GetInt32(5)));
             return topics;
         }, cancellationToken);
 
     private static async Task<List<DictionaryItem>> RelatedWordsAsync(NpgsqlConnection connection, long id, string text,
-        CancellationToken cancellationToken)
+        long? learnerId, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT {{ItemColumns}}
@@ -115,6 +130,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         await using var command = Command(connection, sql.Replace("{{ItemColumns}}", ItemColumns));
         Parameter(command, "id", NpgsqlDbType.Bigint, id);
         Parameter(command, "text", NpgsqlDbType.Text, text);
+        Parameter(command, "learner", NpgsqlDbType.Bigint, learnerId);
         return await ReadItemsAsync(command, cancellationToken);
     }
 
@@ -165,7 +181,7 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
     }
 
     private static DictionaryItem Item(NpgsqlDataReader row) => new(Id(row, 0), row.GetString(1), row.GetString(2),
-        row.GetString(3), OptionalText(row, 4), OptionalText(row, 5), row.GetBoolean(6));
+        row.GetString(3), OptionalText(row, 4), OptionalText(row, 5), row.GetBoolean(6), row.IsDBNull(7) ? null : row.GetInt32(7));
 
     private static string Id(NpgsqlDataReader row, int column) => row.GetInt64(column).ToString(CultureInfo.InvariantCulture);
 

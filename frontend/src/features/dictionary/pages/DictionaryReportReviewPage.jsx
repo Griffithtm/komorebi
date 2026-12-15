@@ -15,7 +15,9 @@ function RequestIssue({ request, href }) {
 }
 
 function ReviewForm({ report, onHandled }) {
-  const meaning = useCatalogRequest(dictionaryDetailPath(report.item_id))
+  // Chỉ kanji và từ có nghĩa để sửa; báo lỗi ngữ pháp, câu hỏi, đề do Admin xử lý, không gửi nghĩa.
+  const hasMeaning = ['KANJI', 'WORD'].includes(report.item_kind)
+  const meaning = useCatalogRequest(hasMeaning ? dictionaryDetailPath(report.item_id) : null)
   const [action, setAction] = useState('DISMISSED')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -25,9 +27,9 @@ function ReviewForm({ report, onHandled }) {
     if (saving) return
     const values = Object.fromEntries(new FormData(event.currentTarget))
     const note = values.note.trim()
-    const correctedMeaning = values.meaning?.trim()
-    if (!note || (action === 'RESOLVED' && !correctedMeaning)) {
-      setError('Nhập ghi chú và điền nghĩa mới nếu cần sửa.')
+    const correctedMeaning = values.meaning?.trim() || null   // để trống = không sửa nghĩa
+    if (!note) {
+      setError('Nhập ghi chú gửi người báo lỗi.')
       return
     }
 
@@ -35,7 +37,7 @@ function ReviewForm({ report, onHandled }) {
     setError('')
     try {
       const handled = await handleDictionaryReport(report.id, {
-        status: action, handler_note: note, corrected_meaning_vi: correctedMeaning ?? null,
+        status: action, handler_note: note, corrected_meaning_vi: correctedMeaning,
       })
       onHandled(handled)
     } catch (failure) {
@@ -49,10 +51,10 @@ function ReviewForm({ report, onHandled }) {
     <form className={styles.form} onSubmit={submit}>
       <Select label="Kết quả xử lý" value={action} disabled={saving} onChange={(event) => setAction(event.target.value)}>
         <option value="DISMISSED">Bác bỏ báo lỗi</option>
-        <option value="RESOLVED">Sửa nghĩa tiếng Việt chính</option>
+        <option value="RESOLVED">Đã sửa nội dung</option>
       </Select>
-      {action === 'RESOLVED' && (
-        <TextField name="meaning" label="Nghĩa tiếng Việt mới" hint={meaning.data?.item.meaning_vi ? `Nghĩa hiện tại: ${meaning.data.item.meaning_vi}` : undefined} required maxLength={200} disabled={saving} />
+      {action === 'RESOLVED' && hasMeaning && (
+        <TextField name="meaning" label="Nghĩa tiếng Việt mới (để trống nếu không đổi nghĩa)" hint={meaning.data?.item.meaning_vi ? `Nghĩa hiện tại: ${meaning.data.item.meaning_vi}` : undefined} maxLength={200} disabled={saving} />
       )}
       <TextField name="note" label="Ghi chú gửi người báo lỗi" required maxLength={1000} disabled={saving} />
       {error && <p role="alert">{error}</p>}
@@ -96,7 +98,7 @@ export function DictionaryReportReviewPage({ href }) {
   return (
     <div className={styles.columns}>
       <section className={styles.panel}>
-        <h2>Hàng chờ Kanji và từ vựng</h2>
+        <h2>Hàng chờ báo lỗi</h2>
         <RequestIssue request={request} href={href} />
         {request.state === 'ready' && reports.length === 0 && <AsyncState state="empty" title="Chưa có báo lỗi cần xử lý" />}
         {reports.length > 0 && (

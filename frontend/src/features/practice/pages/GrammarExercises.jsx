@@ -1,5 +1,6 @@
 import { AsyncState, Button } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
+import { reportHref } from '../../dictionary/index.js'
 import { useGrammarExercises } from '../model/useGrammarExercises.js'
 import styles from '../Practice.module.css'
 
@@ -34,6 +35,8 @@ export function GrammarExercises({ id, version, reload, href, onSubmitted }) {
             {correction?.correct_option_no === option.option_no && <strong> · Đúng</strong>}
           </label>)}
           {correction?.explanation && <p>{correction.explanation}</p>}
+          {/* Chỉ hiện sau khi nộp: rời trang lúc đang làm sẽ mất các đáp án đã chọn */}
+          {result && <a href={reportHref(href, 'question', question.id, `Bài tập ngữ pháp · câu ${index + 1}`)}>Báo lỗi câu này</a>}
         </fieldset>
       })}
       {submitError && <p role="alert">{submitError.message}</p>}

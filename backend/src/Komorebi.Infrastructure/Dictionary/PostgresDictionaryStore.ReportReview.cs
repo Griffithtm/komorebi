@@ -6,39 +6,31 @@ namespace Komorebi.Infrastructure.Dictionary;
 
 internal sealed partial class PostgresDictionaryStore
 {
-    private const string ReviewQuery = """
-        SELECT report.report_id, item.item_id, item.item_type, item.item_text, report.description,
-               report.status, report.created_at, report.handler_note
-        FROM public.content_report AS report
-        JOIN public.study_item AS item ON item.item_id = report.item_id
-        WHERE item.item_type IN ('KANJI', 'WORD')
-        """;
-
-    public Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken) =>
         ReadAsync<IReadOnlyList<DictionaryReport>>(async connection =>
         {
-            await using var command = Command(connection, ReviewQuery + """
+            await using var command = Command(connection, ReportQuery + $"""
 
-                AND report.status = 'OPEN'
+                WHERE report.status = 'OPEN' AND {ReportKind} = ANY(@kinds)
                 ORDER BY report.created_at, report.report_id
                 LIMIT 50
                 """);
-            await using var rows = await command.ExecuteReaderAsync(cancellationToken);
-            var reports = new List<DictionaryReport>();
-            while (await rows.ReadAsync(cancellationToken)) reports.Add(Report(rows));
-            return reports;
+            Parameter(command, "kinds", NpgsqlDbType.Array | NpgsqlDbType.Text, kinds.ToArray());
+            return await ReadReportsAsync(command, cancellationToken);
         }, cancellationToken);
 
     public Task<DictionaryReport?> GetForReviewAsync(long id, CancellationToken cancellationToken) =>
         ReadAsync(connection => FindReportAsync(connection, id, null, cancellationToken), cancellationToken);
 
-    public Task<DictionaryReport?> HandleAsync(long id, long staffId, string status, string note, string? correctedMeaning,
-        CancellationToken cancellationToken) => ReadAsync<DictionaryReport?>(async connection =>
+    public Task<DictionaryReport?> HandleAsync(long id, IReadOnlyList<string> kinds, long staffId, string status, string note,
+        string? correctedMeaning, CancellationToken cancellationToken) => ReadAsync<DictionaryReport?>(async connection =>
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var report = await FindReportAsync(connection, id, transaction, cancellationToken);
         if (report is null) return null;
+        if (!kinds.Contains(report.ItemKind)) throw new DictionaryReportOtherRoleException();
         if (report.Status != "OPEN") throw new DictionaryReportAlreadyHandledException();
+        // Nghĩa sửa là tùy chọn: báo lỗi về cách đọc hay câu ví dụ thì sửa ở màn biên tập, ở đây chỉ đóng báo lỗi.
         if (correctedMeaning is not null)
             await CorrectMeaningAsync(connection, transaction, report.ItemId, staffId, correctedMeaning, cancellationToken);
 
@@ -60,8 +52,8 @@ internal sealed partial class PostgresDictionaryStore
         Parameter(command, "status", NpgsqlDbType.Text, status);
         Parameter(command, "note", NpgsqlDbType.Text, note);
         Parameter(command, "message", NpgsqlDbType.Text, status == "RESOLVED"
-            ? $"Đã sửa mục từ {report.ItemText} theo báo lỗi của bạn."
-            : $"Báo lỗi của bạn về mục từ {report.ItemText} đã được bác bỏ.");
+            ? $"Báo lỗi của bạn về {report.ItemText} đã được xử lý."
+            : $"Báo lỗi của bạn về {report.ItemText} đã được bác bỏ.");
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new DictionaryReportAlreadyHandledException();
         await transaction.CommitAsync(cancellationToken);
@@ -71,8 +63,9 @@ internal sealed partial class PostgresDictionaryStore
     private static async Task<DictionaryReport?> FindReportAsync(NpgsqlConnection connection, long id,
         NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
-        var query = ReviewQuery + "\nAND report.report_id = @id";
-        if (transaction is not null) query += " FOR UPDATE OF report, item";
+        var query = ReportQuery + "\nWHERE report.report_id = @id";
+        // Chỉ khóa được bảng không nằm phía LEFT JOIN; mục từ được khóa riêng trong CorrectMeaningAsync.
+        if (transaction is not null) query += " FOR UPDATE OF report";
         await using var command = Command(connection, query);
         command.Transaction = transaction;
         Parameter(command, "id", NpgsqlDbType.Bigint, id);
@@ -83,6 +76,10 @@ internal sealed partial class PostgresDictionaryStore
     private static async Task CorrectMeaningAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string itemId,
         long staffId, string correctedMeaning, CancellationToken cancellationToken)
     {
+        var itemKey = long.Parse(itemId, System.Globalization.CultureInfo.InvariantCulture);
+        // Khóa mục từ trước khi sửa nghĩa, để không ghi đè lên một lần sửa ở màn biên tập đang chạy cùng lúc.
+        await LoadItemAsync(connection, transaction, "item.item_id = @item_id",
+            lockCommand => Parameter(lockCommand, "item_id", NpgsqlDbType.Bigint, itemKey), cancellationToken);
         const string sql = """
             WITH previous AS (
                 SELECT (SELECT meaning_vi FROM public.item_meaning WHERE item_id = @item_id AND sort_order = 1) AS meaning_vi
@@ -101,7 +98,7 @@ internal sealed partial class PostgresDictionaryStore
             """;
         await using var command = Command(connection, sql);
         command.Transaction = transaction;
-        Parameter(command, "item_id", NpgsqlDbType.Bigint, long.Parse(itemId, System.Globalization.CultureInfo.InvariantCulture));
+        Parameter(command, "item_id", NpgsqlDbType.Bigint, itemKey);
         Parameter(command, "staff_id", NpgsqlDbType.Bigint, staffId);
         Parameter(command, "meaning", NpgsqlDbType.Text, correctedMeaning);
         try

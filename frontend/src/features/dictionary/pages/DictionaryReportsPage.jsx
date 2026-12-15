@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, TextField } from '../../../shared/ui/index.js'
-import { dictionaryDetailPath, dictionaryReportsPath, submitDictionaryReport } from '../api/catalogApi.js'
+import { dictionaryReportsPath, submitDictionaryReport } from '../api/catalogApi.js'
+import { dictionaryKinds } from '../model/catalog.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import styles from './Dictionary.module.css'
 
 const statusLabels = { OPEN: 'Chờ xử lý', RESOLVED: 'Đã xử lý', DISMISSED: 'Đã bác bỏ' }
 const reportTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })
 
-function ReportForm({ itemId, afterSubmit }) {
-  const request = useCatalogRequest(dictionaryDetailPath(itemId))
+// kind, target, label lấy từ đường dẫn của nút "Báo lỗi" (reportHref). Backend tự kiểm nội dung có tồn tại và được thấy không.
+function ReportForm({ kind, target, label, afterSubmit }) {
   const [state, setState] = useState({})
-  const item = request.data?.item
 
   async function submit(event) {
     event.preventDefault()
@@ -23,7 +23,7 @@ function ReportForm({ itemId, afterSubmit }) {
 
     setState({ pending: true })
     try {
-      await submitDictionaryReport(item.id, description)
+      await submitDictionaryReport(kind, target, description)
       setState({ sent: true })
       afterSubmit()
     } catch (error) {
@@ -34,24 +34,18 @@ function ReportForm({ itemId, afterSubmit }) {
   return (
     <section className={styles.panel}>
       <h2>Gửi báo lỗi</h2>
-      {request.state === 'loading' && <AsyncState state="loading" title="Đang tải mục từ…" />}
-      {request.state === 'error' && <AsyncState state="error" description={request.error.message} action={request.error.status !== 404 && <Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
-      {item && (
-        <>
-          <p>{item.kind === 'KANJI' ? 'Kanji' : 'Từ vựng'} · <span lang="ja">{item.text}</span></p>
-          {state.sent ? <p role="status">Đã gửi báo lỗi.</p> : (
-            <form className={styles.form} onSubmit={submit}>
-              <TextField name="description" label="Mô tả lỗi" required maxLength={1000} error={state.error} />
-              <div><Button type="submit" disabled={state.pending}>{state.pending ? 'Đang gửi…' : 'Gửi báo lỗi'}</Button></div>
-            </form>
-          )}
-        </>
+      <p>{dictionaryKinds[kind]}{label && <> · <span lang="ja">{label}</span></>}</p>
+      {state.sent ? <p role="status">Đã gửi báo lỗi.</p> : (
+        <form className={styles.form} onSubmit={submit}>
+          <TextField name="description" label="Mô tả lỗi" required maxLength={1000} error={state.error} />
+          <div><Button type="submit" disabled={state.pending}>{state.pending ? 'Đang gửi…' : 'Gửi báo lỗi'}</Button></div>
+        </form>
       )}
     </section>
   )
 }
 
-export function DictionaryReportsPage({ itemId, href }) {
+export function DictionaryReportsPage({ preset, href }) {
   const request = useCatalogRequest(dictionaryReportsPath)
   const reports = request.data?.items ?? []
 
@@ -66,16 +60,20 @@ export function DictionaryReportsPage({ itemId, href }) {
 
   return (
     <>
-      {itemId ? <ReportForm key={itemId} itemId={itemId} afterSubmit={reloadReports} /> : <p><a href={href('dictionary', 'search')}>Tìm mục từ cần báo lỗi</a></p>}
+      {preset.target ? <ReportForm key={preset.kind + preset.target} {...preset} afterSubmit={reloadReports} />
+        : <p><a href={href('dictionary', 'search')}>Tìm mục từ cần báo lỗi</a></p>}
       <section className={styles.panel}>
-        <h2>Báo lỗi Kanji và từ vựng của tôi</h2>
-        {request.state === 'loading' && <AsyncState state="loading" />}
+        <h2>Báo lỗi của tôi</h2>
+        {request.state === 'loading' && !request.data && <AsyncState state="loading" />}
         {request.state === 'error' && <AsyncState state="error" description={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
         {request.state === 'ready' && !reports.length && <AsyncState state="empty" title="Chưa có báo lỗi" />}
         {reports.length > 0 && (
           <ul className={styles.list}>{reports.map((report) => (
             <li key={report.id} className={styles.listItem}>
-              <div className={styles.row}><Badge>{statusLabels[report.status]}</Badge><strong lang="ja">{report.item_text}</strong></div>
+              <div className={styles.row}>
+                <Badge>{statusLabels[report.status]}</Badge><Badge>{dictionaryKinds[report.item_kind.toLowerCase()]}</Badge>
+                <strong lang="ja">{report.item_text}</strong>
+              </div>
               <p>{report.description}</p>
               {report.handler_note && <p>{report.handler_note}</p>}
               <time dateTime={report.created_at} className={styles.hint}>{reportTime.format(new Date(report.created_at))}</time>

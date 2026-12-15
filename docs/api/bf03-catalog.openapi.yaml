@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Komorebi · Từ điển Kanji và từ vựng
-  version: 1.0.0
+  version: 1.1.0
   description: Tra cứu công khai theo FR-202 đến FR-204 và danh mục chủ đề của FR-205 trong requirement v1.3.
 servers:
   - url: http://localhost:5182
@@ -68,6 +68,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemDetail' }
         '400': { $ref: '#/components/responses/InvalidFilter' }
+        '401':
+          description: AUTHENTICATION_REQUIRED. Guest mở chi tiết một từ vựng (BR-11); chi tiết kanji vẫn công khai.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404':
           description: DICTIONARY_ITEM_NOT_FOUND. ID không trỏ đến một mục Kanji hoặc từ vựng.
           content:
@@ -79,7 +84,7 @@ paths:
       tags: [Catalog]
       operationId: listDictionaryTopics
       summary: Xem danh mục chủ đề
-      description: Danh mục công khai sắp theo N5 rồi N4, sau đó theo thứ tự của chủ đề trong cấp. Có thể lọc kết quả tra cứu theo topic_id. Mức thuộc và gợi ý cá nhân dùng API học tập riêng.
+      description: Danh mục công khai sắp theo N5 rồi N4, sau đó theo thứ tự của chủ đề trong cấp. Có thể lọc kết quả tra cứu theo topic_id. Khi Learner hoặc Teacher đã đăng nhập, mỗi chủ đề kèm mastered_percent (số mục có mức thuộc ≥ 4 ÷ số mục × 100, làm tròn xuống) và suggested_topic_id là chủ đề đầu tiên theo thứ tự còn dưới 100%, bỏ qua chủ đề rỗng; khi có lọc level thì gợi ý chỉ trong cấp đó.
       security: []
       parameters:
         - $ref: '#/components/parameters/Level'
@@ -93,6 +98,10 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Topic' } }
+                  suggested_topic_id:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/Id'
         '400': { $ref: '#/components/responses/InvalidFilter' }
         '503': { $ref: '#/components/responses/CatalogUnavailable' }
 components:
@@ -107,7 +116,7 @@ components:
     ItemKind: { type: string, enum: [KANJI, WORD] }
     Item:
       type: object
-      required: [id, kind, text, level, reading, meaning_vi, meaning_vi_verified]
+      required: [id, kind, text, level, reading, meaning_vi, meaning_vi_verified, mastery_level]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/ItemKind' }
@@ -116,6 +125,7 @@ components:
         reading: { type: string, nullable: true, example: がっこう }
         meaning_vi: { type: string, nullable: true, example: trường học }
         meaning_vi_verified: { type: boolean }
+        mastery_level: { type: integer, minimum: 0, maximum: 5, nullable: true, description: 'Mức thuộc của Learner/Teacher đang đăng nhập, 0 nếu chưa học; null với Guest và nhân viên.' }
     ItemDetail:
       type: object
       required: [item, meanings_vi, meaning_en, topic, onyomi, kunyomi, han_viet, radical, stroke_count, stroke_svg_key, furigana, part_of_speech, audio_key, examples, related_words]
@@ -155,13 +165,14 @@ components:
         name: { type: string }
     Topic:
       type: object
-      required: [id, name, level, sort_order, item_count]
+      required: [id, name, level, sort_order, item_count, mastered_percent]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
         level: { $ref: '#/components/schemas/Level' }
         sort_order: { type: integer, minimum: 1 }
         item_count: { type: integer, minimum: 0 }
+        mastered_percent: { type: integer, minimum: 0, maximum: 100, nullable: true, description: 'null với Guest và nhân viên' }
     Error:
       type: object
       required: [error_code, message, request_id]
