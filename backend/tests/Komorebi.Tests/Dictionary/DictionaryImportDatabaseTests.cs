@@ -742,8 +742,8 @@ public sealed class DictionaryImportDatabaseTests
             await ScalarAsync("DELETE FROM study_item WHERE item_id = ANY(@ids); DELETE FROM topic WHERE topic_id = ANY(@topics)",
                 null, new("ids", ids.ToArray()), new("topics", topics.ToArray()));
         }
-        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_id = ANY(@ids)", null, new("ids", ids.ToArray())));
-        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM study_item WHERE item_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray())));
     }
 
     // BR-19, BR-20: gán nguyên tử và gỡ chỉ ghi TOPIC khi mục thuộc đúng chủ đề.
@@ -777,7 +777,7 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync("UPDATE study_item SET topic_id = NULL WHERE topic_id = @topic; DELETE FROM topic WHERE topic_id = @topic", null, new("topic", topic));
+            await ScalarAsync("UPDATE study_item SET topic_id = NULL WHERE topic_id = @topic; DELETE FROM topic WHERE topic_id = @topic", null, new NpgsqlParameter("topic", topic));
         }
     }
 
@@ -801,10 +801,10 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray()));
+            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray()));
             if (original.Length > 0) Assert.True(await editor.ReorderTopicsAsync("N4", original, default));
         }
-        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray())));
     }
 
     // BR-19: tạo và xóa đồng thời không lấy trùng thứ tự, mọi chủ đề thử đều được dọn.
@@ -832,17 +832,17 @@ public sealed class DictionaryImportDatabaseTests
         }
         finally
         {
-            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray()));
+            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray()));
             if (original.Length > 0) Assert.True(await editor.ReorderTopicsAsync("N4", original, default));
         }
-        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new("ids", topics.ToArray())));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray())));
     }
 
     // BR-19: chủ đề nền chèn trực tiếp ở cuối cấp và luôn được dọn trong finally của test.
     private static async Task<long> TopicFixtureAsync(string name) => (long)(await ScalarAsync("""
         INSERT INTO topic (topic_name, level_code, sort_order)
         SELECT @name, 'N4', coalesce(max(sort_order), 0) + 1 FROM topic WHERE level_code = 'N4' RETURNING topic_id
-        """, null, new("name", name)))!;
+        """, null, new NpgsqlParameter("name", name)))!;
 
     // BR-20: mục có lịch sử dùng tên cố định và khôi phục dữ liệu nền bằng SQL, không sinh thêm mục mỗi lần chạy.
     private static async Task<long> RevertFixtureAsync(string text)
