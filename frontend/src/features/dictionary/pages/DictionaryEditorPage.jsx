@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../shared/ui/index.js'
-import { dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem } from '../api/catalogApi.js'
+import { createDictionaryItem, verifyDictionaryItems, dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem } from '../api/catalogApi.js'
 import { itemChanges, onlyChanged } from '../model/itemChanges.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import { ErrorState } from './PublicDictionaryPage.jsx'
@@ -16,13 +16,31 @@ const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeSt
 
 // Content Manager tìm một kanji hoặc từ, sửa và lưu ngay, xem lịch sử sửa (R-11 đến R-13).
 export function DictionaryEditorPage() {
-  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState(() => Object.fromEntries(
+    [...new URLSearchParams(globalThis.location?.search)].filter(([name]) => ['q', 'kind', 'level', 'topic_id', 'verified', 'example_source'].includes(name))))
+  const [creating, setCreating] = useState(false)
+  const [checked, setChecked] = useState([])
+  const [verifying, setVerifying] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState(null)
-  const results = useCatalogRequest(query ? dictionaryItemsPath({ q: query, limit: 20 }) : null)
+  const results = useCatalogRequest(dictionaryItemsPath({ ...filters, limit: 20 }))
 
   function search(event) {
     event.preventDefault()
-    setQuery(new FormData(event.currentTarget).get('q').trim())
+    if (verifying) return
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const next = { ...filters, ...values, q: values.q.trim() }
+    const url = new URL(globalThis.location.href)
+    for (const [name, value] of Object.entries(next)) {
+      if (value) url.searchParams.set(name, value)
+      else url.searchParams.delete(name)
+    }
+    globalThis.history.replaceState(null, '', url)
+    setFilters(next)
+    setChecked([])
+    setSelected(null)
+    setEditing(false)
   }
 
   return (
@@ -30,9 +48,21 @@ export function DictionaryEditorPage() {
       <section className={styles.panel}>
         <h2>Chọn mục cần sửa</h2>
         <form className={styles.inlineForm} onSubmit={search}>
-          <TextField name="q" label="Từ khóa" type="search" required hint="Nhật, kana, romaji, tiếng Việt hoặc âm Hán-Việt" />
-          <Button type="submit" variant="secondary">Tìm</Button>
+          <TextField name="q" label="Từ khóa" type="search" maxLength={100} defaultValue={filters.q ?? ''} hint="Nhật, kana, romaji, tiếng Việt hoặc âm Hán-Việt" />
+          <Select name="verified" label="Nghĩa tiếng Việt" defaultValue={filters.verified ?? ''}>
+            <option value="">Tất cả</option><option value="false">Chưa kiểm</option><option value="true">Đã kiểm</option>
+          </Select>
+          <Select name="example_source" label="Nguồn câu ví dụ" defaultValue={filters.example_source ?? ''}>
+            <option value="">Tất cả</option><option value="AI_ASSISTED">AI hỗ trợ</option><option value="SELF">Tự soạn</option><option value="TATOEBA">Tatoeba</option>
+          </Select>
+          <Button type="submit" variant="secondary" disabled={verifying}>Tìm</Button>
         </form>
+        <Button variant="secondary" onClick={() => setCreating(!creating)}>{creating ? 'Đóng biểu mẫu tạo' : 'Thêm mục'}</Button>
+        {creating && <CreateItemForm onCreated={(id) => { setSelected(id); setEditing(false); setCreating(false); results.retry?.() }} />}
+        <BulkVerifyBar ids={checked} disabled={editing || verifying || results.state !== 'ready'} onBusy={setVerifying} onVerified={() => {
+          setChecked([]); setRevision((value) => value + 1); results.retry?.()
+        }} />
+        {editing && <p className={styles.hint}>Lưu thay đổi ở mục đang biên tập trước khi xác nhận nhiều mục.</p>}
         {results.state === 'loading' && !results.data && <AsyncState state="loading" />}
         {results.state === 'error' && <ErrorState request={results} />}
         {results.state === 'ready' && !results.data.items.length && <AsyncState state="empty" title="Không tìm thấy mục từ" />}
@@ -40,7 +70,9 @@ export function DictionaryEditorPage() {
         <ul className={styles.list}>
           {results.data?.items.map((item) => (
             <li key={item.id} className={styles.listItem}>
-              <button className={styles.linkButton} type="button" aria-current={selected === item.id} onClick={() => setSelected(item.id)}>
+              <label><input type="checkbox" checked={checked.includes(item.id)} disabled={verifying || results.state !== 'ready'}
+                onChange={(event) => setChecked((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} /> Chọn <span lang="ja">{item.text}</span></label>
+              <button className={styles.linkButton} type="button" aria-current={selected === item.id} onClick={() => { if (selected !== item.id) setEditing(false); setSelected(item.id) }}>
                 <span lang="ja">{item.text}</span> · {item.meaning_vi ?? 'chưa có nghĩa'}
               </button>
               <span className={styles.hint}>{item.kind === 'KANJI' ? 'Kanji' : 'Từ'} · {item.level}{!item.meaning_vi_verified && ' · chưa kiểm'}</span>
@@ -48,18 +80,94 @@ export function DictionaryEditorPage() {
           ))}
         </ul>
       </section>
-      {selected && <ItemEditor key={selected} id={selected} onSaved={results.retry} />}
+      {selected && <ItemEditor key={selected + ":" + revision} id={selected} onSaved={results.retry} onDirty={setEditing} />}
     </div>
   )
 }
 
-function ItemEditor({ id, onSaved }) {
+// BR-20: xác nhận nghĩa các mục đã chọn, báo đúng số mục vừa đổi và giữ lựa chọn khi lỗi.
+function BulkVerifyBar({ ids, disabled, onBusy, onVerified }) {
+  const [state, setState] = useState({})
+
+  // BR-20: khóa thao tác trong khi lưu để không gửi lặp cùng nhóm.
+  async function verify() {
+    if (disabled || !ids.length) return
+    onBusy(true)
+    setState({})
+    try {
+      const result = await verifyDictionaryItems(ids)
+      setState({ notice: 'Đã xác nhận nghĩa ' + result.updated + ' mục.' })
+      onVerified()
+    } catch (error) {
+      setState({ error: error.message })
+    } finally {
+      onBusy(false)
+    }
+  }
+
+  return <div className={styles.form}>
+    <Button disabled={disabled || !ids.length || ids.length > 100} onClick={verify}>Xác nhận nghĩa các mục đã chọn ({ids.length})</Button>
+    {state.notice && <p role="status">{state.notice}</p>}
+    {state.error && <p role="alert">{state.error}</p>}
+  </div>
+}
+
+// BR-19: tạo kanji hoặc từ theo cùng trường bắt buộc của tệp nhập, chọn chủ đề cùng cấp.
+function CreateItemForm({ onCreated }) {
+  const [kind, setKind] = useState('KANJI')
+  const [level, setLevel] = useState('N5')
+  const [state, setState] = useState({})
+  const topics = useCatalogRequest(dictionaryTopicsPath(''))
+
+  // BR-19: giữ dữ liệu người nhập khi backend từ chối mục mới.
+  async function create(event) {
+    event.preventDefault()
+    if (state.saving) return
+    const body = Object.fromEntries(new FormData(event.currentTarget))
+    if (!body.topic_id) delete body.topic_id
+    if (body.stroke_count) body.stroke_count = Number(body.stroke_count)
+    setState({ saving: true })
+    try {
+      const result = await createDictionaryItem(body)
+      onCreated(result.item.id)
+    } catch (error) {
+      setState({ error: error.message })
+    }
+  }
+
+  return <form className={styles.form} onSubmit={create}>
+    <h3>Thêm mục từ</h3>
+    <fieldset className={styles.form} disabled={state.saving}>
+      <legend>Thông tin mục mới</legend>
+      <Select name="kind" label="Loại mục" value={kind} onChange={(event) => setKind(event.target.value)}>
+        <option value="KANJI">Kanji</option><option value="WORD">Từ</option>
+      </Select>
+      <TextField name="text" label={kind === 'KANJI' ? 'Chữ kanji' : 'Từ tiếng Nhật'} lang="ja" required maxLength={100} />
+      <Select name="level" label="Cấp JLPT" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
+      <TextField name="meaning_vi" label="Nghĩa tiếng Việt" required hint="Nhiều nghĩa cách nhau bằng dấu ;" />
+      {kind === 'KANJI' ? <TextField name="stroke_count" label="Số nét" type="number" min={1} max={30} required />
+        : <TextField name="reading" label="Cách đọc" lang="ja" required maxLength={40} />}
+      {topics.state === 'loading' && <AsyncState state="loading" />}
+      {topics.state === 'error' && <ErrorState request={topics} />}
+      <Select key={level} name="topic_id" label="Chủ đề" defaultValue="" disabled={topics.state !== 'ready'}>
+        <option value="">Chưa gán chủ đề</option>
+        {topics.data?.items.filter((topic) => topic.level === level).map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+      </Select>
+      {state.error && <p role="alert">{state.error}</p>}
+      <Button type="submit">{state.saving ? 'Đang tạo…' : 'Tạo mục'}</Button>
+    </fieldset>
+  </form>
+}
+
+function ItemEditor({ id, onSaved, onDirty }) {
   const detail = useCatalogRequest(dictionaryDetailPath(id))
   const changes = useCatalogRequest(dictionaryChangesPath(id))
   const [saved, setSaved] = useState(null)   // mục trả về sau khi lưu, thay cho bản đã tải
   const [state, setState] = useState({})
   const entry = saved ?? detail.data
-  const topics = useCatalogRequest(entry ? dictionaryTopicsPath(entry.item.level) : null)
+  const [editedLevel, setEditedLevel] = useState(null)
+  const level = editedLevel ?? entry?.item.level
+  const topics = useCatalogRequest(level ? dictionaryTopicsPath(level) : null)
 
   if (!entry) return <section className={styles.panel}>{detail.state === 'error' ? <ErrorState request={detail} /> : <AsyncState state="loading" />}</section>
   const { item } = entry
@@ -72,15 +180,18 @@ function ItemEditor({ id, onSaved }) {
     const initial = Object.fromEntries([...form.elements].filter((field) => field.name).map((field) =>
       [field.name, field.type === 'checkbox' ? (field.defaultChecked ? 'on' : undefined) : field.defaultValue]))
     const body = onlyChanged(
-      itemChanges(item.kind, { ...initial, topic_id: entry.topic?.id ?? '' }, entry.examples),
+      itemChanges(item.kind, { ...initial, level: item.level, topic_id: entry.topic?.id ?? '' }, entry.examples),
       itemChanges(item.kind, Object.fromEntries(new FormData(form)), entry.examples))
     if (!Object.keys(body).length) {
+      onDirty(false)
       setState({ notice: 'Chưa có thay đổi nào để lưu.' })
       return
     }
     setState({ saving: true })
     try {
       setSaved(await updateDictionaryItem(id, body))
+      setEditedLevel(null)
+      onDirty(false)
       setState({ notice: 'Đã lưu. Thay đổi có hiệu lực ngay.' })
       changes.retry?.()
       onSaved?.()
@@ -93,7 +204,7 @@ function ItemEditor({ id, onSaved }) {
     <section className={styles.panel}>
       <h2>Biên tập <span lang="ja">{item.text}</span> <Badge>{item.level} · {item.kind === 'KANJI' ? 'Kanji' : 'Từ'}</Badge></h2>
       {/* key đổi sau mỗi lần lưu để form nạp lại giá trị mới từ máy chủ */}
-      <form className={styles.form} key={JSON.stringify(entry)} onSubmit={save}>
+      <form className={styles.form} key={JSON.stringify(entry)} onSubmit={save} onChange={() => onDirty(true)}>
         <TextField name="meanings" label="Nghĩa tiếng Việt" hint="Nhiều nghĩa cách nhau bằng dấu ;, nghĩa đầu là nghĩa chính" defaultValue={entry.meanings_vi.join('; ')} required />
         <label><input type="checkbox" name="verified" defaultChecked={item.meaning_vi_verified} /> Đã kiểm nghĩa tiếng Việt</label>
         <TextField name="meaning_en" label="Nghĩa tiếng Anh" defaultValue={entry.meaning_en ?? ''} maxLength={300} />
@@ -112,10 +223,13 @@ function ItemEditor({ id, onSaved }) {
             <TextField name="part_of_speech" label="Từ loại" defaultValue={entry.part_of_speech ?? ''} maxLength={50} />
           </div>
         )}
-        <Select name="topic_id" label="Chủ đề" defaultValue={entry.topic?.id ?? ''}>
+        <Select name="level" label="Cấp JLPT" value={level} onChange={(event) => setEditedLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
+        {topics.state === 'loading' && <AsyncState state="loading" />}
+        {topics.state === 'error' && <ErrorState request={topics} />}
+        <Select key={level} name="topic_id" label="Chủ đề" defaultValue={level === item.level ? entry.topic?.id ?? '' : ''}>
           <option value="">Chưa gán chủ đề</option>
           {/* Khi danh sách chủ đề chưa tải xong vẫn giữ chủ đề hiện tại để lưu không làm mất chủ đề */}
-          {(topics.data?.items ?? (entry.topic ? [entry.topic] : [])).map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+          {(topics.data?.items ?? (level === item.level && entry.topic ? [entry.topic] : [])).map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
         </Select>
         {item.kind === 'WORD' && (
           <fieldset className={styles.form}>

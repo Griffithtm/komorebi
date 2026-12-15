@@ -54,6 +54,10 @@ public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Col
                 case "reading":   // khóa nhận diện của từ nên không được rỗng
                     columns["reading"] = Text(value, "reading", 40) ?? throw Invalid("reading không được rỗng.");
                     break;
+                case "level":
+                    columns["level_code"] = value.ValueKind == JsonValueKind.String && value.GetString() is "N5" or "N4"
+                        ? value.GetString() : throw Invalid("level chỉ nhận N5 hoặc N4.");
+                    break;
                 case "topic_id":
                     columns["topic_id"] = value.ValueKind == JsonValueKind.Null ? null : Id(value);
                     break;
@@ -131,9 +135,17 @@ public sealed class DictionaryTopicLevelMismatchException(string message) : Exce
 
 public sealed class DictionaryItemConflictException : Exception;
 
+public sealed class DictionaryItemExistsException : Exception;
+
 /// <summary>Bước 2 của sửa mục từ: ghi vào CSDL và đọc lịch sử sửa.</summary>
 public interface IDictionaryEditor
 {
+    // BR-19, BR-20: dùng bộ kiểm nhập và ghi từng trường tạo tay nguồn MANUAL.
+    Task<long> CreateItemAsync(DictionaryImportRow row, long staffId, CancellationToken cancellationToken);
+
+    // BR-20: null nếu có mã không phải kanji/từ; chỉ đếm những mục vừa được xác nhận.
+    Task<int?> VerifyItemsAsync(IReadOnlyList<long> itemIds, long staffId, CancellationToken cancellationToken);
+
     /// <returns>false nếu không có kanji hoặc từ mang mã này.</returns>
     Task<bool> UpdateAsync(long itemId, DictionaryItemEdit edit, long staffId, CancellationToken cancellationToken);
 

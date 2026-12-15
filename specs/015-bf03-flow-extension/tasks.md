@@ -13,7 +13,7 @@ Sau mỗi task: Codex commit trên nhánh `015-bf03-flow-extension` (không push
 
 ## Bước 2 · Kiểm và sửa (S37, S38)
 
-- [ ] T002. X05 lọc chưa kiểm, X06 lọc ví dụ AI hỗ trợ, X07 tạo mục bằng tay, X08 xác nhận nhiều mục, X09 đổi cấp.
+- [x] T002. X05 lọc chưa kiểm, X06 lọc ví dụ AI hỗ trợ, X07 tạo mục bằng tay, X08 xác nhận nhiều mục, X09 đổi cấp.
   - Backend: tham số `verified`, `example_source` trong tìm kiếm (`PostgresDictionaryStore.cs`, `IPublicDictionaryReader.cs`, `DictionaryController.cs`); `POST /manage/items`, `POST /manage/items/verify`, trường `level` trong PATCH (`DictionaryItemEdit.cs`, `PostgresDictionaryStore.Edit.cs`). X07 dùng lại luật kiểm dòng và hàm tạo mục của nhập tệp.
   - Test: X07 trùng → 409 `ITEM_EXISTS`, tạo xong có lịch sử `MANUAL`; X08 chỉ đổi mục chưa kiểm; X09 đổi cấp bỏ chủ đề khác cấp và ghi `LEVEL`, `TOPIC`.
   - Giao diện `DictionaryEditorPage.jsx`: hai ô lọc; nút "Thêm mục" mở biểu mẫu tạo; ô chọn nhiều mục + "Xác nhận nghĩa các mục đã chọn"; ô chọn cấp trong biểu mẫu sửa.
@@ -73,6 +73,7 @@ Sau mỗi task: Codex commit trên nhánh `015-bf03-flow-extension` (không push
 | Task | Commit | Đã kiểm | Ghi chú |
 |---|---|---|---|
 | T001 | Commit chứa dòng này: `feat(bf03): complete dictionary import preview history and export` | Ponytail review: không có Must fix/Should fix; lint PASS (142 tệp); check:architecture PASS (124 module); npm test PASS (86/86); vite build PASS; git diff --check PASS | Đã viết 3 DatabaseFact: rollback và báo cáo tương đương; thời điểm lịch sử trả đúng thay đổi; CSV đọc lại đúng, loại GRAMMAR. Thêm kiểm metadata 401/403 và đầu vào API. Chưa chạy dotnet test, không chạy dotnet build theo yêu cầu; chưa kiểm tay giao diện. Vite cảnh báo bundle chính 573 kB. |
+| T002 | Commit chứa dòng này: `feat(bf03): extend dictionary editing and bulk verification` | Ponytail review: đã sửa Must fix mất bản sửa dở khi xác nhận hàng loạt và Should fix thiếu kiểm HTTP status; lượt review lại không còn phát hiện. lint PASS (142 tệp); check:architecture PASS (124 module); npm test PASS (89/89); vite build PASS; git diff --check PASS | Đã viết 5 DatabaseFact: tạo tay/khóa nét/409 không ghi; xác nhận chỉ mục chưa kiểm và không lặp lịch sử; biên 99/100 mã; đổi cấp/chủ đề; bộ lọc kết hợp. Có test giá trị bộ lọc lạ, rỗng/quá 100 mã trả 400 và metadata 12 endpoint. Chưa chạy dotnet test, không chạy dotnet build theo yêu cầu; chưa kiểm tay giao diện. Vite cảnh báo bundle chính 578 kB. |
 
 ## Escape Hatch
 

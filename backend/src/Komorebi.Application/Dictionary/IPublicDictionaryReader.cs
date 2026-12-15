@@ -11,7 +11,7 @@ public interface IPublicDictionaryReader
     Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken);
 }
 
-public sealed record DictionaryFilter(string? Query, string? Kind, string? Level, long? TopicId, int Limit, int Offset, long? LearnerId);
+public sealed record DictionaryFilter(string? Query, string? Kind, string? Level, long? TopicId, int Limit, int Offset, long? LearnerId, bool? Verified = null, string? ExampleSource = null);
 public sealed record DictionaryPage(IReadOnlyList<DictionaryItem> Items, bool HasMore);
 public sealed record DictionaryItem(string Id, string Kind, string Text, string Level, string? Reading,
     string? MeaningVi, bool MeaningViVerified, int? MasteryLevel);

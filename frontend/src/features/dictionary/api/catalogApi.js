@@ -5,7 +5,7 @@ const basePath = '/api/v1/dictionary'
 export function dictionaryItemsPath(filters) {
   const params = new URLSearchParams()
   for (const [name, value] of Object.entries(filters)) {
-    if (value) params.set(name, value)
+    if (value !== undefined && value !== null && value !== '') params.set(name, value)
   }
   return `${basePath}/items?${params}`
 }
@@ -63,6 +63,16 @@ export function dictionaryChangesPath(id) {
 
 function sendManage(path, method, body) {
   return httpClient(`${basePath}/manage${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+}
+
+// BR-19, BR-20: tạo bằng tay dùng cùng cột như tệp nhập, backend ghi lịch sử MANUAL.
+export function createDictionaryItem(item) {
+  return sendManage('/items', 'POST', item)
+}
+
+// BR-20: backend chỉ xác nhận mục chưa kiểm và trả số mục thật sự đổi.
+export function verifyDictionaryItems(itemIds) {
+  return sendManage('/items/verify', 'POST', { item_ids: itemIds })
 }
 
 // Trả về mục sau khi sửa, cùng dạng GET /items/{id}.

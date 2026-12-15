@@ -15,6 +15,7 @@ export function itemChanges(kind, values, oldExamples = []) {
     meaning_en: values.meaning_en.trim() || null,
     topic_id: values.topic_id || null,
   }
+  if (values.level) changes.level = values.level
   for (const field of kind === 'KANJI' ? kanjiFields : wordFields) changes[field] = values[field].trim() || null
   if (kind === 'KANJI' && values.stroke_count) changes.stroke_count = Number(values.stroke_count)
   if (kind === 'WORD') {

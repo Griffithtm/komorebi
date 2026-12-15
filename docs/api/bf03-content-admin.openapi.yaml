@@ -99,6 +99,75 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/v1/dictionary/manage/items:
+    post:
+      tags: [DictionaryManage]
+      operationId: createDictionaryItem
+      summary: Tạo kanji hoặc từ bằng tay, ghi lịch sử MANUAL
+      description: Cùng cột và luật kiểm với tệp nhập. Kanji trùng chữ hoặc từ trùng chữ và cách đọc trả ITEM_EXISTS, không ghi dữ liệu. Mục mới chưa kiểm nghĩa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDictionaryItem' }
+      responses:
+        '201':
+          description: Mục đã tạo
+          content:
+            application/json:
+              schema: { $ref: './bf03-catalog.openapi.yaml#/components/schemas/ItemDetail' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409':
+          description: ITEM_EXISTS hoặc TOPIC_LEVEL_MISMATCH
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/items/verify:
+    post:
+      tags: [DictionaryManage]
+      operationId: verifyDictionaryItems
+      summary: Xác nhận nghĩa nhiều mục chưa kiểm
+      description: Chỉ đổi mục chưa kiểm và ghi MEANING_VI_VERIFIED nguồn MANUAL. Gọi lại trả updated bằng 0. Có mã không phải kanji hoặc từ thì trả 404 và không đổi mục nào.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_ids]
+              properties:
+                item_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Số mục thật sự được đổi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer, minimum: 0, maximum: 100 }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ItemNotFound' }
+        '409':
+          description: DICTIONARY_ITEM_CONFLICT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/dictionary/manage/items/{item_id}:
     parameters:
       - $ref: '#/components/parameters/ItemId'
@@ -385,10 +454,32 @@ components:
         meaning_vi: { type: string, maxLength: 500, nullable: true }
         source: { type: string, enum: [TATOEBA, SELF, AI_ASSISTED] }
         source_ref: { type: string, maxLength: 50, nullable: true, description: Bắt buộc khi source là TATOEBA }
+    CreateDictionaryItem:
+      type: object
+      additionalProperties: false
+      required: [kind, text, level, meaning_vi]
+      description: KANJI cần stroke_count, WORD cần reading; chỉ dùng trường đúng loại và chủ đề cùng cấp.
+      properties:
+        kind: { type: string, enum: [KANJI, WORD] }
+        text: { type: string, minLength: 1, maxLength: 100 }
+        level: { $ref: '#/components/schemas/Level' }
+        meaning_vi: { type: string, minLength: 1, description: 'Nhiều nghĩa cách nhau bằng dấu ;, mỗi nghĩa tối đa 200 ký tự.' }
+        reading: { type: string, minLength: 1, maxLength: 40 }
+        stroke_count: { type: integer, minimum: 1, maximum: 30 }
+        topic_id: { $ref: '#/components/schemas/Id' }
+        onyomi: { type: string, maxLength: 100 }
+        kunyomi: { type: string, maxLength: 100 }
+        han_viet: { type: string, maxLength: 100 }
+        radical: { type: string, maxLength: 10 }
+        furigana: { type: string, maxLength: 200 }
+        part_of_speech: { type: string, maxLength: 50 }
+        meaning_en: { type: string, maxLength: 300 }
     ItemUpdate:
       type: object
       minProperties: 1
+      description: Đổi cấp bỏ chủ đề cũ khác cấp nếu không gửi chủ đề mới; chủ đề gửi rõ phải cùng cấp mới. Ghi LEVEL và TOPIC khi thay đổi.
       properties:
+        level: { $ref: '#/components/schemas/Level' }
         meanings_vi:
           type: array
           minItems: 1

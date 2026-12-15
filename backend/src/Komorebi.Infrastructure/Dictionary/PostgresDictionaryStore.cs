@@ -27,6 +27,9 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
               AND (@kind IS NULL OR item.item_type = @kind)
               AND (@level IS NULL OR item.level_code = @level)
               AND (@topic_id IS NULL OR item.topic_id = @topic_id)
+              AND (@verified IS NULL OR item.meaning_vi_verified = @verified)
+              AND (@example_source IS NULL OR EXISTS (SELECT 1 FROM public.example_sentence AS example
+                   WHERE example.item_id = item.item_id AND example.source = @example_source))
               AND (@q IS NULL OR strpos(item.item_text, @q) > 0
                    OR strpos(public.f_unaccent(lower(item.han_viet)), public.f_unaccent(lower(@q))) > 0
                    OR EXISTS (SELECT 1 FROM public.item_meaning AS meaning WHERE meaning.item_id = item.item_id
@@ -44,6 +47,8 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         Parameter(command, "kind", NpgsqlDbType.Text, filter.Kind);
         Parameter(command, "level", NpgsqlDbType.Text, filter.Level);
         Parameter(command, "topic_id", NpgsqlDbType.Bigint, filter.TopicId);
+        Parameter(command, "verified", NpgsqlDbType.Boolean, filter.Verified);
+        Parameter(command, "example_source", NpgsqlDbType.Text, filter.ExampleSource);
         Parameter(command, "hiragana", NpgsqlDbType.Text, hiragana);
         Parameter(command, "katakana", NpgsqlDbType.Text, hiragana is null ? null : KanaSearch.Katakana(hiragana));
         Parameter(command, "limit", NpgsqlDbType.Integer, filter.Limit + 1);

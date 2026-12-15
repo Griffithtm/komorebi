@@ -36,3 +36,10 @@ test('chỉ gửi trường đã đổi so với lúc mở form', () => {
   assert.deepEqual(onlyChanged(before, itemChanges('KANJI', { ...kanji, verified: 'on' })), { meaning_vi_verified: true })
   assert.deepEqual(onlyChanged(before, itemChanges('KANJI', kanji)), {})
 })
+// BR-19: đổi cấp và bỏ chủ đề cũ phải cùng nằm trong một PATCH.
+test('đổi cấp chỉ gửi cấp mới và chủ đề đã bỏ', () => {
+  const values = { ...common, level: 'N4', topic_id: '7', reading: 'がっこう', furigana: '', part_of_speech: '' }
+  assert.deepEqual(onlyChanged(itemChanges('WORD', values), itemChanges('WORD', { ...values, level: 'N5', topic_id: '' })), {
+    level: 'N5', topic_id: null,
+  })
+})

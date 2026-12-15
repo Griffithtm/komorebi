@@ -1,4 +1,11 @@
 using System.Text;
+using System.Text.Json;
+using System.Security.Claims;
+using Komorebi.Api.Common;
+using Komorebi.Api.Dictionary;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Komorebi.Application.Dictionary;
 using Komorebi.Infrastructure.Dictionary;
 using Microsoft.Extensions.DependencyInjection;
@@ -343,6 +350,174 @@ public sealed class DictionaryImportDatabaseTests
                 """);
         }
     }
+
+    // BR-19, BR-20: tạo tay dùng khóa nét của nhập tệp; tạo trùng không được ghi gì.
+    [DatabaseFact]
+    public async Task ManualCreationLogsFieldsAndDuplicateReturnsConflictWithoutWrites()
+    {
+        var staff = await StaffIdAsync();
+        var controller = ManageController(staff);
+        var editor = Service<IDictionaryEditor>();
+        var kanji = (string)(await ScalarAsync("""
+            SELECT chr(code) FROM generate_series(40864, 40959) code
+            WHERE NOT EXISTS (SELECT 1 FROM study_item WHERE item_text = chr(code) AND item_type IN ('KANJI', 'KANA')) LIMIT 1
+            """))!;
+        JsonElement[] bodies = [
+            JsonSerializer.SerializeToElement(new { kind = "KANJI", text = kanji, level = "N5", meaning_vi = "chữ thử", stroke_count = 4 }),
+            JsonSerializer.SerializeToElement(new { kind = "WORD", text = "manual-" + Guid.NewGuid().ToString("N"), level = "N4", meaning_vi = "từ thử", reading = "てすと" }),
+        ];
+        foreach (var body in bodies)
+        {
+            var response = Assert.IsType<ObjectResult>(await controller.CreateItem(body, default));
+            Assert.Equal(201, response.StatusCode);
+            var detail = Assert.IsType<DictionaryDetail>(response.Value);
+            if (detail.Item.Kind == "KANJI") Assert.Equal($"kanjivg/{char.ConvertToUtf32(kanji, 0):x5}.svg", detail.StrokeSvgKey);
+            var changes = (await editor.ListChangesAsync(long.Parse(detail.Item.Id), default))!;
+            Assert.NotEmpty(changes);
+            Assert.All(changes, change => { Assert.Equal("MANUAL", change.Source); Assert.Null(change.OldValue); });
+            const string counts = "SELECT (SELECT count(*) FROM study_item)::text || '|' || (SELECT count(*) FROM item_change)::text";
+            var before = await ScalarAsync(counts);
+            var duplicate = await Assert.ThrowsAsync<ApiFailureException>(() => controller.CreateItem(body, default));
+            Assert.Equal((409, "ITEM_EXISTS"), (duplicate.Status, duplicate.ErrorCode));
+            Assert.Equal(before, await ScalarAsync(counts));
+        }
+    }
+
+    // BR-20: chỉ xác nhận mục chưa kiểm và không ghi lịch sử thừa khi gọi lại.
+    [DatabaseFact]
+    public async Task BulkVerificationChangesOnlyUnverifiedItemsAndDoesNotRepeatHistory()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var ids = new List<long>();
+        for (var index = 0; index < 3; index++)
+            ids.Add(await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
+                kind = "WORD", text = "verify-" + Guid.NewGuid().ToString("N"), level = "N5", reading = "てすと", meaning_vi = "thử"
+            })), staff, default));
+        await editor.UpdateAsync(ids[2], Edit("""{"meaning_vi_verified":true}"""), staff, default);
+        var controller = ManageController(staff);
+        var request = new VerifyItemsRequest(ids.Select(id => (string?)id.ToString()).ToArray());
+        var first = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(request, default)).Value);
+        Assert.Equal(2, first.Updated);
+        var before = await ScalarAsync("SELECT count(*) FROM item_change");
+        var repeated = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(request, default)).Value);
+        Assert.Equal(0, repeated.Updated);
+        Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM item_change"));
+        foreach (var id in ids)
+        {
+            var verification = Assert.Single((await editor.ListChangesAsync(id, default))!.Where(change => change.FieldName == "MEANING_VI_VERIFIED"));
+            Assert.Equal(("false", "true", "MANUAL"), (verification.OldValue, verification.NewValue, verification.Source));
+        }
+        await editor.UpdateAsync(ids[0], Edit("""{"meaning_vi_verified":false}"""), staff, default);
+        before = await ScalarAsync("SELECT count(*) FROM item_change");
+        var missing = await Assert.ThrowsAsync<ApiFailureException>(() => controller.VerifyItems(new VerifyItemsRequest([ids[0].ToString(), long.MaxValue.ToString()]), default));
+        Assert.Equal(404, missing.Status);
+        Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM item_change"));
+        Assert.Equal(false, await ScalarAsync($"SELECT meaning_vi_verified FROM study_item WHERE item_id = {ids[0]}"));
+    }
+
+    // BR-20: biên 99 và 100 mã hợp lệ; số trả về chỉ tính mục mới được xác nhận.
+    [DatabaseFact]
+    public async Task BulkVerificationAcceptsOneHundredIds()
+    {
+        var staff = await StaffIdAsync();
+        var suffix = "verify-limit-" + Guid.NewGuid().ToString("N");
+        var csv = "kind,text,level,reading,meaning_vi\n" + string.Join("\n", Enumerable.Range(0, 100)
+            .Select(index => $"WORD,{suffix}{index},N5,てすと,thử"));
+        await Service<IDictionaryImport>().ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(csv)), "test.csv"), staff, default);
+        var items = (await Service<IPublicDictionaryReader>().SearchAsync(new DictionaryFilter(suffix, "WORD", "N5", null, 100, 0, null), default)).Items;
+        Assert.Equal(100, items.Count);
+        var controller = ManageController(staff);
+        var first = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(
+            new VerifyItemsRequest(items.Take(99).Select(item => (string?)item.Id).ToArray()), default)).Value);
+        Assert.Equal(99, first.Updated);
+        var last = Assert.IsType<DictionaryVerificationResult>(Assert.IsType<OkObjectResult>(await controller.VerifyItems(
+            new VerifyItemsRequest(items.Select(item => (string?)item.Id).ToArray()), default)).Value);
+        Assert.Equal(1, last.Updated);
+    }
+
+    // BR-19: đổi cấp bỏ chủ đề cũ, nhưng vẫn nhận chủ đề mới đúng cấp trong cùng lần sửa.
+    [DatabaseFact]
+    public async Task ChangingLevelClearsOldTopicAndLogsOnlyRealChanges()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var n4Topic = await editor.CreateTopicAsync("Thử đổi cấp N4", "N4", default);
+        var n5Topic = await editor.CreateTopicAsync("Thử đổi cấp N5", "N5", default);
+        var id = await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
+            kind = "WORD", text = "level-" + Guid.NewGuid().ToString("N"), level = "N4", reading = "てすと", meaning_vi = "thử", topic_id = n4Topic.ToString()
+        })), staff, default);
+        try
+        {
+            await editor.UpdateAsync(id, Edit("""{"level":"N5"}"""), staff, default);
+            var detail = (await reader.GetAsync(id, null, default))!;
+            Assert.Equal("N5", detail.Item.Level);
+            Assert.Null(detail.Topic);
+            var changes = (await editor.ListChangesAsync(id, default))!.Take(2).ToArray();
+            Assert.Contains(changes, change => change.FieldName == "LEVEL" && change.OldValue == "N4" && change.NewValue == "N5" && change.Source == "MANUAL");
+            Assert.Contains(changes, change => change.FieldName == "TOPIC" && change.OldValue == n4Topic.ToString() && change.NewValue is null && change.Source == "MANUAL");
+            var before = await ScalarAsync("SELECT count(*) FROM item_change");
+            await editor.UpdateAsync(id, Edit("""{"level":"N5"}"""), staff, default);
+            Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM item_change"));
+            await editor.UpdateAsync(id, Edit(JsonSerializer.Serialize(new { level = "N4", topic_id = n4Topic.ToString() })), staff, default);
+            await editor.UpdateAsync(id, Edit(JsonSerializer.Serialize(new { level = "N5", topic_id = n5Topic.ToString() })), staff, default);
+            Assert.Equal(n5Topic.ToString(), (await reader.GetAsync(id, null, default))!.Topic!.Id);
+            await Assert.ThrowsAsync<DictionaryTopicLevelMismatchException>(() => editor.UpdateAsync(id,
+                Edit(JsonSerializer.Serialize(new { level = "N4", topic_id = n5Topic.ToString() })), staff, default));
+            Assert.Equal("N5", (await reader.GetAsync(id, null, default))!.Item.Level);
+        }
+        finally
+        {
+            await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id IN ({n4Topic}, {n5Topic}); DELETE FROM topic WHERE topic_id IN ({n4Topic}, {n5Topic});");
+        }
+    }
+
+    // BR-19, BR-20: bộ lọc mới phải kết hợp AND với từ khóa, loại, cấp và chủ đề.
+    [DatabaseFact]
+    public async Task EditorialFiltersCombineWithExistingSearchFilters()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var reader = Service<IPublicDictionaryReader>();
+        var suffix = "filter-" + Guid.NewGuid().ToString("N");
+        var topic = await editor.CreateTopicAsync("Thử lọc", "N4", default);
+        try
+        {
+            var ids = new List<long>();
+            for (var index = 0; index < 3; index++)
+            {
+                var id = await editor.CreateItemAsync(DictionaryImportFile.ParseNewItem(JsonSerializer.SerializeToElement(new {
+                    kind = "WORD", text = suffix + index, level = "N4", reading = "てすと", meaning_vi = "thử", topic_id = topic.ToString()
+                })), staff, default);
+                ids.Add(id);
+                await editor.UpdateAsync(id, Edit(JsonSerializer.Serialize(new {
+                    meaning_vi_verified = index == 1,
+                    examples = new[] { new { sentence_ja = "テストです。", source = index == 2 ? "SELF" : "AI_ASSISTED" } }
+                })), staff, default);
+            }
+            var filter = new DictionaryFilter(suffix, "WORD", "N4", topic, 20, 0, null, false, "AI_ASSISTED");
+            Assert.Equal(ids[0].ToString(), Assert.Single((await reader.SearchAsync(filter, default)).Items).Id);
+            Assert.Equal(ids[1].ToString(), Assert.Single((await reader.SearchAsync(filter with { Verified = true }, default)).Items).Id);
+            Assert.Equal(ids[2].ToString(), Assert.Single((await reader.SearchAsync(filter with { ExampleSource = "SELF" }, default)).Items).Id);
+            Assert.Empty((await reader.SearchAsync(filter with { Level = "N5" }, default)).Items);
+            Assert.Empty((await reader.SearchAsync(filter with { Kind = "KANJI" }, default)).Items);
+            Assert.Empty((await reader.SearchAsync(filter with { TopicId = long.MaxValue }, default)).Items);
+        }
+        finally
+        {
+            await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic}; DELETE FROM topic WHERE topic_id = {topic};");
+        }
+    }
+
+    // BR-20: gọi controller thật để kiểm cả mã HTTP và giao dịch trên database thử.
+    private static DictionaryManageController ManageController(long staff) => new(
+        Service<IDictionaryImport>(), Service<IDictionaryEditor>(), Service<IPublicDictionaryReader>(), NullLogger<DictionaryManageController>.Instance)
+    {
+        ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, staff.ToString()), new Claim(ClaimTypes.Role, "CONTENT_MANAGER")], "test"))
+        } }
+    };
 
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();

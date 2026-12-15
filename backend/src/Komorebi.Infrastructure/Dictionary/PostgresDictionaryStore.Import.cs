@@ -50,13 +50,13 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
 
                 if (existing is null)
                 {
-                    if (row.MeaningsVi.Count == 0 || (row.Kind == "KANJI" && !row.Optional.ContainsKey("stroke_count")))
+                    if (!DictionaryImportFile.HasRequiredNewItemFields(row))
                     {
                         failed.Add(new(row.Row, "MISSING_FIELD", "Mục mới cần meaning_vi, và stroke_count nếu là KANJI."));
                         continue;
                     }
 
-                    writtenIds.Add(await CreateAsync(connection, transaction, row, staffId, cancellationToken));
+                    writtenIds.Add(await CreateAsync(connection, transaction, row, staffId, "IMPORT", cancellationToken));
                     created++;
                     if (row.Kind == "KANJI") newKanji.Add(row.Text);
                 }
@@ -146,7 +146,7 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
     private static string Csv(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
 
     private static async Task<long> CreateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, DictionaryImportRow row,
-        long staffId, CancellationToken cancellationToken)
+        long staffId, string source, CancellationToken cancellationToken)
     {
         // Kanji mới: khóa file nét theo mã Unicode, giống dữ liệu kana (学 → kanjivg/05b66.svg).
         var strokeKey = row.Kind == "KANJI" ? $"kanjivg/{char.ConvertToUtf32(row.Text, 0):x5}.svg" : null;
@@ -170,13 +170,13 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
 
         await ReplaceMeaningsAsync(connection, transaction, itemId, row.MeaningsVi, cancellationToken);
 
-        // Tạo mới cũng là một thay đổi do nhập (BR-19): ghi từng trường có giá trị, giá trị cũ để trống.
+        // BR-19, BR-20: tạo mới ghi từng trường có giá trị; nguồn do bước nhập hoặc tạo tay quyết định.
         var changes = row.Optional.Select(pair => new Change(FieldName(pair.Key), null, pair.Value)).ToList();
         changes.Add(new Change("MEANING_VI", null, string.Join("; ", row.MeaningsVi)));
         changes.Add(new Change("LEVEL", null, row.Level));
         if (row.Reading is not null) changes.Add(new Change("READING", null, row.Reading));
         if (row.TopicId is { } topicId) changes.Add(new Change("TOPIC", null, topicId.ToString(CultureInfo.InvariantCulture)));
-        await LogChangesAsync(connection, transaction, itemId, changes, "IMPORT", staffId, cancellationToken);
+        await LogChangesAsync(connection, transaction, itemId, changes, source, staffId, cancellationToken);
         return itemId;
     }
 

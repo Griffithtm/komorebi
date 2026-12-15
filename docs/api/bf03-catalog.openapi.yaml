@@ -31,6 +31,14 @@ paths:
           name: topic_id
           schema: { $ref: '#/components/schemas/Id' }
         - in: query
+          name: verified
+          schema: { type: boolean }
+          description: Lọc cờ đã kiểm nghĩa; chỉ nhận true hoặc false. Kết hợp AND với các bộ lọc khác.
+        - in: query
+          name: example_source
+          schema: { type: string, enum: [TATOEBA, SELF, AI_ASSISTED] }
+          description: Chỉ lấy mục có ít nhất một câu ví dụ từ nguồn này; giá trị lạ trả 400.
+        - in: query
           name: limit
           schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
         - in: query

@@ -12,6 +12,64 @@ namespace Komorebi.Infrastructure.Dictionary;
 /// </summary>
 internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
 {
+    // BR-19, BR-20: tạo tay dùng hàm tạo của nhập tệp và khóa unique chặn cả hai yêu cầu trùng cùng lúc.
+    public Task<long> CreateItemAsync(DictionaryImportRow row, long staffId, CancellationToken cancellationToken) =>
+        ReadAsync(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            if (await FindExistingAsync(connection, transaction, row, cancellationToken) is not null) throw new DictionaryItemExistsException();
+            if (row.TopicId is { } topicId)
+            {
+                var level = await TopicLevelAsync(connection, transaction, topicId, cancellationToken) ?? throw new DictionaryTopicNotFoundException();
+                if (level != row.Level) throw new DictionaryTopicLevelMismatchException($"Chủ đề thuộc {level}, mục thuộc {row.Level}.");
+            }
+            try
+            {
+                var id = await CreateAsync(connection, transaction, row, staffId, "MANUAL", cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return id;
+            }
+            catch (PostgresException exception) when (exception.SqlState == "23505" && exception.ConstraintName is "ux_study_item_char" or "ux_study_item_word")
+            {
+                throw new DictionaryItemExistsException();
+            }
+        }, cancellationToken);
+
+    // BR-20: khóa mục theo thứ tự mã để xác nhận đồng thời không ghi thừa lịch sử.
+    public Task<int?> VerifyItemsAsync(IReadOnlyList<long> itemIds, long staffId, CancellationToken cancellationToken) =>
+        ReadAsync<int?>(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var pending = new List<long>();
+            var found = 0;
+            await using (var command = Command(connection, """
+                SELECT item_id, meaning_vi_verified FROM public.study_item
+                WHERE item_id = ANY(@ids) AND item_type IN ('KANJI', 'WORD') ORDER BY item_id FOR UPDATE
+                """))
+            {
+                command.Transaction = transaction;
+                Parameter(command, "ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, itemIds.ToArray());
+                await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+                while (await rows.ReadAsync(cancellationToken))
+                {
+                    found++;
+                    if (!rows.GetBoolean(1)) pending.Add(rows.GetInt64(0));
+                }
+            }
+            if (found != itemIds.Count) return null;
+            if (pending.Count > 0)
+            {
+                await using var command = Command(connection, "UPDATE public.study_item SET meaning_vi_verified = true WHERE item_id = ANY(@ids)");
+                command.Transaction = transaction;
+                Parameter(command, "ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, pending.ToArray());
+                await command.ExecuteNonQueryAsync(cancellationToken);
+                foreach (var id in pending)
+                    await LogChangesAsync(connection, transaction, id, [new Change("MEANING_VI_VERIFIED", "false", "true")], "MANUAL", staffId, cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return pending.Count;
+        }, cancellationToken);
+
     public Task<bool> UpdateAsync(long itemId, DictionaryItemEdit edit, long staffId, CancellationToken cancellationToken) =>
         ReadAsync(async connection =>
         {
@@ -22,18 +80,23 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
 
             if (edit.FieldNotAllowedFor(item.Kind) is { } field)
                 throw new InvalidDictionaryEditException($"Trường {field} không dùng cho {item.Kind}.");
-            if (edit.Columns.GetValueOrDefault("topic_id") is { } topicId)
+            var level = edit.Columns.GetValueOrDefault("level_code") ?? item.Level;
+            var columns = edit.Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
+            // BR-19: bỏ chủ đề cấp cũ nếu người sửa chưa chọn chủ đề mới.
+            if (level != item.Level && !columns.ContainsKey("topic_id") && item.Values["topic_id"] is not null)
+                columns["topic_id"] = null;
+            if (columns.GetValueOrDefault("topic_id") is { } topicId)
             {
                 var topicLevel = await TopicLevelAsync(connection, transaction, long.Parse(topicId, CultureInfo.InvariantCulture), cancellationToken)
                     ?? throw new DictionaryTopicNotFoundException();
-                if (topicLevel != item.Level)
-                    throw new DictionaryTopicLevelMismatchException($"Chủ đề thuộc {topicLevel}, mục thuộc {item.Level}.");
+                if (topicLevel != level)
+                    throw new DictionaryTopicLevelMismatchException($"Chủ đề thuộc {topicLevel}, mục thuộc {level}.");
             }
 
             // Chỉ ghi trường có giá trị mới khác giá trị đang có.
-            var columnChanges = edit.Columns
-                .Where(pair => pair.Value != item.Values[pair.Key])
-                .ToDictionary(pair => pair.Key, pair => new Change(FieldName(pair.Key), item.Values[pair.Key], pair.Value));
+            var columnChanges = columns
+                .Where(pair => pair.Value != (pair.Key == "level_code" ? item.Level : item.Values[pair.Key]))
+                .ToDictionary(pair => pair.Key, pair => new Change(FieldName(pair.Key), pair.Key == "level_code" ? item.Level : item.Values[pair.Key], pair.Value));
             try
             {
                 await UpdateColumnsAsync(connection, transaction, itemId, columnChanges, cancellationToken);

@@ -79,6 +79,39 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
             File(System.Text.Encoding.UTF8.GetBytes(await import.ExportCsvAsync(selectedLevel, topic_id, cancellationToken)), "text/csv; charset=utf-8", "dictionary.csv"));
     }
 
+    // BR-19, BR-20: tạo tay kiểm như tệp nhập, trả ngay mục mới để tiếp tục biên tập.
+    [HttpPost("items")]
+    [ProducesResponseType<DictionaryDetail>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> CreateItem([FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        await WithStore(async () =>
+        {
+            var row = DictionaryImportFile.ParseNewItem(body);
+            var id = await editor.CreateItemAsync(row, AccountSession.UserId(User), cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, await reader.GetAsync(id, null, cancellationToken));
+        });
+
+    // BR-20: xác nhận một nhóm hữu hạn và trả số mục thật sự thay đổi.
+    [HttpPost("items/verify")]
+    [ProducesResponseType<DictionaryVerificationResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> VerifyItems([FromBody] VerifyItemsRequest? request, CancellationToken cancellationToken)
+    {
+        var ids = Ids(request?.ItemIds, "item_ids", 100);
+        return await WithStore(async () => Ok(new DictionaryVerificationResult(
+            await editor.VerifyItemsAsync(ids, AccountSession.UserId(User), cancellationToken) ?? throw ItemNotFound())));
+    }
+
     /// <summary>Sửa một kanji hoặc từ, có hiệu lực ngay (FR-207, R-11, R-12). Trả mục sau khi sửa, cùng dạng GET /dictionary/items/{id}.</summary>
     [HttpPatch("items/{item_id}")]
     [Consumes("application/json")]
@@ -243,6 +276,10 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         {
             throw new ApiFailureException(409, "TOPIC_LEVEL_MISMATCH", exception.Message);
         }
+        catch (DictionaryItemExistsException)
+        {
+            throw new ApiFailureException(409, "ITEM_EXISTS", "Đã có kanji hoặc từ cùng chữ và cách đọc này.");
+        }
         catch (DictionaryItemConflictException)
         {
             throw new ApiFailureException(409, "DICTIONARY_ITEM_CONFLICT", "Đã có từ khác cùng chữ và cách đọc này.");
@@ -267,6 +304,8 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     private static ApiFailureException TopicNotFound() => new(404, "TOPIC_NOT_FOUND", "Không có chủ đề này.");
 }
 
+public sealed record VerifyItemsRequest(IReadOnlyList<string?>? ItemIds);
+public sealed record DictionaryVerificationResult(int Updated);
 public sealed record DictionaryChangeList(IReadOnlyList<DictionaryItemChange> Items);
 public sealed record DictionaryImportSummaryList(IReadOnlyList<DictionaryImportSummary> Items);
 public sealed record DictionaryImportChangeList(DateTimeOffset ImportedAt, IReadOnlyList<DictionaryImportChange> Items);

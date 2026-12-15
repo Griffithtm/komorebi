@@ -36,6 +36,39 @@ public sealed class DictionaryCatalogRulesTests
         Assert.Null(Topics(await Controller(Guest).ListTopics(default)).SuggestedTopicId);
     }
 
+    // BR-20: bộ lọc sai phải bị chặn trước khi truy vấn CSDL.
+    [Theory]
+    [InlineData("?verified=unknown")]
+    [InlineData("?verified=")]
+    [InlineData("?verified=1")]
+    [InlineData("?verified=true&verified=false")]
+    [InlineData("?example_source=UNKNOWN")]
+    [InlineData("?example_source=")]
+    [InlineData("?example_source=AI_ASSISTED&example_source=SELF")]
+    public async Task RejectsUnknownOrRepeatedEditorialFilters(string query)
+    {
+        var controller = Controller(Guest);
+        controller.Request.QueryString = new QueryString(query);
+        Assert.Equal(400, Assert.IsType<BadRequestObjectResult>(await controller.Search(default)).StatusCode);
+    }
+
+    // BR-20: phân biệt false với bộ lọc không gửi và chuyển đúng nguồn ví dụ xuống store.
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task PassesEditorialFiltersToReader(string value, bool expected)
+    {
+        var reader = new FakeReader("WORD");
+        var controller = new DictionaryController(reader, NullLogger<DictionaryController>.Instance) {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        controller.Request.QueryString = new QueryString("?verified=" + value + "&example_source=AI_ASSISTED&kind=WORD&level=N4");
+        Assert.IsType<OkObjectResult>(await controller.Search(default));
+        Assert.Equal(expected, reader.LastFilter!.Verified);
+        Assert.Equal("AI_ASSISTED", reader.LastFilter.ExampleSource);
+        Assert.Equal(("WORD", "N4"), (reader.LastFilter.Kind, reader.LastFilter.Level));
+    }
+
     private static DictionaryController Controller(ClaimsPrincipal user, string kind = "KANJI") =>
         new(new FakeReader(kind), NullLogger<DictionaryController>.Instance)
         {
@@ -44,8 +77,13 @@ public sealed class DictionaryCatalogRulesTests
 
     private sealed class FakeReader(string kind) : IPublicDictionaryReader
     {
-        public Task<DictionaryPage> SearchAsync(DictionaryFilter filter, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public DictionaryFilter? LastFilter { get; private set; }
+
+        public Task<DictionaryPage> SearchAsync(DictionaryFilter filter, CancellationToken cancellationToken)
+        {
+            LastFilter = filter;
+            return Task.FromResult(new DictionaryPage([], false));
+        }
 
         public Task<DictionaryDetail?> GetAsync(long id, long? learnerId, CancellationToken cancellationToken) =>
             Task.FromResult<DictionaryDetail?>(new DictionaryDetail(
