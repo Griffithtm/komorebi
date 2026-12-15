@@ -1,3 +1,9 @@
+export const itemChangeLabels = {
+  MEANING_VI: 'Nghĩa tiếng Việt', MEANING_EN: 'Nghĩa tiếng Anh', MEANING_VI_VERIFIED: 'Xác nhận nghĩa', ONYOMI: 'Âm On',
+  KUNYOMI: 'Âm Kun', HAN_VIET: 'Hán-Việt', READING: 'Cách đọc', FURIGANA: 'Furigana', LEVEL: 'Cấp', TOPIC: 'Chủ đề',
+  STROKE_COUNT: 'Số nét', RADICAL: 'Bộ thủ', PART_OF_SPEECH: 'Từ loại', EXAMPLE: 'Câu ví dụ',
+}
+
 const kanjiFields = ['han_viet', 'onyomi', 'kunyomi', 'radical']
 const wordFields = ['reading', 'furigana', 'part_of_speech']
 
@@ -15,6 +21,7 @@ export function itemChanges(kind, values, oldExamples = []) {
     meaning_en: values.meaning_en.trim() || null,
     topic_id: values.topic_id || null,
   }
+  if (values.level) changes.level = values.level
   for (const field of kind === 'KANJI' ? kanjiFields : wordFields) changes[field] = values[field].trim() || null
   if (kind === 'KANJI' && values.stroke_count) changes.stroke_count = Number(values.stroke_count)
   if (kind === 'WORD') {
@@ -28,4 +35,11 @@ export function itemChanges(kind, values, oldExamples = []) {
     })
   }
   return changes
+}
+
+// BR-20: ẩn hoàn tác câu ví dụ và giá trị cũ rỗng của các trường bắt buộc.
+export function canRevertChange(change) {
+  if (change.field_name === 'EXAMPLE') return false
+  if (change.field_name === 'MEANING_VI') return Boolean(change.old_value?.split(';').some((meaning) => meaning.trim()))
+  return !['LEVEL', 'READING'].includes(change.field_name) || Boolean(change.old_value?.trim())
 }

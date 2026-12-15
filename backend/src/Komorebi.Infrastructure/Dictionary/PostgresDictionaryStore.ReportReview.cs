@@ -6,16 +6,27 @@ namespace Komorebi.Infrastructure.Dictionary;
 
 internal sealed partial class PostgresDictionaryStore
 {
-    public Task<IReadOnlyList<DictionaryReport>> ListOpenAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DictionaryReport>> ListForReviewAsync(IReadOnlyList<string> kinds, CancellationToken cancellationToken, DictionaryReportFilter? filter = null) =>
         ReadAsync<IReadOnlyList<DictionaryReport>>(async connection =>
         {
+            filter ??= new DictionaryReportFilter();
             await using var command = Command(connection, ReportQuery + $"""
 
-                WHERE report.status = 'OPEN' AND {ReportKind} = ANY(@kinds)
+                WHERE {ReportKind} = ANY(@kinds)
+                  AND (@status = 'ALL' OR report.status = @status)
+                  AND (@kind IS NULL OR {ReportKind} = @kind)
+                  AND (@item IS NULL OR report.item_id = @item)
+                  AND (@question IS NULL OR report.question_id = @question)
+                  AND (@exam IS NULL OR report.exam_id = @exam)
                 ORDER BY report.created_at, report.report_id
                 LIMIT 50
                 """);
             Parameter(command, "kinds", NpgsqlDbType.Array | NpgsqlDbType.Text, kinds.ToArray());
+            Parameter(command, "status", NpgsqlDbType.Text, filter.Status);
+            Parameter(command, "kind", NpgsqlDbType.Text, filter.Kind);
+            Parameter(command, "item", NpgsqlDbType.Bigint, filter.ItemId);
+            Parameter(command, "question", NpgsqlDbType.Bigint, filter.QuestionId);
+            Parameter(command, "exam", NpgsqlDbType.Bigint, filter.ExamId);
             return await ReadReportsAsync(command, cancellationToken);
         }, cancellationToken);
 

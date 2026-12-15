@@ -28,6 +28,7 @@ Mục tiêu: mỗi luồng (1) có spec làm bằng chứng cho phần đã làm
 | Số spec | Luồng | Người | FR Must còn ở dạng xem trước (ưu tiên nối) |
 |---|---|---|---|
 | 010 | BF-03 | Công Thành | FR-206 nhập file, FR-207 biên tập + lịch sử, FR-210 chủ đề |
+| 015 | BF-03 | Công Thành | Mở rộng luồng lên 50 transaction, thêm S63 Tổng quan biên tập (FR-807) |
 | 011 | BF-01 | Cường | FR-110 quản trị tài khoản, FR-808 dashboard Admin, nhật ký |
 | 012 | BF-02 | Hoàng Thành | Luyện viết và chấm nét (FR-301 đến FR-303) |
 | 013 | BF-04 | Minh | FR-501, FR-502, FR-505 soạn ngữ pháp; FR-601 đến FR-603 câu hỏi và đề |
@@ -48,7 +49,7 @@ Cột cuối là ước lượng từ code ngày 14/12; chủ luồng kiểm l�
 
 | Spec | Người | Spec | Code | Bằng chứng |
 |---|---|---|---|---|
-| 010 BF-03 | Công Thành | Review | Chưa | Chưa |
+| 010 + 015 BF-03 | Công Thành | Xong | Xong (50/50 transaction, 9 màn) | Xong (`specs/015-bf03-flow-extension/evidence/`) |
 | 011 BF-01 | Cường | Chưa | | |
 | 012 BF-02 | Hoàng Thành | Chưa | | |
 | 013 BF-04 | Minh | Chưa | | |

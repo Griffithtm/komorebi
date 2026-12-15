@@ -22,7 +22,7 @@ public sealed class DictionaryItemEditTests
 
     [Theory]
     [InlineData("{}")]                                          // không gửi gì
-    [InlineData("""{"level":"N4"}""")]                          // trường không sửa được
+    [InlineData("""{"level":"N3"}""")]                          // cấp ngoài phạm vi
     [InlineData("""{"stroke_count":0}""")]
     [InlineData("""{"reading":""}""")]                          // từ phải có cách đọc
     [InlineData("""{"meanings_vi":[]}""")]
@@ -31,6 +31,50 @@ public sealed class DictionaryItemEditTests
     [InlineData("""{"examples":[{"sentence_ja":"猫です。","source":"TATOEBA"}]}""")]   // Tatoeba cần source_ref
     public void RejectsInvalidEdit(string json) =>
         Assert.Throws<InvalidDictionaryEditException>(() => Parse(json));
+
+    // BR-19: đổi cấp chỉ nhận N5/N4 và ánh xạ về cột level_code.
+    [Theory]
+    [InlineData("N5")]
+    [InlineData("N4")]
+    public void ReadsNewLevel(string level)
+    {
+        Assert.Equal(level, Parse("{\"level\":\"" + level + "\"}").Columns["level_code"]);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"kind\":\"KANJI\",\"text\":\"学\",\"level\":\"N5\",\"meaning_vi\":\"học\"}")]
+    [InlineData("{\"kind\":\"WORD\",\"text\":\"学校\",\"level\":\"N5\",\"meaning_vi\":\"trường\"}")]
+    [InlineData("{\"kind\":\"WORD\",\"text\":\"学校\",\"level\":\"N5\",\"reading\":\"がっこう\",\"meaning_vi\":\" ; \"}")]
+    public void NewItemRequiresImportFields(string json) =>
+        Assert.Throws<InvalidDictionaryEditException>(() => DictionaryImportFile.ParseNewItem(JsonDocument.Parse(json).RootElement));
+
+    // BR-20: lịch sử nghĩa dùng dấu ; nhưng PATCH phải nhận danh sách đúng thứ tự.
+    [Fact]
+    public void RevertBuildsOrderedMeaningsAndUsesEditValidation()
+    {
+        Assert.Equal(new[] { "a", "b" }, DictionaryItemEdit.FromChange("MEANING_VI", "a; b").MeaningsVi);
+        Assert.Equal("N5", DictionaryItemEdit.FromChange("LEVEL", "N5").Columns["level_code"]);
+        Assert.Throws<InvalidDictionaryEditException>(() => DictionaryItemEdit.FromChange("LEVEL", "N3"));
+        Assert.True(DictionaryItemEdit.FromChange("MEANING_VI_VERIFIED", "true").MeaningVerified);
+        Assert.Equal("8", DictionaryItemEdit.FromChange("STROKE_COUNT", "8").Columns["stroke_count"]);
+        Assert.Equal("7", DictionaryItemEdit.FromChange("TOPIC", "7").Columns["topic_id"]);
+        Assert.Equal("よむ", DictionaryItemEdit.FromChange("READING", "よむ").Columns["reading"]);
+        Assert.Null(DictionaryItemEdit.FromChange("MEANING_EN", null).Columns["meaning_en"]);
+    }
+
+    [Theory]
+    [InlineData("EXAMPLE", "câu cũ")]
+    [InlineData("MEANING_VI", null)]
+    [InlineData("MEANING_VI", "")]
+    [InlineData("MEANING_VI", " ; ")]
+    [InlineData("LEVEL", null)]
+    [InlineData("LEVEL", " ")]
+    [InlineData("READING", null)]
+    [InlineData("READING", "")]
+    public void RejectsUnsupportedRevert(string field, string? oldValue) =>
+        Assert.Throws<DictionaryRevertNotSupportedException>(() => DictionaryItemEdit.FromChange(field, oldValue));
 
     [Fact]
     public void FindsFieldThatDoesNotBelongToKind()

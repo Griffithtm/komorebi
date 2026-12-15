@@ -57,3 +57,9 @@ export function safeResourceUrl(value) {
     return ''
   }
 }
+
+// BR-21: mã nội dung của báo lỗi phụ thuộc loại, không phải lúc nào cũng là study_item.
+export function relatedReportFilters(report) {
+  const field = report.item_kind === 'QUESTION' ? 'question_id' : report.item_kind === 'EXAM' ? 'exam_id' : 'item_id'
+  return { status: 'ALL', [field]: report.item_id }
+}

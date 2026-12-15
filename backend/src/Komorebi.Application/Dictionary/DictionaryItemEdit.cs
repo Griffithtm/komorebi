@@ -14,6 +14,26 @@ namespace Komorebi.Application.Dictionary;
 public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Columns, IReadOnlyList<string>? MeaningsVi,
     bool? MeaningVerified, IReadOnlyList<DictionaryExample>? Examples)
 {
+    public static readonly string[] ChangeFields = ["MEANING_VI", "MEANING_EN", "MEANING_VI_VERIFIED", "ONYOMI", "KUNYOMI", "HAN_VIET", "READING", "FURIGANA", "LEVEL", "TOPIC", "STROKE_COUNT", "RADICAL", "PART_OF_SPEECH", "EXAMPLE"];
+
+    // BR-20: dựng PATCH từ lịch sử để hoàn tác vẫn qua nguyên bộ kiểm hợp lệ của sửa mục.
+    public static DictionaryItemEdit FromChange(string field, string? oldValue)
+    {
+        if (field == "EXAMPLE" || ((field is "MEANING_VI" or "LEVEL" or "READING") && string.IsNullOrWhiteSpace(oldValue)))
+            throw new DictionaryRevertNotSupportedException();
+        if (!ChangeFields.Contains(field)) throw Invalid("Trường lịch sử không hợp lệ.");
+        var key = field switch { "MEANING_VI" => "meanings_vi", "LEVEL" => "level", "TOPIC" => "topic_id", _ => field.ToLowerInvariant() };
+        object? value = field switch
+        {
+            "MEANING_VI" => oldValue!.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+            "MEANING_VI_VERIFIED" => bool.TryParse(oldValue, out var verified) ? verified : throw Invalid("Giá trị xác nhận cũ không hợp lệ."),
+            "STROKE_COUNT" => int.TryParse(oldValue, NumberStyles.None, CultureInfo.InvariantCulture, out var strokes) ? strokes : throw Invalid("Số nét cũ không hợp lệ."),
+            _ => oldValue,
+        };
+        if (value is string[] { Length: 0 }) throw new DictionaryRevertNotSupportedException();
+        return Parse(JsonSerializer.SerializeToElement(new Dictionary<string, object?> { [key] = value }));
+    }
+
     // Trường chữ được phép rỗng và độ dài tối đa (= độ dài cột trong CSDL).
     private static readonly Dictionary<string, int> TextFields = new()
     {
@@ -53,6 +73,10 @@ public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Col
                     break;
                 case "reading":   // khóa nhận diện của từ nên không được rỗng
                     columns["reading"] = Text(value, "reading", 40) ?? throw Invalid("reading không được rỗng.");
+                    break;
+                case "level":
+                    columns["level_code"] = value.ValueKind == JsonValueKind.String && value.GetString() is "N5" or "N4"
+                        ? value.GetString() : throw Invalid("level chỉ nhận N5 hoặc N4.");
                     break;
                 case "topic_id":
                     columns["topic_id"] = value.ValueKind == JsonValueKind.Null ? null : Id(value);
@@ -125,20 +149,44 @@ public sealed record DictionaryItemChange(string Id, string FieldName, string? O
 
 public sealed class InvalidDictionaryEditException(string message) : Exception(message);
 
+public sealed record DictionaryTopicStats(string Id, string Name, string Level, short SortOrder,
+    int ItemCount, int KanjiCount, int WordCount, int UnverifiedCount);
+public sealed class DictionaryTopicNotEmptyException : Exception;
+
 public sealed class DictionaryTopicNotFoundException : Exception;
 
 public sealed class DictionaryTopicLevelMismatchException(string message) : Exception(message);
 
 public sealed class DictionaryItemConflictException : Exception;
 
+public sealed class DictionaryItemExistsException : Exception;
+public sealed class DictionaryChangeOutdatedException : Exception;
+public sealed class DictionaryRevertNotSupportedException : Exception;
+
 /// <summary>Bước 2 của sửa mục từ: ghi vào CSDL và đọc lịch sử sửa.</summary>
 public interface IDictionaryEditor
 {
+    // FR-807: tổng hợp theo nhóm trong một truy vấn, không đọc từng mục.
+    Task<DictionaryDashboard> DashboardAsync(CancellationToken cancellationToken);
+    // BR-20: chỉ hai mươi thay đổi gần nhất của chính người biên tập.
+    Task<IReadOnlyList<DictionaryRecentChange>> MyChangesAsync(long staffId, CancellationToken cancellationToken);
+    // FR-807: chỉ đọc thông báo của chính mình, không đổi trạng thái đọc thuộc BF-01.
+    Task<IReadOnlyList<DictionaryTakenDown>> TakenDownAsync(long staffId, CancellationToken cancellationToken);
+
+    // BR-19, BR-20: dùng bộ kiểm nhập và ghi từng trường tạo tay nguồn MANUAL.
+    Task<long> CreateItemAsync(DictionaryImportRow row, long staffId, CancellationToken cancellationToken);
+
+    // BR-20: null nếu có mã không phải kanji/từ; chỉ đếm những mục vừa được xác nhận.
+    Task<int?> VerifyItemsAsync(IReadOnlyList<long> itemIds, long staffId, CancellationToken cancellationToken);
+
     /// <returns>false nếu không có kanji hoặc từ mang mã này.</returns>
     Task<bool> UpdateAsync(long itemId, DictionaryItemEdit edit, long staffId, CancellationToken cancellationToken);
 
     /// <returns>Lịch sử mới nhất trước; null nếu không có kanji hoặc từ mang mã này.</returns>
-    Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken, string? source = null, string? field = null);
+
+    // BR-20: kiểm giá trị dưới khóa rồi dùng cùng đường cập nhật; false khi lịch sử không thuộc mục.
+    Task<bool> RevertAsync(long itemId, long changeId, long staffId, CancellationToken cancellationToken);
 
     /// <summary>Tạo chủ đề ở cuối thứ tự của cấp (R-14).</summary>
     /// <returns>Mã chủ đề mới.</returns>
@@ -150,6 +198,15 @@ public interface IDictionaryEditor
     /// <summary>Lưu thứ tự mới cho cả cấp trong một giao dịch (R-15).</summary>
     /// <returns>false nếu danh sách không đúng và đủ các chủ đề của cấp.</returns>
     Task<bool> ReorderTopicsAsync(string level, IReadOnlyList<long> topicIds, CancellationToken cancellationToken);
+
+    // BR-19: thống kê một lần cho cả cấp, kể cả chủ đề rỗng.
+    Task<IReadOnlyList<DictionaryTopicStats>> TopicStatsAsync(string level, CancellationToken cancellationToken);
+
+    // BR-19: chỉ xóa chủ đề rỗng và giữ thứ tự liền trong cấp.
+    Task<bool> DeleteTopicAsync(long topicId, CancellationToken cancellationToken);
+
+    // BR-20: gỡ đúng chủ đề và ghi lịch sử MANUAL; false nếu không thuộc chủ đề.
+    Task<bool> RemoveTopicItemAsync(long topicId, long itemId, long staffId, CancellationToken cancellationToken);
 
     /// <summary>Gán nhiều mục vào một chủ đề (R-16): có một mục sai thì không gán mục nào.</summary>
     /// <returns>false nếu có mã không phải kanji hoặc từ.</returns>

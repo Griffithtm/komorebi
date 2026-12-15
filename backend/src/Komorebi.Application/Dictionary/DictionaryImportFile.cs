@@ -65,6 +65,29 @@ public static class DictionaryImportFile
         return new DictionaryImportParse(records.Count, rows, errors);
     }
 
+    // BR-19: tạo tay dùng nguyên bộ kiểm dòng nhập, nhưng bắt buộc đủ trường của mục mới.
+    public static DictionaryImportRow ParseNewItem(JsonElement body)
+    {
+        if (body.ValueKind != JsonValueKind.Object) throw new InvalidDictionaryEditException("Gửi một mục kanji hoặc từ.");
+        try
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("[" + body.GetRawText() + "]"));
+            var parsed = Parse(stream, "item.json");
+            if (parsed.Errors.FirstOrDefault() is { } error) throw new InvalidDictionaryEditException(error.Message);
+            var row = parsed.Rows[0];
+            if (!HasRequiredNewItemFields(row)) throw new InvalidDictionaryEditException("Mục mới cần meaning_vi, và stroke_count nếu là KANJI.");
+            return row;
+        }
+        catch (InvalidImportFileException exception)
+        {
+            throw new InvalidDictionaryEditException(exception.Message);
+        }
+    }
+
+    // BR-19: mục mới cần nghĩa và số nét của kanji ở cả nhập tệp lẫn tạo tay.
+    public static bool HasRequiredNewItemFields(DictionaryImportRow row) =>
+        row.MeaningsVi.Count > 0 && (row.Kind != "KANJI" || row.Optional.ContainsKey("stroke_count"));
+
     private static DictionaryImportError? CheckRow(int rowNumber, IReadOnlyDictionary<string, string> record,
         out DictionaryImportRow? row)
     {
@@ -245,4 +268,11 @@ public sealed class InvalidImportFileException(string message) : Exception(messa
 public interface IDictionaryImport
 {
     Task<DictionaryImportReport> ImportAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken);
+    Task<DictionaryImportReport> DryRunAsync(DictionaryImportParse file, long staffId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryImportSummary>> ListImportsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryImportChange>> ListImportChangesAsync(DateTimeOffset importedAt, CancellationToken cancellationToken);
+    Task<string> ExportCsvAsync(string level, long? topicId, CancellationToken cancellationToken);
 }
+
+public sealed record DictionaryImportSummary(DateTimeOffset ImportedAt, string ImportedBy, int ItemCount, int FieldCount);
+public sealed record DictionaryImportChange(string ItemId, string ItemText, string FieldName, string? OldValue, string? NewValue);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { itemChanges, onlyChanged } from '../src/features/dictionary/model/itemChanges.js'
+import { itemChanges, onlyChanged, canRevertChange } from '../src/features/dictionary/model/itemChanges.js'
 
 const common = { meanings: ' học; việc học ;; ', meaning_en: ' ', topic_id: '' }
 
@@ -35,4 +35,23 @@ test('chỉ gửi trường đã đổi so với lúc mở form', () => {
   const before = itemChanges('KANJI', kanji)
   assert.deepEqual(onlyChanged(before, itemChanges('KANJI', { ...kanji, verified: 'on' })), { meaning_vi_verified: true })
   assert.deepEqual(onlyChanged(before, itemChanges('KANJI', kanji)), {})
+})
+// BR-19: đổi cấp và bỏ chủ đề cũ phải cùng nằm trong một PATCH.
+test('đổi cấp chỉ gửi cấp mới và chủ đề đã bỏ', () => {
+  const values = { ...common, level: 'N4', topic_id: '7', reading: 'がっこう', furigana: '', part_of_speech: '' }
+  assert.deepEqual(onlyChanged(itemChanges('WORD', values), itemChanges('WORD', { ...values, level: 'N5', topic_id: '' })), {
+    level: 'N5', topic_id: null,
+  })
+})
+
+// BR-20: các dòng không được backend hỗ trợ phải không có nút hoàn tác.
+test('ẩn hoàn tác câu ví dụ và giá trị cũ rỗng của trường bắt buộc', () => {
+  assert.equal(canRevertChange({ field_name: 'EXAMPLE', old_value: 'câu cũ' }), false)
+  for (const field_name of ['MEANING_VI', 'LEVEL', 'READING']) {
+    for (const old_value of [null, '', '  ']) assert.equal(canRevertChange({ field_name, old_value }), false)
+  }
+  assert.equal(canRevertChange({ field_name: 'MEANING_VI', old_value: ' ; ' }), false)
+  assert.equal(canRevertChange({ field_name: 'MEANING_VI', old_value: 'a; b' }), true)
+  assert.equal(canRevertChange({ field_name: 'LEVEL', old_value: 'N4' }), true)
+  assert.equal(canRevertChange({ field_name: 'MEANING_EN', old_value: null }), true)
 })

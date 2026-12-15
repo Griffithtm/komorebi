@@ -23,10 +23,21 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         const string sql = """
             SELECT {{ItemColumns}}
             FROM public.study_item AS item
+            LEFT JOIN public.mastery AS learned ON learned.item_id = item.item_id AND learned.learner_id = @learner
             WHERE item.item_type IN ('KANJI', 'WORD')
+              AND (NOT @due OR learned.due_on <= public.vn_date(now()))
+              AND (@radical IS NULL OR item.radical = @radical)
+              AND (@strokes IS NULL OR item.stroke_count = @strokes)
+              AND (@mastery IS NULL OR (@mastery = 'NEW' AND learned.item_id IS NULL)
+                   OR (@mastery = 'LEARNING' AND learned.mastery_level BETWEEN 1 AND 3)
+                   OR (@mastery = 'MASTERED' AND learned.mastery_level >= 4))
               AND (@kind IS NULL OR item.item_type = @kind)
               AND (@level IS NULL OR item.level_code = @level)
               AND (@topic_id IS NULL OR item.topic_id = @topic_id)
+              AND (NOT @without_topic OR item.topic_id IS NULL)
+              AND (@verified IS NULL OR item.meaning_vi_verified = @verified)
+              AND (@example_source IS NULL OR EXISTS (SELECT 1 FROM public.example_sentence AS example
+                   WHERE example.item_id = item.item_id AND example.source = @example_source))
               AND (@q IS NULL OR strpos(item.item_text, @q) > 0
                    OR strpos(public.f_unaccent(lower(item.han_viet)), public.f_unaccent(lower(@q))) > 0
                    OR EXISTS (SELECT 1 FROM public.item_meaning AS meaning WHERE meaning.item_id = item.item_id
@@ -41,9 +52,16 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
         await using var command = Command(connection, sql.Replace("{{ItemColumns}}", ItemColumns));
         var hiragana = filter.Query is null ? null : KanaSearch.Hiragana(filter.Query);
         Parameter(command, "q", NpgsqlDbType.Text, filter.Query);
+        Parameter(command, "due", NpgsqlDbType.Boolean, filter.Due);
+        Parameter(command, "radical", NpgsqlDbType.Text, filter.Radical);
+        Parameter(command, "strokes", NpgsqlDbType.Integer, filter.StrokeCount);
+        Parameter(command, "mastery", NpgsqlDbType.Text, filter.Mastery);
         Parameter(command, "kind", NpgsqlDbType.Text, filter.Kind);
         Parameter(command, "level", NpgsqlDbType.Text, filter.Level);
         Parameter(command, "topic_id", NpgsqlDbType.Bigint, filter.TopicId);
+        Parameter(command, "without_topic", NpgsqlDbType.Boolean, filter.WithoutTopic);
+        Parameter(command, "verified", NpgsqlDbType.Boolean, filter.Verified);
+        Parameter(command, "example_source", NpgsqlDbType.Text, filter.ExampleSource);
         Parameter(command, "hiragana", NpgsqlDbType.Text, hiragana);
         Parameter(command, "katakana", NpgsqlDbType.Text, hiragana is null ? null : KanaSearch.Katakana(hiragana));
         Parameter(command, "limit", NpgsqlDbType.Integer, filter.Limit + 1);
@@ -79,13 +97,38 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
             detail = new DictionaryDetail(Item(row), row.GetFieldValue<string[]>(8), OptionalText(row, 9), topic,
                 OptionalText(row, 12), OptionalText(row, 13), OptionalText(row, 14), OptionalText(row, 15),
                 row.IsDBNull(16) ? null : row.GetInt16(16), OptionalText(row, 17), OptionalText(row, 18),
-                OptionalText(row, 19), OptionalText(row, 20), [], []);
+                OptionalText(row, 19), OptionalText(row, 20), [], [], []);
         }
 
         return detail.Item.Kind == "WORD"
-            ? detail with { Examples = await ExamplesAsync(connection, id, cancellationToken) }
+            ? detail with { Examples = await ExamplesAsync(connection, id, cancellationToken),
+                KanjiParts = await KanjiPartsAsync(connection, detail.Item.Text, cancellationToken) }
             : detail with { RelatedWords = await RelatedWordsAsync(connection, id, detail.Item.Text, learnerId, cancellationToken) };
     }, cancellationToken);
+
+    // BR-18: một câu nhóm cả hai cấp, nullif/coalesce giữ cấp rỗng ở 0% mà không chia cho 0.
+    public Task<IReadOnlyList<DictionaryLevelProgress>> ProgressAsync(long learnerId, CancellationToken cancellationToken) =>
+        ReadAsync<IReadOnlyList<DictionaryLevelProgress>>(async connection =>
+        {
+            const string sql = """
+                SELECT levels.code, count(item.item_id)::integer,
+                       count(learned.item_id) FILTER (WHERE learned.mastery_level >= 4)::integer,
+                       coalesce((count(learned.item_id) FILTER (WHERE learned.mastery_level >= 4) * 100
+                                 / nullif(count(item.item_id), 0)), 0)::integer
+                FROM (VALUES ('N5', 1), ('N4', 2)) AS levels(code, position)
+                LEFT JOIN public.study_item AS item ON item.level_code = levels.code AND item.item_type IN ('KANJI', 'WORD')
+                LEFT JOIN public.mastery AS learned ON learned.item_id = item.item_id AND learned.learner_id = @learner
+                GROUP BY levels.code, levels.position
+                ORDER BY levels.position
+                """;
+            await using var command = Command(connection, sql);
+            Parameter(command, "learner", NpgsqlDbType.Bigint, learnerId);
+            await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+            var result = new List<DictionaryLevelProgress>();
+            while (await rows.ReadAsync(cancellationToken))
+                result.Add(new DictionaryLevelProgress(rows.GetString(0), rows.GetInt32(1), rows.GetInt32(2), rows.GetInt32(3)));
+            return result;
+        }, cancellationToken);
 
     public Task<IReadOnlyList<DictionaryTopic>> ListTopicsAsync(string? level, long? learnerId, CancellationToken cancellationToken) =>
         ReadAsync<IReadOnlyList<DictionaryTopic>>(async connection =>
@@ -115,6 +158,25 @@ internal sealed partial class PostgresDictionaryStore(string? connectionString) 
                     rows.IsDBNull(5) ? null : rows.GetInt32(5)));
             return topics;
         }, cancellationToken);
+
+    // FR-204: chỉ lấy chữ KANJI có thật, bỏ trùng và sắp theo vị trí đầu trong từ.
+    private static async Task<IReadOnlyList<DictionaryKanjiPart>> KanjiPartsAsync(NpgsqlConnection connection, string text, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT item.item_id, item.item_text,
+                   (SELECT meaning_vi FROM public.item_meaning WHERE item_id = item.item_id ORDER BY sort_order LIMIT 1), item.level_code
+            FROM public.study_item AS item
+            WHERE item.item_type = 'KANJI' AND char_length(item.item_text) = 1 AND strpos(@text, item.item_text) > 0
+            ORDER BY strpos(@text, item.item_text), item.item_id
+            """;
+        await using var command = Command(connection, sql);
+        Parameter(command, "text", NpgsqlDbType.Text, text);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        var parts = new List<DictionaryKanjiPart>();
+        while (await rows.ReadAsync(cancellationToken))
+            parts.Add(new DictionaryKanjiPart(Id(rows, 0), rows.GetString(1), OptionalText(rows, 2), rows.GetString(3)));
+        return parts;
+    }
 
     private static async Task<List<DictionaryItem>> RelatedWordsAsync(NpgsqlConnection connection, long id, string text,
         long? learnerId, CancellationToken cancellationToken)
