@@ -14,6 +14,10 @@ const resources = [
 const exams = [['Kho đề JLPT', 'exams', 'catalog'], ['Lịch sử làm đề', 'exams', 'history']]
 const group = (label, items) => ({ label, items: items.map(([name, flow, screen]) => ({ name, flow, screen })) })
 
+export function isPortalItemCurrent(item, flow, screen) {
+  return item.flow === flow && item.screen === screen
+}
+
 export const portalNavigation = {
   guest: [
     group('Học thử', [study[0], study[1], study[6], resources[0], resources[2], resources[3], resources[4]]),

@@ -5,12 +5,12 @@ import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
 import { resolveQuizSettings } from '../model/quizSettings.js'
 import styles from '../Practice.module.css'
 
-function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, soundEnabled }) {
+function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, soundEnabled, game }) {
   const [target, setTarget] = useState(itemId)
   const [selectedMode, setSelectedMode] = useState(mode)
   const listeningDisabled = soundEnabled === false && ['LISTEN', 'LISTEN_WORD'].includes(selectedMode)
   return <section className={styles.panel}>
-    <h2>Bạn muốn ôn gì?</h2>
+    <h2>{game ? 'Một vòng nhanh: nhận diện 5 chữ Kana' : 'Bạn muốn ôn gì?'}</h2>
     <form className={styles.form} onSubmit={(event) => {
       if (listeningDisabled) event.preventDefault()
       else model.start(event)
@@ -23,20 +23,20 @@ function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, so
       <div className={styles.grid}>
         {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
           : <Select name="script" label="Bảng chữ" defaultValue={script ?? 'HIRAGANA'}><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
-        <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
+        {game ? <input type="hidden" name="mode" value="READ" /> : <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
           ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
-          : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>
+          : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>}
       </div>
       <fieldset className={styles.choiceGroup}>
         <legend>Số câu</legend>
-        {['5', '10', '20'].map((count) => <label key={count}>
+        {(game ? ['5'] : ['5', '10', '20']).map((count) => <label key={count}>
           <input type="radio" name="count" value={count} defaultChecked={count === '5'} />{count}
         </label>)}
       </fieldset>
       {listeningDisabled && <p role="status">Âm thanh đang tắt. Chọn kiểu câu khác hoặc <a href={href('account', 'profile')}>bật âm thanh trong cài đặt học</a> để làm bài nghe.</p>}
-      <div><Button disabled={model.pending || listeningDisabled} type="submit">Bắt đầu quiz</Button></div>
+      <div><Button disabled={model.pending || listeningDisabled} type="submit">{game ? 'Chơi 5 câu Kana' : 'Bắt đầu quiz'}</Button></div>
     </form>
-    <a className={styles.secondaryLink} href={href('practice', 'quiz') + (vocabulary ? '' : '?type=vocabulary')}>
+    <a className={styles.secondaryLink} href={vocabulary ? href('practice', 'game') : href('practice', 'quiz') + '?type=vocabulary'}>
       {vocabulary ? 'Mở quiz Kana' : 'Mở quiz kanji và từ vựng'}</a>
   </section>
 }
@@ -69,6 +69,7 @@ function QuizError({ error, model, href }) {
   const canRetry = ![400, 401, 403, 409].includes(error.status)
 
   if (error.status === 401) return <AsyncState state="forbidden" title="Đăng nhập để tiếp tục quiz"
+    description="Phiên đăng nhập đã hết hạn hoặc không còn hợp lệ. Đăng nhập lại trên cùng địa chỉ frontend rồi mở quiz. Vai trò Học viên trên thanh đầu trang không xác nhận phiên đăng nhập."
     action={<ButtonLink href={href('account', 'login', 'guest')}>Đăng nhập</ButtonLink>} />
   if (error.status === 403) return <div role="alert"><AsyncState state="forbidden" title="Bạn không có quyền tiếp tục quiz"
     description={error.message} action={<ButtonLink variant="secondary" href={href()}>Về trang vai trò</ButtonLink>} /></div>
@@ -83,23 +84,23 @@ function QuizError({ error, model, href }) {
   </div>
 }
 
-export function KanaQuizPage({ href, settings }) {
-  const [quizSettings] = useState(() => resolveQuizSettings(globalThis.location.search))
+export function KanaQuizPage({ href, settings, game = false }) {
+  const [quizSettings] = useState(() => resolveQuizSettings(game ? '?type=kana&mode=READ' : globalThis.location.search || '?type=vocabulary'))
   const vocabulary = quizSettings.kind === 'vocabulary'
   const model = useKanaQuiz(quizSettings.kind)
   return <div className={styles.flow}>
     <header className={styles.heading}>
-      <h1>{model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
-      {!model.questions && <p className={styles.muted}>Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.</p>}
+      <h1>{game ? 'Trò chơi Kana · 5 câu' : model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
+      {!model.questions && <p className={styles.muted}>{game ? 'Vòng nhanh cố định 5 câu nhận diện Kana, dùng chung cách chấm và XP của quiz.' : 'Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.'}</p>}
     </header>
     <QuizError error={model.error} model={model} href={href} />
-    {model.question && ![400, 401, 403, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} soundEnabled={settings?.sound_enabled} /> :
+    {[401, 403].includes(model.error?.status) ? null : model.question && ![400, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} soundEnabled={settings?.sound_enabled} /> :
       model.questions && ![400, 401, 403, 409].includes(model.error?.status) ? <section className={styles.panel}>
       <h2>Kết quả</h2><p>Đúng {model.score}/{model.questions.length} câu · +{model.xp} XP</p>
       <div className={styles.row}>
         <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
       </div>
     </section> : <QuizSettings model={model} href={href} vocabulary={vocabulary}
-      level={quizSettings.level} mode={quizSettings.mode} script={quizSettings.script} itemId={quizSettings.itemId} soundEnabled={settings?.sound_enabled} />}
+      level={quizSettings.level} mode={quizSettings.mode} script={quizSettings.script} itemId={quizSettings.itemId} soundEnabled={settings?.sound_enabled} game={game} />}
   </div>
 }

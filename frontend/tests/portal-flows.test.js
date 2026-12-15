@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { portalHref, parsePortalRoute, portalNavigation } from '../src/app/portalRoutes.js'
+import { portalHref, parsePortalRoute, portalNavigation, isPortalItemCurrent } from '../src/app/portalRoutes.js'
 import { getExamStore, assess, examQuestions, publishError } from '../src/features/exams/model/examStore.js'
 import { csvFields, readClassPreview, findPreviewAssignment, recordAssignmentCompletion, validFutureDate } from '../src/features/classes/model/classStore.js'
 import { kana, kanaRows } from '../src/features/practice/model/library.js'
@@ -18,6 +18,17 @@ test('mỗi liên kết trong menu trỏ đúng màn và đúng vai trò', () =>
   assert.equal(parsePortalRoute('/guest/practice/quiz').permitted,false)
   assert.equal(parsePortalRoute('/learner/exams/attempt').permitted,true)
   assert.equal(parsePortalRoute('/guest/classes/gradebook').permitted,false)
+})
+
+test('BF02: one Quiz sidebar entry stays active for every quiz type; game is a separate screen', () => {
+  const links = portalNavigation.learner.flatMap((group) => group.items).filter((item) => item.screen === 'quiz')
+  assert.equal(links.length, 1)
+  for (const search of ['', '?type=vocabulary', '?type=vocabulary&mode=WORD_MEANING']) {
+    const url = new URL('/learner/practice/quiz' + search, 'http://localhost')
+    const route = parsePortalRoute(url.pathname)
+    assert.deepEqual(links.filter((item) => isPortalItemCurrent(item, route.flow, route.screen)).map((item) => item.name), ['Quiz'])
+  }
+  assert.equal(isPortalItemCurrent(links[0], 'practice', 'game'), false)
 })
 
 test('đề rút gọn có đủ ba phần, kết quả Thi thử xét cả điểm sàn', () => {

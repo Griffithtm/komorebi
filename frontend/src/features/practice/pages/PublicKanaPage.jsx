@@ -4,6 +4,7 @@ import { ItemStrokes } from '../../dictionary/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { kanaFilters, kanaScripts } from '../model/kanaGrid.js'
 import { usePublicKana } from '../model/usePublicKana.js'
+import { practiceHref } from '../model/paths.js'
 import styles from '../Practice.module.css'
 import grid from './PublicKanaPage.module.css'
 
@@ -36,12 +37,12 @@ function KanaDetail({ model, href, settings }) {
   return (
     <>
       <span lang="ja" className={styles.glyph}>{item.glyph}</span>
-      <p>Romaji <strong>{item.romaji}</strong></p>
+      <p>{script === 'KATAKANA' ? 'Katakana' : 'Hiragana'} · Romaji <strong>{item.romaji}</strong></p>
       <div className={styles.row}>
         <AudioCue key={item.id} item={item} enabled={settings?.sound_enabled} />
       </div>
       <KanaMastery key={item.id} mastery={mastery} href={href} />
-      {item.strokeSvgKey ? <ItemStrokes key={'strokes:' + item.id} label="Thứ tự nét Kana"
+      {item.strokeSvgKey ? <ItemStrokes key={'strokes:' + item.id} label={'Thứ tự nét ' + (script === 'KATAKANA' ? 'Katakana ' : 'Hiragana ') + item.glyph}
         entry={{ item: { text: item.glyph }, stroke_svg_key: item.strokeSvgKey }} />
         : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
       {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +
@@ -79,7 +80,8 @@ export function PublicKanaPage({ role, href, settings }) {
           <h1>Bảng chữ Kana</h1>
           <p className={styles.muted}>Từng hàng chữ, từng khởi đầu. Bạn có thể học theo bất kỳ thứ tự nào.</p>
         </div>
-        <a className={styles.secondaryLink} href={role === 'guest' ? href('account', 'login', 'guest') : href('practice', 'quiz')}>
+        <a className={styles.secondaryLink} href={role === 'guest' ? href('account', 'login', 'guest') :
+          practiceHref(href, 'quiz', { type: 'kana', script: model.script })}>
           {role === 'guest' ? 'Đăng nhập để làm quiz' : 'Quiz Kana'}
         </a>
       </header>

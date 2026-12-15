@@ -1,7 +1,7 @@
 import { Button, ButtonLink } from '../../shared/ui/index.js'
 import { roles } from '../roles.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
-import { portalHref, portalNavigation } from '../portalRoutes.js'
+import { portalHref, portalNavigation, isPortalItemCurrent } from '../portalRoutes.js'
 import styles from './PortalLayout.module.css'
 
 const iconPaths = {
@@ -140,11 +140,11 @@ function WorkspaceLayout({ role, flow, screen, children }) {
   const menu = usePortalMenu()
   const roleId = role.theme
   const groups = portalNavigation[roleId]
-  const selectedGroup = groups.find(({ items }) => items.some((item) => item.flow === flow && item.screen === screen))
-  const selected = selectedGroup?.items.find((item) => item.flow === flow && item.screen === screen)
+  const isCurrent = (item) => isPortalItemCurrent(item, flow, screen)
+  const selectedGroup = groups.find(({ items }) => items.some(isCurrent))
+  const selected = selectedGroup?.items.find(isCurrent)
   const shortcuts = groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
   const pageLabel = selected?.name ?? (screen === 'onboarding' ? 'Thiết lập mục tiêu' : screen === 'attempt' ? 'Làm bài thi' : 'Nội dung')
-  const isCurrent = (item) => item.flow === flow && item.screen === screen
 
   return (
     <div className={styles.layout} data-theme={roleId} data-sidebar-hidden={menu.sidebarHidden} data-menu-open={menu.open}>
