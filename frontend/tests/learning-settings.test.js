@@ -69,3 +69,12 @@ test('FR-107: tắt âm thanh không tạo audio hay nút gọi giọng thiết 
   }
   assert.match(render(AudioCue, { item: { kind: 'kana', glyph: 'あ' }, enabled: true }), /<audio/)
 })
+
+test('FR-405: previously missing vocabulary uses bundled audio without a device voice', () => {
+  for (const glyph of ['日本語', '毎日', '会議', '新聞']) {
+    const html = render(AudioCue, { item: { kind: 'word', glyph }, enabled: true })
+    assert.match(html, /<audio/)
+    assert.match(html, /\.mp3/)
+    assert.doesNotMatch(html, /<button/)
+  }
+})
