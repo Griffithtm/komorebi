@@ -166,6 +166,13 @@ public sealed class DictionaryRevertNotSupportedException : Exception;
 /// <summary>Bước 2 của sửa mục từ: ghi vào CSDL và đọc lịch sử sửa.</summary>
 public interface IDictionaryEditor
 {
+    // FR-807: tổng hợp theo nhóm trong một truy vấn, không đọc từng mục.
+    Task<DictionaryDashboard> DashboardAsync(CancellationToken cancellationToken);
+    // BR-20: chỉ hai mươi thay đổi gần nhất của chính người biên tập.
+    Task<IReadOnlyList<DictionaryRecentChange>> MyChangesAsync(long staffId, CancellationToken cancellationToken);
+    // FR-807: chỉ đọc thông báo của chính mình, không đổi trạng thái đọc thuộc BF-01.
+    Task<IReadOnlyList<DictionaryTakenDown>> TakenDownAsync(long staffId, CancellationToken cancellationToken);
+
     // BR-19, BR-20: dùng bộ kiểm nhập và ghi từng trường tạo tay nguồn MANUAL.
     Task<long> CreateItemAsync(DictionaryImportRow row, long staffId, CancellationToken cancellationToken);
 

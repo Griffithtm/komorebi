@@ -317,6 +317,43 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         });
     }
 
+
+    // FR-807: tổng quan chỉ Content Manager đọc, không lưu cache số liệu biên tập.
+    [HttpGet("dashboard")]
+    [ProducesResponseType<DictionaryDashboard>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> Dashboard(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return WithStore(async () => Ok(await editor.DashboardAsync(cancellationToken)));
+    }
+
+    // BR-20: danh tính lấy từ phiên, người gọi không chọn người sửa khác.
+    [HttpGet("changes/mine")]
+    [ProducesResponseType<DictionaryRecentChangeList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> MyChanges(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return WithStore(async () => Ok(new DictionaryRecentChangeList(await editor.MyChangesAsync(AccountSession.UserId(User), cancellationToken))));
+    }
+
+    // FR-807: chỉ đọc thông báo của chính mình, không đi qua API đánh dấu đã đọc.
+    [HttpGet("taken-down")]
+    [ProducesResponseType<DictionaryTakenDownList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> TakenDown(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return WithStore(async () => Ok(new DictionaryTakenDownList(await editor.TakenDownAsync(AccountSession.UserId(User), cancellationToken))));
+    }
+
     // Trả chủ đề cùng dạng danh sách công khai GET /dictionary/topics (có item_count).
     private async Task<DictionaryTopic> TopicAsync(long topicId, CancellationToken cancellationToken)
     {
@@ -406,3 +443,6 @@ public sealed record RenameTopicRequest(string? Name);
 public sealed record ReorderTopicsRequest(string? Level, IReadOnlyList<string?>? TopicIds);
 public sealed record DictionaryTopicStatsList(IReadOnlyList<DictionaryTopicStats> Items);
 public sealed record AssignTopicRequest(IReadOnlyList<string?>? ItemIds);
+
+public sealed record DictionaryRecentChangeList(IReadOnlyList<DictionaryRecentChange> Items);
+public sealed record DictionaryTakenDownList(IReadOnlyList<DictionaryTakenDown> Items);

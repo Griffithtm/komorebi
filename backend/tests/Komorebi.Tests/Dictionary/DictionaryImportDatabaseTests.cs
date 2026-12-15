@@ -1209,6 +1209,123 @@ public sealed class DictionaryImportDatabaseTests
         }
     }
 
+    // FR-807: đối chiếu chênh lệch trên fixture của mọi cấp/phần, không đếm GRAMMAR hoặc báo lỗi đã xử lý.
+    [DatabaseFact]
+    public async Task DashboardCountsBothLevelsDictionaryOpenReportsAndQuestions()
+    {
+        var editor = Service<IDictionaryEditor>();
+        var baseline = await editor.DashboardAsync(default);
+        var staff = await StaffIdAsync();
+        var ids = new List<long>();
+        var questions = new List<long>();
+        var prefix = "dashboard-count-" + Guid.NewGuid().ToString("N");
+        long topic = 0;
+        try
+        {
+            topic = await TopicFixtureAsync("Thử tổng quan");
+            ids.Add(await DictionaryFixtureAsync("WORD", prefix + "n5", "N5"));
+            ids.Add(await DictionaryFixtureAsync("KANJI", prefix + "n4", "N4", "木", 1));
+            ids.Add(await DictionaryFixtureAsync("WORD", prefix + "verified", "N4"));
+            await ScalarAsync("UPDATE study_item SET meaning_vi_verified = true, topic_id = @topic WHERE item_id = @id", null,
+                new NpgsqlParameter("topic", topic), new NpgsqlParameter("id", ids[2]));
+            ids.Add((long)(await ScalarAsync("""
+                INSERT INTO study_item (item_type, item_text, level_code, point_code, lesson_no)
+                SELECT 'GRAMMAR', @text, 'N4', right(@text, 20), coalesce(max(lesson_no), 0) + 1
+                FROM study_item WHERE level_code = 'N4' RETURNING item_id
+                """, null, new NpgsqlParameter("text", prefix)))!);
+            await ReportFixtureAsync(ids[0], staff, "OPEN");
+            await ReportFixtureAsync(ids[1], staff, "OPEN");
+            await ReportFixtureAsync(ids[2], staff, "RESOLVED");
+            await ReportFixtureAsync(ids[3], staff, "OPEN");
+            foreach (var level in new[] { "N5", "N4" })
+                foreach (var section in new[] { "VOCABULARY", "GRAMMAR_READING", "LISTENING" })
+                    questions.Add((long)(await ScalarAsync("""
+                        INSERT INTO question (level_code, section_code, question_type, prompt, source, audio_key, created_by)
+                        VALUES (@level, @section, 'SINGLE_CHOICE', @text, 'SELF', 'audio/test.mp3', @staff) RETURNING question_id
+                        """, staff, new NpgsqlParameter("level", level), new NpgsqlParameter("section", section), new NpgsqlParameter("text", prefix)))!);
+            // Báo lỗi câu hỏi không thuộc bộ đếm KANJI/WORD.
+            await ScalarAsync("INSERT INTO content_report (reporter_id, question_id, description) VALUES (@staff, @id, 'nền')", staff, new NpgsqlParameter("id", questions[0]));
+            var result = Assert.IsType<DictionaryDashboard>(Assert.IsType<OkObjectResult>(await ManageController(staff).Dashboard(default)).Value);
+            Assert.Equal(new[] { "N5", "N4" }, result.Levels.Select(row => row.Level));
+            foreach (var level in result.Levels)
+            {
+                var before = baseline.Levels.Single(row => row.Level == level.Level);
+                Assert.Equal((before.UnverifiedCount + 1, before.WithoutTopicCount + 1), (level.UnverifiedCount, level.WithoutTopicCount));
+            }
+            Assert.Equal(2, result.Reports.Count);
+            foreach (var report in result.Reports)
+                Assert.Equal(baseline.Reports.Single(row => row.Kind == report.Kind).OpenCount + 1, report.OpenCount);
+            Assert.Equal(6, result.Questions.Count);
+            foreach (var question in result.Questions)
+                Assert.Equal(baseline.Questions.Single(row => row.Level == question.Level && row.Section == question.Section).ItemCount + 1, question.ItemCount);
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM content_report WHERE question_id = ANY(@ids); DELETE FROM question WHERE question_id = ANY(@ids)", null, new NpgsqlParameter("ids", questions.ToArray()));
+            try { await DeleteReportFixturesAsync(ids, prefix); }
+            finally { if (topic != 0) await ScalarAsync("DELETE FROM topic WHERE topic_id = @id", null, new NpgsqlParameter("id", topic)); }
+        }
+    }
+
+    // BR-20: mục cố định giữ lịch sử append-only; assert chỉ các ID phát sinh trong lần chạy này.
+    [DatabaseFact]
+    public async Task MyRecentChangesAreNewestFirstLimitedAndExcludeOtherEditors()
+    {
+        var staff = await StaffIdAsync();
+        var other = await LearnerIdAsync();
+        var item = await RevertFixtureAsync("dashboard-history-test");
+        var checkpoint = await LastChangeIdAsync();
+        // BR-20: thời điểm khác thứ tự ID và có nhóm cùng giờ để kiểm cả hai khóa sắp xếp.
+        await ScalarAsync("""
+            INSERT INTO item_change (item_id, field_name, old_value, new_value, change_source, changed_by, changed_at)
+            SELECT @item, 'MEANING_EN', 'old', n::text,
+                   CASE WHEN n % 2 = 0 THEN 'MANUAL' ELSE 'IMPORT' END, @staff, now() + (n % 3) * interval '1 microsecond'
+            FROM generate_series(1, 24) AS series(n) ORDER BY n;
+            INSERT INTO item_change (item_id, field_name, old_value, new_value, change_source, changed_by)
+            VALUES (@item, 'MEANING_EN', 'old', 'other', 'MANUAL', @other)
+            """, staff, new NpgsqlParameter("item", item), new NpgsqlParameter("other", other));
+        var result = Assert.IsType<DictionaryRecentChangeList>(Assert.IsType<OkObjectResult>(await ManageController(staff).MyChanges(default)).Value);
+        Assert.Equal(20, result.Items.Count);
+        Assert.All(result.Items, row => {
+            Assert.True(long.Parse(row.Id) > checkpoint);
+            Assert.Equal(item.ToString(), row.ItemId);
+            Assert.NotEqual("other", row.NewValue);
+        });
+        Assert.Equal(Enumerable.Range(1, 24).OrderByDescending(value => value % 3).ThenByDescending(value => value).Take(20).Select(value => value.ToString()), result.Items.Select(row => row.NewValue));
+        Assert.Equal(result.Items.OrderByDescending(row => row.ChangedAt).ThenByDescending(row => long.Parse(row.Id)), result.Items);
+        Assert.Contains(result.Items, row => row.Source == "IMPORT");
+        Assert.Contains(result.Items, row => row.Source == "MANUAL");
+        var foreign = (await Service<IDictionaryEditor>().MyChangesAsync(other, default)).Where(row => long.Parse(row.Id) > checkpoint);
+        Assert.Equal("other", Assert.Single(foreign).NewValue);
+    }
+
+    // FR-807: đọc thông báo bị gỡ không sửa read_at, không lấy sự kiện khác hoặc người khác.
+    [DatabaseFact]
+    public async Task TakenDownNotificationsArePersonalLimitedAndNeverMarkedRead()
+    {
+        var staff = await StaffIdAsync();
+        var other = await LearnerIdAsync();
+        var ids = new List<long>();
+        try
+        {
+            for (var index = 0; index < 24; index++)
+                ids.Add((long)(await ScalarAsync("""
+                    INSERT INTO notification (recipient_id, event_type, message, created_at)
+                    VALUES (@staff, 'CONTENT_TAKEN_DOWN', @message, now()) RETURNING notification_id
+                    """, staff, new NpgsqlParameter("message", "Thử bị gỡ " + index)))!);
+            ids.Add((long)(await ScalarAsync("INSERT INTO notification (recipient_id, event_type, message) VALUES (@staff, 'CONTENT_RESTORED', 'ngoài loại') RETURNING notification_id", staff))!);
+            ids.Add((long)(await ScalarAsync("INSERT INTO notification (recipient_id, event_type, message) VALUES (@owner, 'CONTENT_TAKEN_DOWN', 'người khác') RETURNING notification_id", null, new NpgsqlParameter("owner", other)))!);
+            var result = Assert.IsType<DictionaryTakenDownList>(Assert.IsType<OkObjectResult>(await ManageController(staff).TakenDown(default)).Value);
+            Assert.Equal(ids.Take(24).Reverse().Take(20).Select(id => id.ToString()), result.Items.Select(row => row.Id));
+            Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM notification WHERE notification_id = ANY(@ids) AND read_at IS NOT NULL", null, new NpgsqlParameter("ids", ids.ToArray())));
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM notification WHERE notification_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray()));
+        }
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM notification WHERE notification_id = ANY(@ids)", null, new NpgsqlParameter("ids", ids.ToArray())));
+    }
+
     private static T Service<T>() where T : notnull =>
         new ServiceCollection().AddDictionary(ConnectionString).BuildServiceProvider().GetRequiredService<T>();
 

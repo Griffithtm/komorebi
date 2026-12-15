@@ -486,6 +486,112 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/dictionary/manage/dashboard:
+    get:
+      tags: [DictionaryManage]
+      operationId: dictionaryDashboard
+      summary: Tổng quan biên tập, một truy vấn nhóm cho toàn bộ số liệu
+      responses:
+        '200':
+          description: Luôn đủ N5/N4, hai loại báo lỗi KANJI/WORD và sáu nhóm cấp/phần câu hỏi; nhóm rỗng có số 0.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [levels, reports, questions]
+                properties:
+                  levels:
+                    type: array
+                    items:
+                      type: object
+                      required: [level, unverified_count, without_topic_count]
+                      properties:
+                        level: { $ref: '#/components/schemas/Level' }
+                        unverified_count: { type: integer }
+                        without_topic_count: { type: integer }
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, open_count]
+                      properties:
+                        kind: { $ref: '#/components/schemas/ItemKind' }
+                        open_count: { type: integer }
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [level, section, item_count]
+                      properties:
+                        level: { $ref: '#/components/schemas/Level' }
+                        section: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+                        item_count: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/changes/mine:
+    get:
+      tags: [DictionaryManage]
+      operationId: myDictionaryChanges
+      summary: Hai mươi dòng thay đổi gần đây của chính người biên tập, cả IMPORT và MANUAL
+      description: Chỉ KANJI/WORD; mới nhất theo changed_at rồi id giảm dần. item_id mở đúng mục biên tập.
+      responses:
+        '200':
+          description: Danh sách thay đổi, rỗng khi chưa có.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, item_id, item_text, field_name, old_value, new_value, source, changed_at]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        item_id: { $ref: '#/components/schemas/Id' }
+                        item_text: { type: string }
+                        field_name: { $ref: '#/components/schemas/ChangeField' }
+                        old_value: { type: string, nullable: true }
+                        new_value: { type: string, nullable: true }
+                        source: { type: string, enum: [MANUAL, IMPORT] }
+                        changed_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/taken-down:
+    get:
+      tags: [DictionaryManage]
+      operationId: myTakenDownContent
+      summary: Hai mươi thông báo CONTENT_TAKEN_DOWN mới nhất của chính người biên tập
+      description: Chỉ đọc, không đổi read_at. Sắp created_at rồi id giảm dần.
+      responses:
+        '200':
+          description: Thông báo nội dung bị gỡ.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, message, created_at]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        message: { type: string }
+                        created_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   parameters:
     ItemId:

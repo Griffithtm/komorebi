@@ -1,6 +1,7 @@
 import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
 import { reportQuery } from '../model/catalog.js'
 import { useDictionary } from '../model/useDictionary.js'
+import { DictionaryDashboardPage } from './DictionaryDashboardPage.jsx'
 import { DictionaryEditorPage } from './DictionaryEditorPage.jsx'
 import { DictionaryImportPage } from './DictionaryImportPage.jsx'
 import { DictionaryReportsPage } from './DictionaryReportsPage.jsx'
@@ -10,6 +11,7 @@ import { PublicDictionarySearch, PublicDictionaryTopics } from './PublicDictiona
 import styles from './Dictionary.module.css'
 
 const allowed = {
+  dashboard: ['content-manager'],
   search: ['guest', 'learner', 'teacher', 'content-manager', 'admin'],
   topics: ['learner', 'teacher', 'content-manager'],
   import: ['content-manager'],
@@ -20,6 +22,7 @@ const allowed = {
 }
 
 const titles = {
+  dashboard: 'Tổng quan biên tập',
   search: 'Tra cứu',
   topics: 'Chủ đề học',
   import: 'Nhập nội dung từ điển',
@@ -93,7 +96,7 @@ function ResourcesPreview({ role }) {
   )
 }
 
-const pages = { search: PublicDictionarySearch, topics: PublicDictionaryTopics, credits: CreditsPage, import: DictionaryImportPage, editor: DictionaryEditorPage, resources: ResourcesPreview }
+const pages = { dashboard: DictionaryDashboardPage, search: PublicDictionarySearch, topics: PublicDictionaryTopics, credits: CreditsPage, import: DictionaryImportPage, editor: DictionaryEditorPage, resources: ResourcesPreview }
 
 export function DictionaryFlowPage({ role, screen = 'search', href }) {
   if (!Object.hasOwn(allowed, screen)) return <AsyncState state="empty" title="Không tìm thấy màn từ điển" action={<a href={href('dictionary', 'search')}>Về từ điển</a>} />

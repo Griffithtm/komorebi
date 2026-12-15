@@ -1,3 +1,9 @@
+export const itemChangeLabels = {
+  MEANING_VI: 'Nghĩa tiếng Việt', MEANING_EN: 'Nghĩa tiếng Anh', MEANING_VI_VERIFIED: 'Xác nhận nghĩa', ONYOMI: 'Âm On',
+  KUNYOMI: 'Âm Kun', HAN_VIET: 'Hán-Việt', READING: 'Cách đọc', FURIGANA: 'Furigana', LEVEL: 'Cấp', TOPIC: 'Chủ đề',
+  STROKE_COUNT: 'Số nét', RADICAL: 'Bộ thủ', PART_OF_SPEECH: 'Từ loại', EXAMPLE: 'Câu ví dụ',
+}
+
 const kanjiFields = ['han_viet', 'onyomi', 'kunyomi', 'radical']
 const wordFields = ['reading', 'furigana', 'part_of_speech']
 

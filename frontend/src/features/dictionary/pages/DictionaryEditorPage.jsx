@@ -1,16 +1,12 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { createDictionaryItem, verifyDictionaryItems, dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem, revertDictionaryChange } from '../api/catalogApi.js'
-import { itemChanges, onlyChanged, canRevertChange } from '../model/itemChanges.js'
+import { editorItemFromSearch, editorSelectionUrl } from '../model/dashboard.js'
+import { itemChangeLabels as fieldLabels, itemChanges, onlyChanged, canRevertChange } from '../model/itemChanges.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import { ErrorState } from './PublicDictionaryPage.jsx'
 import styles from './Dictionary.module.css'
 
-const fieldLabels = {
-  MEANING_VI: 'Nghĩa tiếng Việt', MEANING_EN: 'Nghĩa tiếng Anh', MEANING_VI_VERIFIED: 'Xác nhận nghĩa', ONYOMI: 'Âm On',
-  KUNYOMI: 'Âm Kun', HAN_VIET: 'Hán-Việt', READING: 'Cách đọc', FURIGANA: 'Furigana', LEVEL: 'Cấp', TOPIC: 'Chủ đề',
-  STROKE_COUNT: 'Số nét', RADICAL: 'Bộ thủ', PART_OF_SPEECH: 'Từ loại', EXAMPLE: 'Câu ví dụ',
-}
 const verifiedText = { true: 'đã kiểm', false: 'chưa kiểm' }
 const formatTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -23,7 +19,7 @@ export function DictionaryEditorPage() {
   const [verifying, setVerifying] = useState(false)
   const [editing, setEditing] = useState(false)
   const [revision, setRevision] = useState(0)
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState(() => editorItemFromSearch(globalThis.location?.search))
   const results = useCatalogRequest(dictionaryItemsPath({ ...filters, limit: 20 }))
 
   function search(event) {
@@ -31,7 +27,7 @@ export function DictionaryEditorPage() {
     if (verifying) return
     const values = Object.fromEntries(new FormData(event.currentTarget))
     const next = { ...filters, ...values, q: values.q.trim() }
-    const url = new URL(globalThis.location.href)
+    const url = editorSelectionUrl(globalThis.location.href, null)
     for (const [name, value] of Object.entries(next)) {
       if (value) url.searchParams.set(name, value)
       else url.searchParams.delete(name)
@@ -41,6 +37,14 @@ export function DictionaryEditorPage() {
     setChecked([])
     setSelected(null)
     setEditing(false)
+  }
+
+  // BR-20: mục đang chọn và URL phải khớp nhau để tải lại không mở nhầm mục.
+  function selectItem(id) {
+    const url = editorSelectionUrl(globalThis.location.href, id)
+    globalThis.history.replaceState(null, '', url)
+    if (selected !== id) setEditing(false)
+    setSelected(id)
   }
 
   return (
@@ -72,7 +76,7 @@ export function DictionaryEditorPage() {
             <li key={item.id} className={styles.listItem}>
               <label><input type="checkbox" checked={checked.includes(item.id)} disabled={verifying || results.state !== 'ready'}
                 onChange={(event) => setChecked((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} /> Chọn <span lang="ja">{item.text}</span></label>
-              <button className={styles.linkButton} type="button" disabled={verifying} aria-current={selected === item.id} onClick={() => { if (selected !== item.id) setEditing(false); setSelected(item.id) }}>
+              <button className={styles.linkButton} type="button" disabled={verifying} aria-current={selected === item.id} onClick={() => selectItem(item.id)}>
                 <span lang="ja">{item.text}</span> · {item.meaning_vi ?? 'chưa có nghĩa'}
               </button>
               <span className={styles.hint}>{item.kind === 'KANJI' ? 'Kanji' : 'Từ'} · {item.level}{!item.meaning_vi_verified && ' · chưa kiểm'}</span>

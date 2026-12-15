@@ -32,7 +32,7 @@ export const portalNavigation = {
     group('Tài khoản', accountUser),
   ],
   'content-manager': [
-    group('Biên tập', [['Mục từ', 'dictionary', 'editor'], ['Nhập dữ liệu', 'dictionary', 'import'], resources[1], ['Tài nguyên', 'dictionary', 'resources'], ['Báo lỗi từ điển', 'dictionary', 'reports']]),
+    group('Biên tập', [['Tổng quan', 'dictionary', 'dashboard'], ['Mục từ', 'dictionary', 'editor'], ['Nhập dữ liệu', 'dictionary', 'import'], resources[1], ['Tài nguyên', 'dictionary', 'resources'], ['Báo lỗi từ điển', 'dictionary', 'reports']]),
     group('Ngữ pháp và đề', [['Soạn ngữ pháp', 'exams', 'grammar-editor'], ['Ngân hàng câu hỏi', 'exams', 'question-bank'], ['Bộ đề', 'exams', 'exam-editor']]),
     group('Tài khoản', accountUser),
   ],

@@ -69,6 +69,11 @@ export function dryRunDictionaryFile(file) {
   return httpClient(`${basePath}/manage/imports?dry_run=true`, { method: 'POST', body })
 }
 
+// FR-807: ba khối đọc độc lập để lỗi một danh sách không che số liệu còn lại.
+export const dictionaryDashboardPath = basePath + '/manage/dashboard'
+export const dictionaryMyChangesPath = basePath + '/manage/changes/mine'
+export const dictionaryTakenDownPath = basePath + '/manage/taken-down'
+
 export const dictionaryImportHistoryPath = `${basePath}/manage/imports`
 
 // BR-19: giữ nguyên độ chính xác thời điểm khi mở chi tiết lần nhập.

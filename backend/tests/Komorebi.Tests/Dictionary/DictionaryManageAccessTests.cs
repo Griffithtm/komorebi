@@ -22,7 +22,7 @@ public sealed class DictionaryManageAccessTests
 
         Assert.Contains(rules, rule => rule.Policy == "ActiveAccount");   // AccountSession.ActivePolicy: thiếu phiên → 401
         Assert.Contains(rules, rule => rule.Roles == "CONTENT_MANAGER");               // sai vai trò → 403
-        Assert.Equal(16, endpoints.Count);
+        Assert.Equal(19, endpoints.Count);
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportHistory));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportChanges));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Export));
@@ -37,7 +37,7 @@ public sealed class DictionaryManageAccessTests
         }
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Revert));
         Assert.All(endpoints, endpoint => Assert.Null(endpoint.GetCustomAttribute<AllowAnonymousAttribute>()));
-        foreach (var name in new[] { nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export), nameof(DictionaryManageController.TopicStats), nameof(DictionaryManageController.RemoveTopicItem), nameof(DictionaryManageController.DeleteTopic) })
+        foreach (var name in new[] { nameof(DictionaryManageController.Dashboard), nameof(DictionaryManageController.MyChanges), nameof(DictionaryManageController.TakenDown), nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export), nameof(DictionaryManageController.TopicStats), nameof(DictionaryManageController.RemoveTopicItem), nameof(DictionaryManageController.DeleteTopic) })
         {
             var responses = controller.GetMethod(name)!.GetCustomAttributes<ProducesResponseTypeAttribute>().Select(response => response.StatusCode);
             Assert.Contains(401, responses);
