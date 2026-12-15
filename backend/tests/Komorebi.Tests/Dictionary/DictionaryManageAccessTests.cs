@@ -3,6 +3,7 @@ using Komorebi.Api.Common;
 using Komorebi.Api.Dictionary;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Xunit;
 
@@ -21,19 +22,20 @@ public sealed class DictionaryManageAccessTests
 
         Assert.Contains(rules, rule => rule.Policy == "ActiveAccount");   // AccountSession.ActivePolicy: thiếu phiên → 401
         Assert.Contains(rules, rule => rule.Roles == "CONTENT_MANAGER");               // sai vai trò → 403
-        Assert.Equal(12, endpoints.Count);
+        Assert.Equal(13, endpoints.Count);
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportHistory));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.ImportChanges));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Export));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.CreateItem));
         Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.VerifyItems));
-        foreach (var name in new[] { nameof(DictionaryManageController.CreateItem), nameof(DictionaryManageController.VerifyItems) })
+        foreach (var name in new[] { nameof(DictionaryManageController.CreateItem), nameof(DictionaryManageController.VerifyItems), nameof(DictionaryManageController.Revert) })
         {
             var responses = controller.GetMethod(name)!.GetCustomAttributes<ProducesResponseTypeAttribute>().Select(response => response.StatusCode);
             Assert.Contains(401, responses);
             Assert.Contains(403, responses);
             Assert.Contains(409, responses);
         }
+        Assert.Contains(endpoints, endpoint => endpoint.Name == nameof(DictionaryManageController.Revert));
         Assert.All(endpoints, endpoint => Assert.Null(endpoint.GetCustomAttribute<AllowAnonymousAttribute>()));
         foreach (var name in new[] { nameof(DictionaryManageController.ImportHistory), nameof(DictionaryManageController.ImportChanges), nameof(DictionaryManageController.Export) })
         {
@@ -43,11 +45,33 @@ public sealed class DictionaryManageAccessTests
         }
     }
 
+    // BR-20: giá trị rỗng hoặc lặp trên URL phải bị chặn trước tầng CSDL.
+    [Theory]
+    [InlineData("?source=")]
+    [InlineData("?field=")]
+    [InlineData("?source=IMPORT&source=MANUAL")]
+    [InlineData("?field=LEVEL&field=TOPIC")]
+    public async Task RejectsEmptyOrRepeatedHistoryFilters(string query)
+    {
+        var controller = new DictionaryManageController(null!, null!, null!, null!) {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        controller.Request.QueryString = new QueryString(query);
+        var failure = await Assert.ThrowsAsync<ApiFailureException>(() => controller.Changes("1", default));
+        Assert.Equal((400, "INVALID_DICTIONARY_EDIT"), (failure.Status, failure.ErrorCode));
+    }
+
     // Controller không có tầng CSDL (null): các ca này phải bị chặn trước khi chạm tới nó.
-    private static readonly DictionaryManageController Controller = new(null!, null!, null!, null!);
+    private static readonly DictionaryManageController Controller = new(null!, null!, null!, null!) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     public static TheoryData<string, Func<Task>> InvalidRequests => new()
     {
+        { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, source: "BAD") },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, source: "") },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, field: "BAD") },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.Changes("1", default, field: "") },
+        { "DICTIONARY_ITEM_NOT_FOUND", () => Controller.Revert("1", "0", default) },
+        { "DICTIONARY_ITEM_NOT_FOUND", () => Controller.Revert("0", "1", default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.VerifyItems(null, default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.VerifyItems(new VerifyItemsRequest([]), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.VerifyItems(new VerifyItemsRequest(Enumerable.Range(1, 101).Select(id => (string?)id.ToString()).ToArray()), default) },

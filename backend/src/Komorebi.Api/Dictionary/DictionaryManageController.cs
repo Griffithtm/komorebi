@@ -143,19 +143,48 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         });
     }
 
+    // BR-20: hoàn tác chỉ nhận lịch sử của đúng mục và trả chi tiết sau khi lưu.
+    [HttpPost("items/{item_id}/changes/{change_id}/revert")]
+    [ProducesResponseType<DictionaryDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Revert([FromRoute(Name = "item_id")] string itemId, [FromRoute(Name = "change_id")] string changeId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadId(itemId, out var id) || !TryReadId(changeId, out var change)) throw ItemNotFound();
+        return await WithStore(async () =>
+        {
+            if (!await editor.RevertAsync(id, change, AccountSession.UserId(User), cancellationToken)) throw ItemNotFound();
+            return Ok(await reader.GetAsync(id, null, cancellationToken));
+        });
+    }
+
     /// <summary>Lịch sử sửa một mục, mới nhất trước (R-13).</summary>
     [HttpGet("items/{item_id}/changes")]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<DictionaryChangeList>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> Changes([FromRoute(Name = "item_id")] string itemId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Changes([FromRoute(Name = "item_id")] string itemId, CancellationToken cancellationToken,
+        [FromQuery] string? source = null, [FromQuery] string? field = null)
     {
         if (!TryReadId(itemId, out var id)) throw ItemNotFound();
+        var sources = Request.Query["source"];
+        var fields = Request.Query["field"];
+        if (sources.Count > 1 || fields.Count > 1) throw InvalidEdit("Mỗi bộ lọc lịch sử chỉ nhận một giá trị.");
+        if (sources.Count == 1) source = sources[0];
+        if (fields.Count == 1) field = fields[0];
+        if (source is not (null or "IMPORT" or "MANUAL") || (field is not null && !DictionaryItemEdit.ChangeFields.Contains(field)))
+            throw InvalidEdit("Nguồn hoặc trường lịch sử không hợp lệ.");
         Response.Headers.CacheControl = "no-store";
         return await WithStore(async () =>
-            Ok(new DictionaryChangeList(await editor.ListChangesAsync(id, cancellationToken) ?? throw ItemNotFound())));
+            Ok(new DictionaryChangeList(await editor.ListChangesAsync(id, cancellationToken, source, field) ?? throw ItemNotFound())));
     }
 
     /// <summary>Tạo chủ đề ở cuối thứ tự của cấp (FR-210, R-14).</summary>
@@ -275,6 +304,14 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         catch (DictionaryTopicLevelMismatchException exception)
         {
             throw new ApiFailureException(409, "TOPIC_LEVEL_MISMATCH", exception.Message);
+        }
+        catch (DictionaryChangeOutdatedException)
+        {
+            throw new ApiFailureException(409, "CHANGE_OUTDATED", "Giá trị hiện tại đã khác lần thay đổi này. Tải lại lịch sử trước khi hoàn tác.");
+        }
+        catch (DictionaryRevertNotSupportedException)
+        {
+            throw new ApiFailureException(409, "REVERT_NOT_SUPPORTED", "Không thể hoàn tác câu ví dụ hoặc giá trị rỗng của trường bắt buộc.");
         }
         catch (DictionaryItemExistsException)
         {

@@ -57,8 +57,15 @@ export function dictionaryExportPath(level, topicId) {
   return basePath + '/manage/exports?' + params
 }
 
-export function dictionaryChangesPath(id) {
-  return id ? `${basePath}/manage/items/${encodeURIComponent(id)}/changes` : null
+export function dictionaryChangesPath(id, filters = {}) {
+  if (!id) return null
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  return basePath + '/manage/items/' + encodeURIComponent(id) + '/changes' + (params.size ? '?' + params : '')
+}
+
+// BR-20: backend so sánh dưới khóa trước khi khôi phục, giao diện không tự ghi giá trị cũ.
+export function revertDictionaryChange(id, changeId) {
+  return sendManage('/items/' + encodeURIComponent(id) + '/changes/' + encodeURIComponent(changeId) + '/revert', 'POST')
 }
 
 function sendManage(path, method, body) {

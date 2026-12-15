@@ -563,6 +563,162 @@ public sealed class DictionaryImportDatabaseTests
             new NpgsqlParameter("texts", Enumerable.Range(0, 3).Select(index => suffix + index).ToArray())));
     }
 
+    // BR-20: hoàn tác nghĩa phải giữ thứ tự và ghi một thay đổi MANUAL mới.
+    [DatabaseFact]
+    public async Task RevertRestoresOrderedMeaningsAndRecordsManualChange()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = await RevertFixtureAsync("revert-meanings-test");
+        var checkpoint = await LastChangeIdAsync();
+        await editor.UpdateAsync(id, Edit("""{"meanings_vi":["c","d"]}"""), staff, default);
+        var change = Assert.Single((await editor.ListChangesAsync(id, default))!.Where(row => long.Parse(row.Id) > checkpoint));
+        checkpoint = await LastChangeIdAsync();
+        var result = Assert.IsType<DictionaryDetail>(Assert.IsType<OkObjectResult>(await ManageController(staff).Revert(id.ToString(), change.Id, default)).Value);
+        Assert.Equal(new[] { "a", "b" }, result.MeaningsVi);
+        var reverted = Assert.Single((await editor.ListChangesAsync(id, default))!.Where(row => long.Parse(row.Id) > checkpoint));
+        Assert.Equal(("MEANING_VI", "c; d", "a; b", "MANUAL"), (reverted.FieldName, reverted.OldValue, reverted.NewValue, reverted.Source));
+    }
+
+    // BR-20: hai yêu cầu cùng hoàn tác chỉ được ghi một lần dưới khóa mục.
+    [DatabaseFact]
+    public async Task ConcurrentRevertsRestoreOnlyOnce()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = await RevertFixtureAsync("revert-concurrent-test");
+        await editor.UpdateAsync(id, Edit("""{"meanings_vi":["c","d"]}"""), staff, default);
+        var change = (await editor.ListChangesAsync(id, default))![0];
+        var checkpoint = await LastChangeIdAsync();
+        async Task<int> Revert()
+        {
+            try { await ManageController(staff).Revert(id.ToString(), change.Id, default); return 200; }
+            catch (ApiFailureException failure) { return failure.Status; }
+        }
+        var statuses = await Task.WhenAll(Revert(), Revert());
+        Assert.Equal(new[] { 200, 409 }, statuses.OrderBy(status => status));
+        Assert.Equal(new[] { "a", "b" }, (await Service<IPublicDictionaryReader>().GetAsync(id, null, default))!.MeaningsVi);
+        Assert.Single((await editor.ListChangesAsync(id, default))!.Where(row => long.Parse(row.Id) > checkpoint));
+    }
+
+    // BR-20: lỗi hoàn tác không được đổi mục hoặc thêm lịch sử, kể cả mã lịch sử của mục khác.
+    [DatabaseFact]
+    public async Task RevertRejectsOutdatedAndForeignChangesWithoutWrites()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = await RevertFixtureAsync("revert-outdated-test");
+        var other = await RevertFixtureAsync("revert-other-test");
+        await editor.UpdateAsync(id, Edit("""{"meaning_en":"first"}"""), staff, default);
+        var change = (await editor.ListChangesAsync(id, default))![0];
+        await editor.UpdateAsync(id, Edit("""{"meaning_en":"second"}"""), staff, default);
+        var checkpoint = await LastChangeIdAsync();
+        var controller = ManageController(staff);
+        var outdated = await Assert.ThrowsAsync<ApiFailureException>(() => controller.Revert(id.ToString(), change.Id, default));
+        Assert.Equal((409, "CHANGE_OUTDATED"), (outdated.Status, outdated.ErrorCode));
+        var foreign = await Assert.ThrowsAsync<ApiFailureException>(() => controller.Revert(other.ToString(), change.Id, default));
+        Assert.Equal(404, foreign.Status);
+        Assert.Equal(checkpoint, await LastChangeIdAsync());
+        Assert.Equal("second", (await Service<IPublicDictionaryReader>().GetAsync(id, null, default))!.MeaningEn);
+    }
+
+    // BR-20: không hoàn tác câu ví dụ hoặc giá trị rỗng của trường bắt buộc.
+    [DatabaseFact]
+    public async Task UnsupportedRevertsLeaveItemAndHistoryUnchanged()
+    {
+        var staff = await StaffIdAsync();
+        var id = await RevertFixtureAsync("revert-unsupported-test");
+        foreach (var field in new[] { "EXAMPLE", "MEANING_VI", "LEVEL", "READING" })
+        {
+            var change = await RecordFixtureChangeAsync(id, field, null, field == "LEVEL" ? "N4" : field == "READING" ? "てすと" : "a; b", "IMPORT", staff);
+            var checkpoint = await LastChangeIdAsync();
+            var rejected = await Assert.ThrowsAsync<ApiFailureException>(() => ManageController(staff).Revert(id.ToString(), change.ToString(), default));
+            Assert.Equal((409, "REVERT_NOT_SUPPORTED"), (rejected.Status, rejected.ErrorCode));
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+        }
+        var detail = (await Service<IPublicDictionaryReader>().GetAsync(id, null, default))!;
+        Assert.Equal(("N4", "てすと"), (detail.Item.Level, detail.Item.Reading));
+        Assert.Equal(new[] { "a", "b" }, detail.MeaningsVi);
+    }
+
+    // BR-19, BR-20: hoàn tác cấp dùng luật bỏ chủ đề của PATCH; chủ đề cũ khác cấp bị từ chối.
+    [DatabaseFact]
+    public async Task RevertingLevelClearsTopicAndRejectsTopicFromAnotherLevel()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = await RevertFixtureAsync("revert-level-test");
+        var topic = await editor.CreateTopicAsync("Chủ đề thử hoàn tác", "N4", default);
+        try
+        {
+            await editor.UpdateAsync(id, Edit("""{"level":"N5"}"""), staff, default);
+            await editor.UpdateAsync(id, Edit("""{"level":"N4"}"""), staff, default);
+            var change = (await editor.ListChangesAsync(id, default))![0];
+            await editor.UpdateAsync(id, Edit(JsonSerializer.Serialize(new { topic_id = topic.ToString() })), staff, default);
+            var checkpoint = await LastChangeIdAsync();
+            var result = Assert.IsType<DictionaryDetail>(Assert.IsType<OkObjectResult>(await ManageController(staff).Revert(id.ToString(), change.Id, default)).Value);
+            Assert.Equal("N5", result.Item.Level);
+            Assert.Null(result.Topic);
+            var changes = (await editor.ListChangesAsync(id, default))!.Where(row => long.Parse(row.Id) > checkpoint).ToArray();
+            Assert.Equal(2, changes.Length);
+            Assert.Contains(changes, row => row.FieldName == "LEVEL" && row.OldValue == "N4" && row.NewValue == "N5" && row.Source == "MANUAL");
+            var topicChange = Assert.Single(changes.Where(row => row.FieldName == "TOPIC"));
+            checkpoint = await LastChangeIdAsync();
+            var rejected = await Assert.ThrowsAsync<ApiFailureException>(() => ManageController(staff).Revert(id.ToString(), topicChange.Id, default));
+            Assert.Equal((409, "TOPIC_LEVEL_MISMATCH"), (rejected.Status, rejected.ErrorCode));
+            Assert.Equal(checkpoint, await LastChangeIdAsync());
+            Assert.Null((await Service<IPublicDictionaryReader>().GetAsync(id, null, default))!.Topic);
+        }
+        finally
+        {
+            await ScalarAsync($"UPDATE study_item SET topic_id = NULL WHERE topic_id = {topic}; DELETE FROM topic WHERE topic_id = {topic}");
+        }
+    }
+
+    // BR-20: lọc nguồn và trường trước giới hạn lịch sử, không nhầm không khớp thành không có mục.
+    [DatabaseFact]
+    public async Task HistoryFiltersCombineAndReturnEmptyForExistingItem()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = await RevertFixtureAsync("revert-filter-test");
+        var checkpoint = await LastChangeIdAsync();
+        await RecordFixtureChangeAsync(id, "MEANING_EN", "a", "b", "IMPORT", staff);
+        await RecordFixtureChangeAsync(id, "MEANING_EN", "b", "c", "MANUAL", staff);
+        var all = (await editor.ListChangesAsync(id, default))!.Where(row => long.Parse(row.Id) > checkpoint).ToArray();
+        Assert.Equal(new[] { "MANUAL", "IMPORT" }, all.Select(row => row.Source));
+        var filtered = (await editor.ListChangesAsync(id, default, "IMPORT", "MEANING_EN"))!.Where(row => long.Parse(row.Id) > checkpoint);
+        Assert.Equal("IMPORT", Assert.Single(filtered).Source);
+        var empty = await editor.ListChangesAsync(id, default, "MANUAL", "RADICAL");
+        Assert.NotNull(empty);
+        Assert.Empty(empty!);
+        var controller = ManageController(staff);
+        controller.Request.QueryString = new QueryString("?source=IMPORT&field=MEANING_EN");
+        var response = Assert.IsType<DictionaryChangeList>(Assert.IsType<OkObjectResult>(await controller.Changes(id.ToString(), default)).Value);
+        Assert.Equal("IMPORT", Assert.Single(response.Items.Where(row => long.Parse(row.Id) > checkpoint)).Source);
+    }
+
+    // BR-20: mục có lịch sử dùng tên cố định và khôi phục dữ liệu nền bằng SQL, không sinh thêm mục mỗi lần chạy.
+    private static async Task<long> RevertFixtureAsync(string text)
+    {
+        var id = (long)(await ScalarAsync("""
+            INSERT INTO study_item (item_type, item_text, level_code, reading)
+            VALUES ('WORD', @text, 'N4', 'てすと')
+            ON CONFLICT (item_text, reading) WHERE item_type = 'WORD'
+            DO UPDATE SET level_code = 'N4', topic_id = NULL, meaning_en = NULL, meaning_vi_verified = false RETURNING item_id
+            """, null, new NpgsqlParameter("text", text)))!;
+        await ScalarAsync($"DELETE FROM item_meaning WHERE item_id = {id}; INSERT INTO item_meaning (item_id, sort_order, meaning_vi) VALUES ({id}, 1, 'a'), ({id}, 2, 'b'); DELETE FROM example_sentence WHERE item_id = {id};");
+        return id;
+    }
+
+    // BR-20: lịch sử nền chỉ thêm; mốc ID tách các dòng của lần chạy này khỏi lịch sử cũ.
+    private static async Task<long> RecordFixtureChangeAsync(long id, string field, string? oldValue, string newValue, string source, long staff) =>
+        (long)(await ScalarAsync("""
+            INSERT INTO item_change (item_id, field_name, old_value, new_value, change_source, changed_by)
+            VALUES (@id, @field, @old, @new, @source, @staff) RETURNING item_change_id
+            """, staff, new("id", id), new("field", field),
+            new NpgsqlParameter("old", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)oldValue ?? DBNull.Value }, new("new", newValue), new("source", source)))!;
+
     // BR-20: gọi controller thật để kiểm cả mã HTTP và giao dịch trên database thử.
     private static DictionaryManageController ManageController(long staff) => new(
         Service<IDictionaryImport>(), Service<IDictionaryEditor>(), Service<IPublicDictionaryReader>(), NullLogger<DictionaryManageController>.Instance)

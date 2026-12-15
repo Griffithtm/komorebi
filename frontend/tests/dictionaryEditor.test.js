@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDictionaryItem, verifyDictionaryItems, dictionaryItemsPath } from '../src/features/dictionary/api/catalogApi.js'
+import { createDictionaryItem, verifyDictionaryItems, dictionaryItemsPath, dictionaryChangesPath, revertDictionaryChange } from '../src/features/dictionary/api/catalogApi.js'
 
 // BR-20: false là giá trị lọc hợp lệ, không được bị bỏ khi dựng URL.
 test('lọc chưa kiểm và nguồn ví dụ giữ các bộ lọc cũ', () => {
@@ -27,4 +27,21 @@ test('tạo mục và xác nhận nhiều mục gửi đúng hợp đồng quả
     { url: '/api/v1/dictionary/manage/items', method: 'POST', body: item, csrf: '1' },
     { url: '/api/v1/dictionary/manage/items/verify', method: 'POST', body: { item_ids: ['9007199254740993', '8'] }, csrf: '1' },
   ])
+})
+
+// BR-20: lọc và hoàn tác phải giữ mã dạng chuỗi, không gửi giá trị cũ do trình duyệt tự dựng.
+test('lịch sử lọc đúng URL và hoàn tác đúng dòng bằng POST', async (t) => {
+  assert.equal(dictionaryChangesPath(null), null)
+  assert.equal(dictionaryChangesPath('7'), '/api/v1/dictionary/manage/items/7/changes')
+  const url = new URL(dictionaryChangesPath('7', { source: 'MANUAL', field: 'MEANING_VI' }), 'http://localhost')
+  assert.equal(url.searchParams.get('source'), 'MANUAL')
+  assert.equal(url.searchParams.get('field'), 'MEANING_VI')
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/v1/dictionary/manage/items/7/changes/9007199254740993/revert')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.body, undefined)
+    assert.equal(options.headers.get('X-Komorebi-Request'), '1')
+    return Response.json({ item: { id: '7' } })
+  })
+  assert.equal((await revertDictionaryChange('7', '9007199254740993')).item.id, '7')
 })

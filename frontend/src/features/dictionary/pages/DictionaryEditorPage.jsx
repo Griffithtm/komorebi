@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { AsyncState, Badge, Button, Select, Table, TextField } from '../../../shared/ui/index.js'
-import { createDictionaryItem, verifyDictionaryItems, dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem } from '../api/catalogApi.js'
-import { itemChanges, onlyChanged } from '../model/itemChanges.js'
+import { AsyncState, Badge, Button, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
+import { createDictionaryItem, verifyDictionaryItems, dictionaryChangesPath, dictionaryDetailPath, dictionaryItemsPath, dictionaryTopicsPath, updateDictionaryItem, revertDictionaryChange } from '../api/catalogApi.js'
+import { itemChanges, onlyChanged, canRevertChange } from '../model/itemChanges.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import { ErrorState } from './PublicDictionaryPage.jsx'
 import styles from './Dictionary.module.css'
@@ -57,8 +57,8 @@ export function DictionaryEditorPage() {
           </Select>
           <Button type="submit" variant="secondary" disabled={verifying}>Tìm</Button>
         </form>
-        <Button variant="secondary" onClick={() => setCreating(!creating)}>{creating ? 'Đóng biểu mẫu tạo' : 'Thêm mục'}</Button>
-        {creating && <CreateItemForm onCreated={(id) => { setSelected(id); setEditing(false); setCreating(false); results.retry?.() }} />}
+        <Button variant="secondary" disabled={verifying} onClick={() => setCreating(!creating)}>{creating ? 'Đóng biểu mẫu tạo' : 'Thêm mục'}</Button>
+        {creating && <CreateItemForm disabled={verifying} onCreated={(id) => { setSelected(id); setEditing(false); setCreating(false); results.retry?.() }} />}
         <BulkVerifyBar ids={checked} disabled={editing || verifying || results.state !== 'ready'} onBusy={setVerifying} onVerified={() => {
           setChecked([]); setRevision((value) => value + 1); results.retry?.()
         }} />
@@ -72,7 +72,7 @@ export function DictionaryEditorPage() {
             <li key={item.id} className={styles.listItem}>
               <label><input type="checkbox" checked={checked.includes(item.id)} disabled={verifying || results.state !== 'ready'}
                 onChange={(event) => setChecked((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} /> Chọn <span lang="ja">{item.text}</span></label>
-              <button className={styles.linkButton} type="button" aria-current={selected === item.id} onClick={() => { if (selected !== item.id) setEditing(false); setSelected(item.id) }}>
+              <button className={styles.linkButton} type="button" disabled={verifying} aria-current={selected === item.id} onClick={() => { if (selected !== item.id) setEditing(false); setSelected(item.id) }}>
                 <span lang="ja">{item.text}</span> · {item.meaning_vi ?? 'chưa có nghĩa'}
               </button>
               <span className={styles.hint}>{item.kind === 'KANJI' ? 'Kanji' : 'Từ'} · {item.level}{!item.meaning_vi_verified && ' · chưa kiểm'}</span>
@@ -80,7 +80,7 @@ export function DictionaryEditorPage() {
           ))}
         </ul>
       </section>
-      {selected && <ItemEditor key={selected + ":" + revision} id={selected} onSaved={results.retry} onDirty={setEditing} />}
+      {selected && <ItemEditor key={selected + ":" + revision} id={selected} onSaved={results.retry} onDirty={setEditing} dirty={editing} onBusy={setVerifying} />}
     </div>
   )
 }
@@ -113,7 +113,7 @@ function BulkVerifyBar({ ids, disabled, onBusy, onVerified }) {
 }
 
 // BR-19: tạo kanji hoặc từ theo cùng trường bắt buộc của tệp nhập, chọn chủ đề cùng cấp.
-function CreateItemForm({ onCreated }) {
+function CreateItemForm({ onCreated, disabled }) {
   const [kind, setKind] = useState('KANJI')
   const [level, setLevel] = useState('N5')
   const [state, setState] = useState({})
@@ -122,7 +122,7 @@ function CreateItemForm({ onCreated }) {
   // BR-19: giữ dữ liệu người nhập khi backend từ chối mục mới.
   async function create(event) {
     event.preventDefault()
-    if (state.saving) return
+    if (state.saving || disabled) return
     const body = Object.fromEntries(new FormData(event.currentTarget))
     if (!body.topic_id) delete body.topic_id
     if (body.stroke_count) body.stroke_count = Number(body.stroke_count)
@@ -137,7 +137,7 @@ function CreateItemForm({ onCreated }) {
 
   return <form className={styles.form} onSubmit={create}>
     <h3>Thêm mục từ</h3>
-    <fieldset className={styles.form} disabled={state.saving}>
+    <fieldset className={styles.form} disabled={state.saving || disabled}>
       <legend>Thông tin mục mới</legend>
       <Select name="kind" label="Loại mục" value={kind} onChange={(event) => setKind(event.target.value)}>
         <option value="KANJI">Kanji</option><option value="WORD">Từ</option>
@@ -159,9 +159,14 @@ function CreateItemForm({ onCreated }) {
   </form>
 }
 
-function ItemEditor({ id, onSaved, onDirty }) {
+function ItemEditor({ id, onSaved, onDirty, dirty, onBusy }) {
   const detail = useCatalogRequest(dictionaryDetailPath(id))
-  const changes = useCatalogRequest(dictionaryChangesPath(id))
+  const [historyFilters, setHistoryFilters] = useState(() => {
+    const query = new URLSearchParams(globalThis.location?.search)
+    return { source: query.get('source') ?? '', field: query.get('field') ?? '' }
+  })
+  const changes = useCatalogRequest(dictionaryChangesPath(id, historyFilters))
+  const [reverting, setReverting] = useState(false)
   const [saved, setSaved] = useState(null)   // mục trả về sau khi lưu, thay cho bản đã tải
   const [state, setState] = useState({})
   const entry = saved ?? detail.data
@@ -171,6 +176,17 @@ function ItemEditor({ id, onSaved, onDirty }) {
 
   if (!entry) return <section className={styles.panel}>{detail.state === 'error' ? <ErrorState request={detail} /> : <AsyncState state="loading" />}</section>
   const { item } = entry
+
+  // BR-20: giữ bộ lọc lịch sử trong URL để mở lại đúng phần cần kiểm.
+  function filterHistory(next) {
+    const url = new URL(globalThis.location.href)
+    for (const name of ['source', 'field']) {
+      if (next[name]) url.searchParams.set(name, next[name])
+      else url.searchParams.delete(name)
+    }
+    globalThis.history.replaceState(null, '', url)
+    setHistoryFilters(next)
+  }
 
   async function save(event) {
     event.preventDefault()
@@ -188,6 +204,7 @@ function ItemEditor({ id, onSaved, onDirty }) {
       return
     }
     setState({ saving: true })
+    onBusy(true)
     try {
       setSaved(await updateDictionaryItem(id, body))
       setEditedLevel(null)
@@ -197,6 +214,8 @@ function ItemEditor({ id, onSaved, onDirty }) {
       onSaved?.()
     } catch (error) {
       setState({ error: error.message })
+    } finally {
+      onBusy(false)
     }
   }
 
@@ -204,7 +223,7 @@ function ItemEditor({ id, onSaved, onDirty }) {
     <section className={styles.panel}>
       <h2>Biên tập <span lang="ja">{item.text}</span> <Badge>{item.level} · {item.kind === 'KANJI' ? 'Kanji' : 'Từ'}</Badge></h2>
       {/* key đổi sau mỗi lần lưu để form nạp lại giá trị mới từ máy chủ */}
-      <form className={styles.form} key={JSON.stringify(entry)} onSubmit={save} onChange={() => onDirty(true)}>
+      <form className={styles.form} key={JSON.stringify(entry)} inert={state.saving || reverting || undefined} onSubmit={save} onChange={() => onDirty(true)}>
         <TextField name="meanings" label="Nghĩa tiếng Việt" hint="Nhiều nghĩa cách nhau bằng dấu ;, nghĩa đầu là nghĩa chính" defaultValue={entry.meanings_vi.join('; ')} required />
         <label><input type="checkbox" name="verified" defaultChecked={item.meaning_vi_verified} /> Đã kiểm nghĩa tiếng Việt</label>
         <TextField name="meaning_en" label="Nghĩa tiếng Anh" defaultValue={entry.meaning_en ?? ''} maxLength={300} />
@@ -247,19 +266,70 @@ function ItemEditor({ id, onSaved, onDirty }) {
         {state.notice && <p role="status">{state.notice}</p>}
         <div><Button type="submit" disabled={state.saving}>{state.saving ? 'Đang lưu…' : 'Lưu mục từ'}</Button></div>
       </form>
-      <h3>Lịch sử sửa</h3>
-      {changes.state === 'loading' && !changes.data && <AsyncState state="loading" />}
-      {changes.state === 'error' && <ErrorState request={changes} />}
-      {changes.data && (changes.data.items.length ? (
-        <Table caption="Thay đổi mục từ, mới nhất trước" columns={[
-          { key: 'time', label: 'Thời gian' }, { key: 'field', label: 'Trường' }, { key: 'old_value', label: 'Trước' },
-          { key: 'new_value', label: 'Sau' }, { key: 'who', label: 'Người sửa' },
-        ]} rows={changes.data.items.map((change) => ({
-          ...change, ...(change.field_name === 'MEANING_VI_VERIFIED' && { old_value: verifiedText[change.old_value], new_value: verifiedText[change.new_value] }),
-          time: formatTime.format(new Date(change.changed_at)), field: fieldLabels[change.field_name] ?? change.field_name,
-          who: `${change.changed_by} · ${change.source === 'IMPORT' ? 'nhập tệp' : 'sửa tay'}`,
-        }))} />
-      ) : <p className={styles.hint}>Mục này chưa có thay đổi nào.</p>)}
+      <ItemHistory id={id} request={changes} filters={historyFilters} onFilter={filterHistory} disabled={dirty || state.saving || reverting}
+        onBusy={(busy) => { setReverting(busy); onBusy(busy) }} onReverted={(entry) => {
+          setSaved(entry); setEditedLevel(null); setState({}); onSaved?.()
+        }} />
     </section>
   )
+}
+
+// BR-20: lọc lịch sử và xác nhận trước khi yêu cầu backend hoàn tác một trường.
+function ItemHistory({ id, request, filters, onFilter, disabled, onBusy, onReverted }) {
+  const [pending, setPending] = useState(null)
+  const [state, setState] = useState({})
+
+  // BR-20: khóa form đang xem trong khi hoàn tác để không làm mất bản sửa dở.
+  async function revert() {
+    if (!pending || disabled || state.reverting) return
+    setState({ reverting: true })
+    onBusy(true)
+    try {
+      const entry = await revertDictionaryChange(id, pending.id)
+      onReverted(entry)
+      request.retry?.()
+      setPending(null)
+      setState({ notice: 'Đã hoàn tác và ghi lịch sử mới.' })
+    } catch (error) {
+      setState({ error: error.message })
+    } finally {
+      onBusy(false)
+    }
+  }
+
+  return <div className={styles.form}>
+    <h3>Lịch sử sửa</h3>
+    <div className={styles.inlineForm}>
+      <Select label="Nguồn thay đổi" value={filters.source} disabled={state.reverting} onChange={(event) => onFilter({ ...filters, source: event.target.value })}>
+        <option value="">Tất cả</option><option value="IMPORT">Nhập tệp</option><option value="MANUAL">Sửa tay</option>
+      </Select>
+      <Select label="Trường thay đổi" value={filters.field} disabled={state.reverting} onChange={(event) => onFilter({ ...filters, field: event.target.value })}>
+        <option value="">Tất cả</option>
+        {Object.entries(fieldLabels).map(([field, label]) => <option key={field} value={field}>{label}</option>)}
+      </Select>
+    </div>
+    {disabled && !state.reverting && <p className={styles.hint}>Lưu các thay đổi đang sửa trước khi hoàn tác.</p>}
+    {request.state === 'loading' && <AsyncState state="loading" />}
+    {request.state === 'error' && <ErrorState request={request} />}
+    {state.reverting && <AsyncState state="loading" title="Đang hoàn tác…" />}
+    {state.notice && <p role="status">{state.notice}</p>}
+    {state.error && !pending && <p role="alert">{state.error}</p>}
+    {request.state === 'ready' && (request.data.items.length ? <Table caption="Thay đổi mục từ, mới nhất trước" columns={[
+      { key: 'time', label: 'Thời gian' }, { key: 'field', label: 'Trường' }, { key: 'old_value', label: 'Trước' },
+      { key: 'new_value', label: 'Sau' }, { key: 'who', label: 'Người sửa' }, { key: 'action', label: 'Thao tác' },
+    ]} rows={request.data.items.map((change) => ({
+      ...change, ...(change.field_name === 'MEANING_VI_VERIFIED' && { old_value: verifiedText[change.old_value], new_value: verifiedText[change.new_value] }),
+      time: formatTime.format(new Date(change.changed_at)), field: fieldLabels[change.field_name] ?? change.field_name,
+      who: change.changed_by + ' · ' + (change.source === 'IMPORT' ? 'nhập tệp' : 'sửa tay'),
+      action: canRevertChange(change) && <Button variant="secondary" disabled={disabled || state.reverting} onClick={() => {
+        setState({}); setPending(change)
+      }}>Hoàn tác</Button>,
+    }))} /> : <AsyncState state="empty" title="Không có thay đổi khớp bộ lọc" />)}
+    <Dialog open={Boolean(pending)} onClose={() => setPending(null)} title="Hoàn tác thay đổi?"
+      description={pending ? 'Khôi phục trường ' + (fieldLabels[pending.field_name] ?? pending.field_name) + ' về giá trị trước lần thay đổi này. Thao tác sẽ ghi một dòng lịch sử mới.' : undefined}>
+      {state.error && <p role="alert">{state.error}</p>}
+      <Button variant="secondary" disabled={state.reverting} onClick={() => setPending(null)}>Hủy</Button>
+      <Button disabled={disabled || state.reverting} onClick={revert}>{state.reverting ? 'Đang hoàn tác…' : 'Hoàn tác thay đổi'}</Button>
+    </Dialog>
+  </div>
 }

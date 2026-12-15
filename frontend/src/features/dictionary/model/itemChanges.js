@@ -30,3 +30,10 @@ export function itemChanges(kind, values, oldExamples = []) {
   }
   return changes
 }
+
+// BR-20: ẩn hoàn tác câu ví dụ và giá trị cũ rỗng của các trường bắt buộc.
+export function canRevertChange(change) {
+  if (change.field_name === 'EXAMPLE') return false
+  if (change.field_name === 'MEANING_VI') return Boolean(change.old_value?.split(';').some((meaning) => meaning.trim()))
+  return !['LEVEL', 'READING'].includes(change.field_name) || Boolean(change.old_value?.trim())
+}

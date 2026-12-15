@@ -14,6 +14,26 @@ namespace Komorebi.Application.Dictionary;
 public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Columns, IReadOnlyList<string>? MeaningsVi,
     bool? MeaningVerified, IReadOnlyList<DictionaryExample>? Examples)
 {
+    public static readonly string[] ChangeFields = ["MEANING_VI", "MEANING_EN", "MEANING_VI_VERIFIED", "ONYOMI", "KUNYOMI", "HAN_VIET", "READING", "FURIGANA", "LEVEL", "TOPIC", "STROKE_COUNT", "RADICAL", "PART_OF_SPEECH", "EXAMPLE"];
+
+    // BR-20: dựng PATCH từ lịch sử để hoàn tác vẫn qua nguyên bộ kiểm hợp lệ của sửa mục.
+    public static DictionaryItemEdit FromChange(string field, string? oldValue)
+    {
+        if (field == "EXAMPLE" || ((field is "MEANING_VI" or "LEVEL" or "READING") && string.IsNullOrWhiteSpace(oldValue)))
+            throw new DictionaryRevertNotSupportedException();
+        if (!ChangeFields.Contains(field)) throw Invalid("Trường lịch sử không hợp lệ.");
+        var key = field switch { "MEANING_VI" => "meanings_vi", "LEVEL" => "level", "TOPIC" => "topic_id", _ => field.ToLowerInvariant() };
+        object? value = field switch
+        {
+            "MEANING_VI" => oldValue!.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+            "MEANING_VI_VERIFIED" => bool.TryParse(oldValue, out var verified) ? verified : throw Invalid("Giá trị xác nhận cũ không hợp lệ."),
+            "STROKE_COUNT" => int.TryParse(oldValue, NumberStyles.None, CultureInfo.InvariantCulture, out var strokes) ? strokes : throw Invalid("Số nét cũ không hợp lệ."),
+            _ => oldValue,
+        };
+        if (value is string[] { Length: 0 }) throw new DictionaryRevertNotSupportedException();
+        return Parse(JsonSerializer.SerializeToElement(new Dictionary<string, object?> { [key] = value }));
+    }
+
     // Trường chữ được phép rỗng và độ dài tối đa (= độ dài cột trong CSDL).
     private static readonly Dictionary<string, int> TextFields = new()
     {
@@ -136,6 +156,8 @@ public sealed class DictionaryTopicLevelMismatchException(string message) : Exce
 public sealed class DictionaryItemConflictException : Exception;
 
 public sealed class DictionaryItemExistsException : Exception;
+public sealed class DictionaryChangeOutdatedException : Exception;
+public sealed class DictionaryRevertNotSupportedException : Exception;
 
 /// <summary>Bước 2 của sửa mục từ: ghi vào CSDL và đọc lịch sử sửa.</summary>
 public interface IDictionaryEditor
@@ -150,7 +172,10 @@ public interface IDictionaryEditor
     Task<bool> UpdateAsync(long itemId, DictionaryItemEdit edit, long staffId, CancellationToken cancellationToken);
 
     /// <returns>Lịch sử mới nhất trước; null nếu không có kanji hoặc từ mang mã này.</returns>
-    Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken, string? source = null, string? field = null);
+
+    // BR-20: kiểm giá trị dưới khóa rồi dùng cùng đường cập nhật; false khi lịch sử không thuộc mục.
+    Task<bool> RevertAsync(long itemId, long changeId, long staffId, CancellationToken cancellationToken);
 
     /// <summary>Tạo chủ đề ở cuối thứ tự của cấp (R-14).</summary>
     /// <returns>Mã chủ đề mới.</returns>

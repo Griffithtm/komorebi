@@ -77,69 +77,121 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
             var item = await LoadItemAsync(connection, transaction, "item.item_id = @id",
                 command => Parameter(command, "id", NpgsqlDbType.Bigint, itemId), cancellationToken);
             if (item is null) return false;
-
-            if (edit.FieldNotAllowedFor(item.Kind) is { } field)
-                throw new InvalidDictionaryEditException($"Trường {field} không dùng cho {item.Kind}.");
-            var level = edit.Columns.GetValueOrDefault("level_code") ?? item.Level;
-            var columns = edit.Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
-            // BR-19: bỏ chủ đề cấp cũ nếu người sửa chưa chọn chủ đề mới.
-            if (level != item.Level && !columns.ContainsKey("topic_id") && item.Values["topic_id"] is not null)
-                columns["topic_id"] = null;
-            if (columns.GetValueOrDefault("topic_id") is { } topicId)
-            {
-                var topicLevel = await TopicLevelAsync(connection, transaction, long.Parse(topicId, CultureInfo.InvariantCulture), cancellationToken)
-                    ?? throw new DictionaryTopicNotFoundException();
-                if (topicLevel != level)
-                    throw new DictionaryTopicLevelMismatchException($"Chủ đề thuộc {topicLevel}, mục thuộc {level}.");
-            }
-
-            // Chỉ ghi trường có giá trị mới khác giá trị đang có.
-            var columnChanges = columns
-                .Where(pair => pair.Value != (pair.Key == "level_code" ? item.Level : item.Values[pair.Key]))
-                .ToDictionary(pair => pair.Key, pair => new Change(FieldName(pair.Key), pair.Key == "level_code" ? item.Level : item.Values[pair.Key], pair.Value));
-            try
-            {
-                await UpdateColumnsAsync(connection, transaction, itemId, columnChanges, cancellationToken);
-            }
-            catch (PostgresException exception) when (exception.ConstraintName == "ux_study_item_word")
-            {
-                throw new DictionaryItemConflictException();   // đổi cách đọc trùng một từ khác cùng chữ
-            }
-
-            var changes = columnChanges.Values.ToList();
-
-            if (edit.MeaningsVi is { } meanings && !meanings.SequenceEqual(item.Meanings))
-            {
-                await ReplaceMeaningsAsync(connection, transaction, itemId, meanings, cancellationToken);
-                changes.Add(new Change("MEANING_VI", string.Join("; ", item.Meanings), string.Join("; ", meanings)));
-            }
-
-            if (edit.MeaningVerified is { } verified && verified != item.MeaningVerified)
-            {
-                await using var command = Command(connection, "UPDATE public.study_item SET meaning_vi_verified = @verified WHERE item_id = @id");
-                command.Transaction = transaction;
-                Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
-                Parameter(command, "verified", NpgsqlDbType.Boolean, verified);
-                await command.ExecuteNonQueryAsync(cancellationToken);
-                changes.Add(new Change("MEANING_VI_VERIFIED", item.MeaningVerified ? "true" : "false", verified ? "true" : "false"));
-            }
-
-            if (edit.Examples is { } examples)
-            {
-                var oldExamples = await ExamplesAsync(connection, itemId, cancellationToken);
-                if (!examples.SequenceEqual(oldExamples))
-                {
-                    await ReplaceExamplesAsync(connection, transaction, itemId, examples, cancellationToken);
-                    changes.Add(new Change("EXAMPLE", ExampleText(oldExamples), ExampleText(examples)));
-                }
-            }
-
-            await LogChangesAsync(connection, transaction, itemId, changes, "MANUAL", staffId, cancellationToken);
+            await UpdateAsync(connection, transaction, item, edit, staffId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
         }, cancellationToken);
 
-    public Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken) =>
+    // BR-19, BR-20: PATCH và hoàn tác dùng duy nhất phần kiểm, cập nhật và ghi lịch sử này.
+    private static async Task UpdateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ExistingItem item,
+        DictionaryItemEdit edit, long staffId, CancellationToken cancellationToken)
+    {
+        var itemId = item.Id;
+        if (edit.FieldNotAllowedFor(item.Kind) is { } field)
+            throw new InvalidDictionaryEditException($"Trường {field} không dùng cho {item.Kind}.");
+        var level = edit.Columns.GetValueOrDefault("level_code") ?? item.Level;
+        var columns = edit.Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
+        // BR-19: bỏ chủ đề cấp cũ nếu người sửa chưa chọn chủ đề mới.
+        if (level != item.Level && !columns.ContainsKey("topic_id") && item.Values["topic_id"] is not null)
+            columns["topic_id"] = null;
+        if (columns.GetValueOrDefault("topic_id") is { } topicId)
+        {
+            var topicLevel = await TopicLevelAsync(connection, transaction, long.Parse(topicId, CultureInfo.InvariantCulture), cancellationToken)
+                ?? throw new DictionaryTopicNotFoundException();
+            if (topicLevel != level)
+                throw new DictionaryTopicLevelMismatchException($"Chủ đề thuộc {topicLevel}, mục thuộc {level}.");
+        }
+
+        // Chỉ ghi trường có giá trị mới khác giá trị đang có.
+        var columnChanges = columns
+            .Where(pair => pair.Value != (pair.Key == "level_code" ? item.Level : item.Values[pair.Key]))
+            .ToDictionary(pair => pair.Key, pair => new Change(FieldName(pair.Key), pair.Key == "level_code" ? item.Level : item.Values[pair.Key], pair.Value));
+        try
+        {
+            await UpdateColumnsAsync(connection, transaction, itemId, columnChanges, cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.ConstraintName == "ux_study_item_word")
+        {
+            throw new DictionaryItemConflictException();   // đổi cách đọc trùng một từ khác cùng chữ
+        }
+
+        var changes = columnChanges.Values.ToList();
+
+        if (edit.MeaningsVi is { } meanings && !meanings.SequenceEqual(item.Meanings))
+        {
+            await ReplaceMeaningsAsync(connection, transaction, itemId, meanings, cancellationToken);
+            changes.Add(new Change("MEANING_VI", string.Join("; ", item.Meanings), string.Join("; ", meanings)));
+        }
+
+        if (edit.MeaningVerified is { } verified && verified != item.MeaningVerified)
+        {
+            await using var command = Command(connection, "UPDATE public.study_item SET meaning_vi_verified = @verified WHERE item_id = @id");
+            command.Transaction = transaction;
+            Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
+            Parameter(command, "verified", NpgsqlDbType.Boolean, verified);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            changes.Add(new Change("MEANING_VI_VERIFIED", item.MeaningVerified ? "true" : "false", verified ? "true" : "false"));
+        }
+
+        if (edit.Examples is { } examples)
+        {
+            var oldExamples = await ExamplesAsync(connection, itemId, cancellationToken);
+            if (!examples.SequenceEqual(oldExamples))
+            {
+                await ReplaceExamplesAsync(connection, transaction, itemId, examples, cancellationToken);
+                changes.Add(new Change("EXAMPLE", ExampleText(oldExamples), ExampleText(examples)));
+            }
+        }
+
+        await LogChangesAsync(connection, transaction, itemId, changes, "MANUAL", staffId, cancellationToken);
+    }
+
+    // BR-20: giữ khóa mục từ lúc so giá trị đến lúc cập nhật để không ghi đè một thay đổi đồng thời.
+    public Task<bool> RevertAsync(long itemId, long changeId, long staffId, CancellationToken cancellationToken) =>
+        ReadAsync(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            // BR-20: đọc lại nghĩa ở câu lệnh sau khi đã lấy khóa để tránh snapshot cũ lúc chờ khóa.
+            await using (var command = Command(connection, "SELECT item_id FROM public.study_item WHERE item_id = @id AND item_type IN ('KANJI', 'WORD') FOR UPDATE"))
+            {
+                command.Transaction = transaction;
+                Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
+                if (await command.ExecuteScalarAsync(cancellationToken) is null) return false;
+            }
+            var item = await LoadItemAsync(connection, transaction, "item.item_id = @id",
+                command => Parameter(command, "id", NpgsqlDbType.Bigint, itemId), cancellationToken);
+            if (item is null) return false;
+            string field;
+            string? oldValue, newValue;
+            await using (var command = Command(connection, """
+                SELECT field_name, old_value, new_value FROM public.item_change
+                WHERE item_id = @id AND item_change_id = @change
+                """))
+            {
+                command.Transaction = transaction;
+                Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
+                Parameter(command, "change", NpgsqlDbType.Bigint, changeId);
+                await using var row = await command.ExecuteReaderAsync(cancellationToken);
+                if (!await row.ReadAsync(cancellationToken)) return false;
+                field = row.GetString(0);
+                oldValue = OptionalText(row, 1);
+                newValue = OptionalText(row, 2);
+            }
+            var edit = DictionaryItemEdit.FromChange(field, oldValue);
+            var current = field switch
+            {
+                "MEANING_VI" => string.Join("; ", item.Meanings),
+                "MEANING_VI_VERIFIED" => item.MeaningVerified ? "true" : "false",
+                "LEVEL" => item.Level,
+                _ => item.Values[field == "TOPIC" ? "topic_id" : field.ToLowerInvariant()],
+            };
+            if (current != newValue) throw new DictionaryChangeOutdatedException();
+            await UpdateAsync(connection, transaction, item, edit, staffId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<DictionaryItemChange>?> ListChangesAsync(long itemId, CancellationToken cancellationToken, string? source = null, string? field = null) =>
         ReadAsync<IReadOnlyList<DictionaryItemChange>?>(async connection =>
         {
             // shortcut: chỉ trả 200 thay đổi mới nhất; thêm phân trang nếu một mục có lịch sử dài hơn.
@@ -148,6 +200,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
                        coalesce(staff.full_name, 'Tài khoản đã xóa'), change.changed_at
                 FROM public.study_item AS item
                 LEFT JOIN public.item_change AS change ON change.item_id = item.item_id
+                    AND (@source IS NULL OR change.change_source = @source)
+                    AND (@field IS NULL OR change.field_name = @field)
                 LEFT JOIN public.user_account AS staff ON staff.user_id = change.changed_by
                 WHERE item.item_id = @id AND item.item_type IN ('KANJI', 'WORD')
                 ORDER BY change.changed_at DESC, change.item_change_id DESC
@@ -155,6 +209,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
                 """;
             await using var command = Command(connection, sql);
             Parameter(command, "id", NpgsqlDbType.Bigint, itemId);
+            Parameter(command, "source", NpgsqlDbType.Text, source);
+            Parameter(command, "field", NpgsqlDbType.Text, field);
             await using var rows = await command.ExecuteReaderAsync(cancellationToken);
             var changes = new List<DictionaryItemChange>();
             var itemExists = false;
