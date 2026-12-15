@@ -3,8 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Komorebi.Api.Accounts;
+using Komorebi.Application.Accounts;
+using Komorebi.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Xunit;
 using Password = BCrypt.Net.BCrypt;
@@ -42,6 +47,14 @@ public sealed class Bf01HttpSecurityTests
                     foreach (var kv in extra) settings[kv.Key] = kv.Value;
                 }
                 cfg.AddInMemoryCollection(settings);
+            });
+            builder.ConfigureTestServices(services =>
+            {
+                // Minimal hosting can read the connection string before the test configuration is applied.
+                services.RemoveAll<NpgsqlDataSource>();
+                services.AddSingleton(_ => NpgsqlDataSource.Create(appCs));
+                services.RemoveAll<IPasswordResetStore>();
+                services.AddScoped<IPasswordResetStore, PostgresPasswordResetStore>();
             });
         });
     }

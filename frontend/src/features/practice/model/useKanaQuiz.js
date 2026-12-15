@@ -18,7 +18,10 @@ export function useKanaQuiz(kind) {
   const mounted = useRef(true)
   const question = questions?.[index]
 
-  useEffect(() => () => { mounted.current = false }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   async function run(action) {
     if (requestInProgress.current) return

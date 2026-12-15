@@ -285,7 +285,7 @@ components:
       type: object
       required: [row, error_code, message]
       properties:
-        row: { type: integer, minimum: 1, description: Số dòng dữ liệu, không tính dòng tiêu đề, example: 3 }
+        row: { type: integer, minimum: 1, description: "Số dòng dữ liệu, không tính dòng tiêu đề", example: 3 }
         error_code:
           type: string
           enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TEXT_TOO_LONG, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED]
