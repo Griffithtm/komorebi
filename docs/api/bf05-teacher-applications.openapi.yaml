@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Komorebi Teacher Application API
-  version: 0.1.0
-  description: Nộp và rút đơn giáo viên ở BF-05, xét duyệt ở BF-01. FR-701, FR-702, FR-809, BR-28, BR-29 và BR-34.
+  version: 0.2.0
+  description: Nộp, rút đơn, tạm ngưng và khôi phục giáo viên ở BF-05, xét duyệt ở BF-01. FR-701, FR-702, FR-809, BR-28, BR-29 và BR-34.
 security:
   - sessionCookie: []
 paths:
@@ -119,6 +119,58 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/teachers:
+    get:
+      operationId: listTeachersForManagement
+      summary: Admin xem danh sách đơn đã duyệt hoặc đang tạm ngưng của tài khoản Learner ACTIVE.
+      responses:
+        '200':
+          description: Danh sách giáo viên, không chứa thông tin liên hệ riêng tư.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TeacherManagementItem' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/teacher-applications/{id}/status:
+    post:
+      operationId: changeTeacherStatus
+      summary: Admin tạm ngưng hoặc khôi phục giáo viên.
+      description: |
+        `SUSPEND` chỉ hợp lệ với đơn APPROVED và bắt buộc có lý do. Hệ thống ẩn hồ sơ công khai, thu quyền Teacher, lưu trữ lớp và đóng bài còn mở. Bài chưa nộp chuyển MISSED, kết quả đã nộp được giữ.
+        `RESTORE` chỉ hợp lệ với đơn SUSPENDED. Quyền Teacher và danh bạ được khôi phục, lớp vẫn ARCHIVED.
+        Thay đổi, nhật ký và thông báo cho giáo viên được ghi trong cùng giao dịch.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/RequestMarker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [SUSPEND, RESTORE] }
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 1000
+                  description: Bắt buộc và phải có chữ khi tạm ngưng. Có thể để trống khi khôi phục.
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: komorebi_session }
@@ -149,7 +201,7 @@ components:
             properties:
               error_code:
                 type: string
-                description: Ví dụ INVALID_TEACHER_APPLICATION, APPLICATION_NOT_FOUND, APPLICATION_NOT_PENDING, APPLICATION_ALREADY_EXISTS hoặc APPLICANT_NOT_ACTIVE.
+                description: Ví dụ INVALID_TEACHER_APPLICATION, APPLICATION_NOT_FOUND, APPLICATION_NOT_PENDING, APPLICATION_ALREADY_EXISTS, APPLICANT_NOT_ACTIVE hoặc TEACHER_STATUS_CONFLICT.
               message: { type: string }
               request_id: { type: string }
   schemas:
@@ -172,6 +224,17 @@ components:
         id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
         full_name: { type: string }
         submitted_at: { type: string, format: date-time }
+    TeacherManagementItem:
+      type: object
+      required: [id, full_name, status, region, specialty, decided_at, decision_reason]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]{0,18}$', description: Mã đơn giáo viên. }
+        full_name: { type: string }
+        status: { type: string, enum: [APPROVED, SUSPENDED] }
+        region: { type: string }
+        specialty: { type: string }
+        decided_at: { type: string, format: date-time }
+        decision_reason: { type: string, nullable: true }
     TeacherApplication:
       allOf:
         - $ref: '#/components/schemas/ApplicationDetails'

@@ -6,6 +6,9 @@ namespace Komorebi.Infrastructure.Classes;
 
 internal sealed class PostgresTeacherApplicationStore(string? connectionString) : ITeacherApplicationStore
 {
+    private sealed record ApplicationChange(string Status, string Action, string Event, string Message,
+        string? DecisionReason, string AuditReason);
+
     private const string ApplicationQuery = """
         SELECT a.application_id::text, u.full_name, a.status, a.submitted_at, a.decided_at, a.decision_reason,
                (SELECT p.decision_reason FROM public.teacher_application p
@@ -43,6 +46,23 @@ internal sealed class PostgresTeacherApplicationStore(string? connectionString) 
         var items = new List<PendingTeacherApplication>();
         while (await reader.ReadAsync(cancellationToken))
             items.Add(new PendingTeacherApplication(reader.GetString(0), reader.GetString(1), reader.GetDateTime(2)));
+        return items;
+    }
+
+    public async Task<IReadOnlyList<ManagedTeacher>> ListTeachersAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT a.application_id::text, u.full_name, a.status, a.region, a.specialty, a.decided_at, a.decision_reason
+            FROM public.teacher_application a JOIN public.user_account u ON u.user_id = a.applicant_id
+            WHERE a.status IN ('APPROVED', 'SUSPENDED') AND u.status = 'ACTIVE' AND u.account_type = 'LEARNER'
+            ORDER BY u.full_name, a.application_id
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var items = new List<ManagedTeacher>();
+        while (await reader.ReadAsync(cancellationToken))
+            items.Add(new ManagedTeacher(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                reader.GetString(4), reader.GetDateTime(5), Text(reader, 6)));
         return items;
     }
 
@@ -109,6 +129,55 @@ internal sealed class PostgresTeacherApplicationStore(string? connectionString) 
             throw new ClassroomFailure(409, "APPLICANT_NOT_ACTIVE", "Tài khoản người nộp đơn hiện không hoạt động.");
         await RequirePendingAsync(connection, transaction, applicantId, applicationId, cancellationToken);
 
+        var change = approve
+            ? new ApplicationChange("APPROVED", "APPROVE", "APPLICATION_APPROVED", "Đơn giáo viên của bạn đã được duyệt.",
+                null, reason ?? "Đơn đáp ứng điều kiện giáo viên.")
+            : new ApplicationChange("REJECTED", "REJECT", "APPLICATION_REJECTED", "Đơn giáo viên của bạn đã bị từ chối. Mở đơn để xem lý do.",
+                reason, reason!);
+        await ApplyChangeAsync(connection, transaction, adminId, applicantId, applicationId, change, cancellationToken);
+        return await ReadAndCommitAsync(connection, transaction, applicationId, cancellationToken);
+    }
+
+    public async Task<TeacherApplication> ChangeTeacherStatusAsync(long adminId, long applicationId, bool suspend,
+        string? reason, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireActiveAccountAsync(connection, transaction, adminId, "ADMIN", cancellationToken);
+        // BR-28: share the application lock with classroom writers so suspend and class changes serialize.
+        // The target can be a learner in another class. Leave the learner-account locks to exam settlement.
+        await using var target = new NpgsqlCommand("""
+            SELECT a.applicant_id, a.status, u.status FROM public.teacher_application a
+            JOIN public.user_account u ON u.user_id = a.applicant_id
+            WHERE a.application_id = @id AND u.account_type = 'LEARNER' FOR UPDATE OF a
+            """, connection, transaction);
+        target.Parameters.AddWithValue("id", applicationId);
+        long applicantId;
+        await using (var reader = await target.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken)) throw NotFound();
+            applicantId = reader.GetInt64(0);
+            if (reader.GetString(2) != "ACTIVE")
+                throw new ClassroomFailure(409, "APPLICANT_NOT_ACTIVE", "Tài khoản giáo viên hiện không hoạt động.");
+            if (reader.GetString(1) != (suspend ? "APPROVED" : "SUSPENDED"))
+                throw new ClassroomFailure(409, "TEACHER_STATUS_CONFLICT", "Trạng thái giáo viên đã thay đổi hoặc không phù hợp.");
+        }
+
+        if (suspend) await PostgresClassroomStore.ArchiveTeacherClassesAsync(connection, transaction, applicantId, cancellationToken);
+
+        var change = suspend
+            ? new ApplicationChange("SUSPENDED", "SUSPEND", "TEACHER_SUSPENDED",
+                "Quyền giáo viên của bạn đã bị tạm ngưng. Mở đơn để xem lý do.", reason, reason!)
+            : new ApplicationChange("APPROVED", "RESTORE", "TEACHER_RESTORED",
+                "Quyền giáo viên của bạn đã được khôi phục. Các lớp vẫn ở trạng thái lưu trữ.",
+                null, reason ?? "Khôi phục quyền giáo viên.");
+        await ApplyChangeAsync(connection, transaction, adminId, applicantId, applicationId, change, cancellationToken);
+        return await ReadAndCommitAsync(connection, transaction, applicationId, cancellationToken);
+    }
+
+    private static async Task ApplyChangeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long adminId, long applicantId, long applicationId, ApplicationChange change, CancellationToken cancellationToken)
+    {
         // BR-28, BR-34, FR-809: the decision, append-only audit and applicant notification succeed together.
         await using var decision = new NpgsqlCommand("""
             UPDATE public.teacher_application SET status = @status, decided_by = @admin, decided_at = now(),
@@ -118,18 +187,16 @@ internal sealed class PostgresTeacherApplicationStore(string? connectionString) 
             INSERT INTO public.notification(recipient_id, event_type, message, link_path)
             VALUES (@applicant, @event, @message, '/learner/classes/application');
             """, connection, transaction);
-        decision.Parameters.AddWithValue("status", approve ? "APPROVED" : "REJECTED");
+        decision.Parameters.AddWithValue("status", change.Status);
         decision.Parameters.AddWithValue("admin", adminId);
         decision.Parameters.AddWithValue("id", applicationId);
-        AddOptionalText(decision, "decision_reason", approve ? null : reason);
-        decision.Parameters.AddWithValue("action", approve ? "APPROVE" : "REJECT");
-        decision.Parameters.AddWithValue("audit_reason", reason ?? "Đơn đáp ứng điều kiện giáo viên.");
+        AddOptionalText(decision, "decision_reason", change.DecisionReason);
+        decision.Parameters.AddWithValue("action", change.Action);
+        decision.Parameters.AddWithValue("audit_reason", change.AuditReason);
         decision.Parameters.AddWithValue("applicant", applicantId);
-        decision.Parameters.AddWithValue("event", approve ? "APPLICATION_APPROVED" : "APPLICATION_REJECTED");
-        decision.Parameters.AddWithValue("message", approve ? "Đơn giáo viên của bạn đã được duyệt."
-            : "Đơn giáo viên của bạn đã bị từ chối. Mở đơn để xem lý do.");
+        decision.Parameters.AddWithValue("event", change.Event);
+        decision.Parameters.AddWithValue("message", change.Message);
         await decision.ExecuteNonQueryAsync(cancellationToken);
-        return await ReadAndCommitAsync(connection, transaction, applicationId, cancellationToken);
     }
 
     private static async Task RequireActiveAccountAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

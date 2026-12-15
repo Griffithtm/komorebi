@@ -1,6 +1,7 @@
-import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
+import { useState } from 'react'
+import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
 import { applicationStatus, formatDeadline } from '../model/classView.js'
-import { useOwnTeacherApplication, useTeacherApplicationReview } from '../model/useTeacherApplications.js'
+import { useOwnTeacherApplication, useTeacherApplicationReview, useTeacherManagement } from '../model/useTeacherApplications.js'
 import styles from './ClassesFlowPage.module.css'
 
 function RequestError({ error, retry, href }) {
@@ -123,4 +124,61 @@ export function TeacherApplicationReviewPage({ href }) {
       </section>}
     </div>}
   </div>
+}
+
+export function ManageTeachersPage({ href }) {
+  const { list, mutation, selected, select, change } = useTeacherManagement()
+  const [status, setStatus] = useState('')
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLocaleLowerCase('vi')
+
+  if (list.loading) return <AsyncState state="loading" title="Đang tải danh sách giáo viên…" />
+  if (list.error) return <RequestError error={list.error} retry={list.refresh} href={href} />
+  const teachers = list.data.filter((teacher) => (!status || teacher.status === status) &&
+    [teacher.full_name, teacher.region, teacher.specialty].some((value) => value.toLocaleLowerCase('vi').includes(needle)))
+  const suspend = selected?.status === 'APPROVED'
+  const action = suspend ? 'Tạm ngưng giáo viên' : 'Khôi phục giáo viên'
+
+  return <>
+    {!selected && <MutationFeedback mutation={mutation} />}
+    <div className={styles.filters}>
+      <TextField type="search" label="Tìm giáo viên" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <Select label="Trạng thái giáo viên" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <option value="">Tất cả</option>
+        <option value="APPROVED">Đang hoạt động</option>
+        <option value="SUSPENDED">Tạm ngưng</option>
+      </Select>
+    </div>
+    {teachers.length === 0 ? <AsyncState state="empty" title="Không có giáo viên phù hợp" /> : <div className={styles.browseGrid}>
+      {teachers.map((teacher) => <article key={teacher.id} className={styles.card}>
+        <Badge>{teacher.status === 'APPROVED' ? 'Đang hoạt động' : applicationStatus[teacher.status]}</Badge>
+        <h2>{teacher.full_name}</h2>
+        <p>{teacher.specialty} · {teacher.region}</p>
+        {teacher.decision_reason && <p>Lý do tạm ngưng: {teacher.decision_reason}</p>}
+        <Button type="button" variant="secondary" disabled={mutation.busy} onClick={() => select(teacher.id)}>
+          {teacher.status === 'APPROVED' ? 'Tạm ngưng giáo viên' : 'Khôi phục giáo viên'}
+        </Button>
+      </article>)}
+    </div>}
+    {selected && <Dialog open onClose={() => select('')} title={action}
+      description={suspend ? 'Hồ sơ công khai sẽ bị ẩn, lớp sẽ được lưu trữ và bài đang mở sẽ đóng.'
+        : 'Giáo viên sẽ lấy lại quyền giảng dạy. Giáo viên tự khôi phục từng lớp khi cần.'}>
+      <form className={styles.form} onSubmit={change}>
+        <p><strong>{selected.full_name}</strong></p>
+        <MutationFeedback mutation={mutation} />
+        <label className={styles.longField}>{suspend ? 'Lý do tạm ngưng' : 'Lý do khôi phục (tùy chọn)'}
+          <textarea name="reason" rows={4} maxLength={1000} required={suspend} disabled={mutation.busy} />
+        </label>
+        <div className={styles.actions}>
+          <Button variant="secondary" disabled={mutation.busy} onClick={() => select('')}>Hủy</Button>
+          <Button type="submit" variant={suspend ? 'danger' : 'primary'} disabled={mutation.busy}>
+            {mutation.busy ? 'Đang cập nhật…' : action}
+          </Button>
+          {mutation.error?.status === 409 && <Button variant="text" onClick={() => { select(''); list.refresh() }}>
+            Tải lại danh sách
+          </Button>}
+        </div>
+      </form>
+    </Dialog>}
+  </>
 }

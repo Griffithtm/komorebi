@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Komorebi.Application.Curriculum;
+using Komorebi.Infrastructure.Classes;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -66,6 +67,8 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
             if (change)
             {
                 await UpdateAsync(connection, transaction, target, id, action, actor, reason, cancellationToken);
+                if (kind == ModerationKind.Grammar && action == ModerationAction.Hide)
+                    await StudyAssignmentCompletion.ExcludeHiddenGrammarAsync(connection, transaction, id, cancellationToken);
                 await WriteAuditAsync(connection, transaction, target, id, action, actor, reason, cancellationToken);
                 if (action is ModerationAction.Hide or ModerationAction.Restore)
                     await WriteNotificationsAsync(connection, transaction, target, id, before.Author, action, cancellationToken);

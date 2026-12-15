@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Komorebi BF-05 Assignment API
-  version: 0.1.0
-  description: Giáo viên giao bài, sửa hạn và đóng bài. Học viên xem bài của thành viên đang hoạt động. FR-706, FR-708, FR-809, BR-30, BR-31 và BR-33.
+  version: 0.2.0
+  description: Giáo viên giao bài, sinh đề riêng cho lớp, sửa hạn và đóng bài. Học viên xem bài của thành viên đang hoạt động. FR-706 đến FR-708, FR-809, BR-30 đến BR-33.
 security:
   - sessionCookie: []
 paths:
@@ -11,7 +11,7 @@ paths:
       operationId: listAssignableContent
       summary: Teacher tìm tối đa 100 mục đủ điều kiện giao của một loại.
       parameters:
-        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/CreateType' } }
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/SourceType' } }
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
       responses:
         '200':
@@ -60,7 +60,14 @@ paths:
     post:
       operationId: createClassAssignment
       summary: Teacher giao bài cho lớp đang mở của mình, tạo bài làm ban đầu và gửi thông báo.
-      description: Với EXAM, gửi exam_id. Với bộ chữ hoặc ngữ pháp, gửi 1–100 mã mục học khác nhau và không gửi exam_id.
+      description: >-
+        Với EXAM, chỉ gửi exam_id. Với bộ chữ hoặc ngữ pháp, gửi 1–100 mã mục học
+        khác nhau trong item_ids. Với GENERATED_EXAM, chỉ gửi generated_exam.
+        Đề tự sinh lấy đủ số câu cùng cấp đang dùng trong đề đã công bố, giữ nguyên
+        nhóm câu và bỏ câu hoặc nhóm đã gỡ. Thời lượng lấy từ đề rút gọn đã công bố
+        gần nhất của cùng cấp. Đề chỉ thuộc bài giao này và học viên làm ở chế độ
+        Thi thử. Khi thiếu câu hoặc chưa có đề rút gọn để lấy thời lượng, API trả
+        409 và giao dịch không tạo đề, bài giao hay thông báo.
       parameters:
         - $ref: '#/components/parameters/RequestMarker'
       requestBody:
@@ -75,6 +82,7 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 200 }
                 due_at: { type: string, format: date-time }
                 exam_id: { $ref: '#/components/schemas/Id' }
+                generated_exam: { $ref: '#/components/schemas/GeneratedExamInput' }
                 item_ids:
                   type: array
                   minItems: 1
@@ -176,7 +184,16 @@ components:
               request_id: { type: string }
   schemas:
     Id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
-    CreateType: { type: string, enum: [KANA_SET, KANJI_SET, GRAMMAR_SET, EXAM] }
+    SourceType: { type: string, enum: [KANA_SET, KANJI_SET, GRAMMAR_SET, EXAM] }
+    CreateType: { type: string, enum: [KANA_SET, KANJI_SET, GRAMMAR_SET, EXAM, GENERATED_EXAM] }
+    GeneratedExamInput:
+      type: object
+      required: [level, vocabulary_count, grammar_reading_count, listening_count]
+      properties:
+        level: { type: string, enum: [N5, N4] }
+        vocabulary_count: { type: integer, minimum: 5, maximum: 32767 }
+        grammar_reading_count: { type: integer, minimum: 5, maximum: 32767 }
+        listening_count: { type: integer, minimum: 5, maximum: 32767 }
     Content:
       type: object
       required: [id, title, level]

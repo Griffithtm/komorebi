@@ -38,3 +38,12 @@ export function getTeacherApplicationForReview(id, signal) {
 export function decideTeacherApplication(id, decision, reason) {
   return post(`${reviewPath}/${encodeURIComponent(id)}/decision`, { decision, reason })
 }
+
+export async function listManagedTeachers(_, signal) {
+  const { items } = await httpClient('/api/v1/admin/teachers', { signal })
+  return items
+}
+
+export function changeTeacherStatus(id, action, reason) {
+  return post(`${reviewPath}/${encodeURIComponent(id)}/status`, { action, reason })
+}

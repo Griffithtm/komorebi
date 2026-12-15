@@ -2,7 +2,10 @@ namespace Komorebi.Application.Classes;
 
 public sealed record AssignmentContent(string Id, string Title, string Level);
 
-public sealed record AssignmentInput(string Type, string Title, DateTime DueAt, long? ExamId, long[] ItemIds);
+public sealed record GeneratedExamSettings(string Level, int VocabularyCount, int GrammarReadingCount, int ListeningCount);
+
+public sealed record AssignmentInput(string Type, string Title, DateTime DueAt, long? ExamId, long[] ItemIds,
+    GeneratedExamSettings? GeneratedExam = null);
 
 public record AssignmentInfo(string Id, string ClassId, string ClassName, string Type, string Title, string Status,
     DateTime DueAt, DateTime AssignedAt, DateTime? ClosedAt, string? ExamId, string? ExamTitle,

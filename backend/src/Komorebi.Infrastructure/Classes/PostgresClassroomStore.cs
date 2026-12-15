@@ -32,8 +32,8 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
         await using var command = new NpgsqlCommand("""
             SELECT full_name, region, specialty, experience, certificate, contact_channel
             FROM public.v_teacher
-            WHERE strpos(lower(region), lower(@region)) > 0
-              AND strpos(lower(specialty), lower(@specialty)) > 0
+            WHERE strpos(lower(public.f_unaccent(region)), lower(public.f_unaccent(@region))) > 0
+              AND strpos(lower(public.f_unaccent(specialty)), lower(public.f_unaccent(@specialty))) > 0
             ORDER BY full_name, region, specialty, teacher_id
             """, connection);
         command.Parameters.AddWithValue("region", region);
@@ -63,6 +63,8 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
     public async Task<Classroom> CreateAsync(long teacherId, string name, string? description, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireTeacherAsync(connection, transaction, teacherId, cancellationToken);
         for (var retry = 0; retry < 8; retry++)
         {
             // DO NOTHING avoids aborting the transaction when a random code is already in use.
@@ -71,13 +73,17 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
                 VALUES (@teacher, @name, @description, @code)
                 ON CONFLICT (join_code) DO NOTHING
                 RETURNING classroom_id
-                """, connection);
+                """, connection, transaction);
             insert.Parameters.AddWithValue("teacher", teacherId);
             insert.Parameters.AddWithValue("name", name);
             insert.Parameters.AddWithValue("description", NpgsqlDbType.Varchar, (object?)description ?? DBNull.Value);
             insert.Parameters.AddWithValue("code", NewCode());
             if (await insert.ExecuteScalarAsync(cancellationToken) is long id)
-                return await FindAsync(connection, null, id, true, cancellationToken);
+            {
+                var classroom = await FindAsync(connection, transaction, id, true, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return classroom;
+            }
         }
 
         throw Unavailable();
@@ -90,64 +96,49 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
         for (var retry = 0; retry < 8; retry++)
         {
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await RequireTeacherAsync(connection, transaction, teacherId, cancellationToken);
             await using var ownership = new NpgsqlCommand("""
                 SELECT join_code FROM classroom WHERE classroom_id = @id AND teacher_id = @teacher FOR UPDATE
                 """, connection, transaction);
             ownership.Parameters.AddWithValue("id", classroomId);
             ownership.Parameters.AddWithValue("teacher", teacherId);
             var oldCode = await ownership.ExecuteScalarAsync(cancellationToken) as string ?? throw NotFound();
-            var archivedAt = change == ClassroomChange.Archive
-                ? await PostgresExamAttempts.SettleForClassClosureAsync(connection, transaction, classroomId, null, cancellationToken)
-                : (DateTime?)null;
-
-            var sql = change switch
-            {
-                ClassroomChange.Details => "UPDATE classroom SET class_name = @name, description = @description WHERE classroom_id = @id",
-                ClassroomChange.RotateJoinCode => "UPDATE classroom SET join_code = @code WHERE classroom_id = @id",
-                ClassroomChange.Archive => "UPDATE classroom SET status = 'ARCHIVED', archived_at = COALESCE(archived_at, @archived) WHERE classroom_id = @id",
-                ClassroomChange.Restore => "UPDATE classroom SET status = 'ACTIVE', archived_at = NULL WHERE classroom_id = @id",
-                _ => throw new ArgumentOutOfRangeException(nameof(change)),
-            };
-            await using var update = new NpgsqlCommand(sql, connection, transaction);
-            update.Parameters.AddWithValue("id", classroomId);
-            if (archivedAt.HasValue) update.Parameters.AddWithValue("archived", archivedAt.Value);
-            if (change == ClassroomChange.Details)
-            {
-                update.Parameters.AddWithValue("name", name!);
-                update.Parameters.AddWithValue("description", NpgsqlDbType.Varchar, (object?)description ?? DBNull.Value);
-            }
-            if (change == ClassroomChange.RotateJoinCode)
-            {
-                string code;
-                do { code = NewCode(); } while (code == oldCode);
-                update.Parameters.AddWithValue("code", code);
-            }
-            try
-            {
-                await update.ExecuteNonQueryAsync(cancellationToken);
-            }
-            catch (PostgresException error) when (change == ClassroomChange.RotateJoinCode &&
-                error.SqlState == PostgresErrorCodes.UniqueViolation && error.ConstraintName == "ux_classroom_join_code")
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                continue;
-            }
-
             if (change == ClassroomChange.Archive)
             {
-                await using var closeAssignments = new NpgsqlCommand("""
-                    WITH closed AS (
-                        UPDATE assignment SET status = 'CLOSED', closed_at = @closed
-                         WHERE classroom_id = @id AND status = 'OPEN'
-                         RETURNING assignment_id
-                    )
-                    UPDATE submission SET status = 'MISSED'
-                    WHERE assignment_id IN (SELECT assignment_id FROM closed)
-                    AND status IN ('NOT_STARTED', 'IN_PROGRESS')
-                    """, connection, transaction);
-                closeAssignments.Parameters.AddWithValue("id", classroomId);
-                closeAssignments.Parameters.AddWithValue("closed", archivedAt!.Value);
-                await closeAssignments.ExecuteNonQueryAsync(cancellationToken);
+                await ArchiveLockedClassesAsync(connection, transaction, [classroomId], cancellationToken);
+            }
+            else
+            {
+                var sql = change switch
+                {
+                    ClassroomChange.Details => "UPDATE classroom SET class_name = @name, description = @description WHERE classroom_id = @id",
+                    ClassroomChange.RotateJoinCode => "UPDATE classroom SET join_code = @code WHERE classroom_id = @id",
+                    ClassroomChange.Restore => "UPDATE classroom SET status = 'ACTIVE', archived_at = NULL WHERE classroom_id = @id",
+                    _ => throw new ArgumentOutOfRangeException(nameof(change)),
+                };
+                await using var update = new NpgsqlCommand(sql, connection, transaction);
+                update.Parameters.AddWithValue("id", classroomId);
+                if (change == ClassroomChange.Details)
+                {
+                    update.Parameters.AddWithValue("name", name!);
+                    update.Parameters.AddWithValue("description", NpgsqlDbType.Varchar, (object?)description ?? DBNull.Value);
+                }
+                if (change == ClassroomChange.RotateJoinCode)
+                {
+                    string code;
+                    do { code = NewCode(); } while (code == oldCode);
+                    update.Parameters.AddWithValue("code", code);
+                }
+                try
+                {
+                    await update.ExecuteNonQueryAsync(cancellationToken);
+                }
+                catch (PostgresException error) when (change == ClassroomChange.RotateJoinCode &&
+                    error.SqlState == PostgresErrorCodes.UniqueViolation && error.ConstraintName == "ux_classroom_join_code")
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    continue;
+                }
             }
 
             var result = await FindAsync(connection, transaction, classroomId, true, cancellationToken);
@@ -156,6 +147,59 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
         }
 
         throw Unavailable();
+    }
+
+    // BR-28: lock every still-open classroom before settling work and archiving them together.
+    internal static async Task ArchiveTeacherClassesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long teacherId, CancellationToken cancellationToken)
+    {
+        await using var classes = new NpgsqlCommand("""
+            SELECT classroom_id FROM public.classroom WHERE teacher_id = @teacher AND status = 'ACTIVE'
+            ORDER BY classroom_id FOR UPDATE
+            """, connection, transaction);
+        classes.Parameters.AddWithValue("teacher", teacherId);
+        var ids = new List<long>();
+        await using (var rows = await classes.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await rows.ReadAsync(cancellationToken)) ids.Add(rows.GetInt64(0));
+        }
+        if (ids.Count > 0) await ArchiveLockedClassesAsync(connection, transaction, [.. ids], cancellationToken);
+    }
+
+    private static async Task ArchiveLockedClassesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long[] ids, CancellationToken cancellationToken)
+    {
+        var closedAt = await PostgresExamAttempts.SettleForClassClosureAsync(connection, transaction, ids, null, cancellationToken);
+        await using var archive = new NpgsqlCommand("""
+            UPDATE public.classroom SET status = 'ARCHIVED', archived_at = COALESCE(archived_at, @closed)
+            WHERE classroom_id = ANY(@ids);
+            WITH closed AS (
+                UPDATE public.assignment SET status = 'CLOSED', closed_at = @closed
+                WHERE classroom_id = ANY(@ids) AND status = 'OPEN'
+                RETURNING assignment_id
+            )
+            UPDATE public.submission SET status = 'MISSED'
+            WHERE assignment_id IN (SELECT assignment_id FROM closed)
+              AND status IN ('NOT_STARTED', 'IN_PROGRESS');
+            """, connection, transaction);
+        archive.Parameters.AddWithValue("ids", ids);
+        archive.Parameters.AddWithValue("closed", closedAt);
+        await archive.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task RequireTeacherAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long teacherId, CancellationToken cancellationToken)
+    {
+        // Lock the application before the classroom so a write cannot interleave with suspension.
+        await using var command = new NpgsqlCommand("""
+            SELECT 1 FROM public.teacher_application a JOIN public.user_account u ON u.user_id = a.applicant_id
+            WHERE a.applicant_id = @teacher AND a.status = 'APPROVED' AND u.account_type = 'LEARNER'
+              AND u.status = 'ACTIVE' AND NOT u.must_change_password
+            FOR SHARE OF a
+            """, connection, transaction);
+        command.Parameters.AddWithValue("teacher", teacherId);
+        if (await command.ExecuteScalarAsync(cancellationToken) is null)
+            throw new ClassroomFailure(403, "FORBIDDEN", "Tài khoản hiện không có quyền giáo viên.");
     }
 
     public async Task<Classroom> JoinAsync(long learnerId, string joinCode, CancellationToken cancellationToken)
@@ -265,6 +309,7 @@ internal sealed class PostgresClassroomStore(string? connectionString) : IClassr
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireTeacherAsync(connection, transaction, teacherId, cancellationToken);
         // BR-33: serialize membership changes with join and leave. Keep the member row for past submissions.
         await using var ownership = new NpgsqlCommand("""
             SELECT class_name FROM public.classroom

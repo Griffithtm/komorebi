@@ -62,6 +62,22 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
         return Ok(await applications.DecideAsync(AccountSession.UserId(User), ReadId(id), approve, reason, cancellationToken));
     });
 
+    [Authorize(Roles = "ADMIN", Policy = AccountSession.ActivePolicy)]
+    [HttpGet("admin/teachers")]
+    public Task<IActionResult> Teachers(CancellationToken cancellationToken) => WithStore(async () =>
+        Ok(new { Items = await applications.ListTeachersAsync(cancellationToken) }));
+
+    [Authorize(Roles = "ADMIN", Policy = AccountSession.ActivePolicy)]
+    [HttpPost("admin/teacher-applications/{id}/status")]
+    public Task<IActionResult> ChangeStatus(string id, StatusInput input, CancellationToken cancellationToken) => WithStore(async () =>
+    {
+        if (input.Action is not ("SUSPEND" or "RESTORE"))
+            throw Invalid("Chọn tạm ngưng hoặc khôi phục giáo viên.");
+        var suspend = input.Action == "SUSPEND";
+        var reason = suspend ? ReadText(input.Reason, 1000, "Lý do tạm ngưng") : ReadOptionalText(input.Reason, 1000, "Lý do");
+        return Ok(await applications.ChangeTeacherStatusAsync(AccountSession.UserId(User), ReadId(id), suspend, reason, cancellationToken));
+    });
+
     private async Task<IActionResult> WithStore(Func<Task<IActionResult>> action)
     {
         try { return await action(); }
@@ -93,4 +109,5 @@ public sealed class TeacherApplicationsController(ITeacherApplicationStore appli
         string? ContactChannel, bool? IsExperiencePublic, bool? IsCertificatePublic, bool? IsContactPublic);
 
     public sealed record DecisionInput(string? Decision, string? Reason);
+    public sealed record StatusInput(string? Action, string? Reason);
 }

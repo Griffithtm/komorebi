@@ -17,18 +17,21 @@ function LoadingOrError({ state, retry, href }) {
 }
 
 function AssignmentContentPicker({ model }) {
+  const generated = model.type === 'GENERATED_EXAM'
   return <>
     <form className={styles.filters} onSubmit={model.search}>
       <Select label="Loại bài giao" value={model.type} onChange={model.changeType}>
         {Object.entries(liveAssignmentTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
       </Select>
-      <TextField type="search" key={model.type} name="search" label="Tìm nội dung giao" maxLength={100} />
-      <Button type="submit" variant="secondary">Tìm nội dung</Button>
+      {!generated && <>
+        <TextField type="search" key={model.type} name="search" label="Tìm nội dung giao" maxLength={100} />
+        <Button type="submit" variant="secondary">Tìm nội dung</Button>
+      </>}
     </form>
-    {model.loading && <AsyncState state="loading" title="Đang tải nội dung…" />}
-    {model.error && <AsyncState state="error" description={model.error.message} action={<Button onClick={model.retry}>Thử lại</Button>} />}
-    {!model.loading && !model.error && model.items.length === 0 && <AsyncState state="empty" title="Không tìm thấy nội dung để giao" />}
-    {model.items.length > 0 && <fieldset className={styles.publicFields}>
+    {!generated && model.loading && <AsyncState state="loading" title="Đang tải nội dung…" />}
+    {!generated && model.error && <AsyncState state="error" description={model.error.message} action={<Button onClick={model.retry}>Thử lại</Button>} />}
+    {!generated && !model.loading && !model.error && model.items.length === 0 && <AsyncState state="empty" title="Không tìm thấy nội dung để giao" />}
+    {!generated && model.items.length > 0 && <fieldset className={styles.publicFields}>
       <legend>{model.type === 'EXAM' ? 'Chọn một đề đã công bố' : 'Chọn các mục trong bộ'}</legend>
       <div className={styles.choiceList} tabIndex={0} role="region" aria-label="Danh sách mục có thể giao">
         {model.items.map((item) => {
@@ -49,12 +52,30 @@ function AssignmentContentPicker({ model }) {
   </>
 }
 
+function GeneratedExamFields() {
+  return <fieldset className={styles.publicFields}>
+    <legend>Cấu hình đề sinh riêng cho lớp</legend>
+    <Select label="Cấp JLPT" name="level" defaultValue="N5">
+      <option value="N5">N5</option><option value="N4">N4</option>
+    </Select>
+    <div className={styles.filters}>
+      <TextField name="vocabulary_count" label="Số câu Từ vựng và chữ" type="number" defaultValue={5}
+        min={5} max={32767} required />
+      <TextField name="grammar_reading_count" label="Số câu Ngữ pháp và đọc hiểu" type="number" defaultValue={5}
+        min={5} max={32767} required />
+      <TextField name="listening_count" label="Số câu Nghe" type="number" defaultValue={5} min={5}
+        max={32767} required />
+    </div>
+    <p>Cả lớp làm cùng một đề. Thời lượng lấy từ đề rút gọn đã công bố của cấp đã chọn.</p>
+  </fieldset>
+}
+
 function AssignmentDetails({ assignment, grammarLink }) {
   return <>
     <h3>{assignment.title}</h3>
     <p>{liveAssignmentTypes[assignment.type] ?? 'Đề tự sinh'} · {assignment.class_name}</p>
     <p>Hạn nộp <time dateTime={assignment.due_at}>{formatDeadline(assignment.due_at)}</time></p>
-    {assignment.exam_title && <p>{assignment.exam_title}</p>}
+    {assignment.exam_title && assignment.exam_title !== assignment.title && <p>{assignment.exam_title}</p>}
     {assignment.items.length > 0 && <details><summary className={styles.summary}>Nội dung bài giao</summary>
       <ul>{assignment.items.map((item) => <li key={item.id}>{grammarLink
         ? <a className={styles.link} href={grammarLink + '?' + new URLSearchParams({ item: item.id, level: item.level })}>{item.title}</a>
@@ -93,8 +114,11 @@ function TeacherAssignmentsPage({ href }) {
       })}>
         <TextField name="title" label="Tên bài giao" maxLength={200} required />
         <TextField name="deadline" type="datetime-local" label="Hạn nộp (giờ Việt Nam)" required />
+        {content.type === 'GENERATED_EXAM' && <GeneratedExamFields />}
         {actions.feedback.error && <p className={styles.error} role="alert">{actions.feedback.error}</p>}
-        <Button type="submit" disabled={actions.feedback.busy || content.selected.length === 0}>Giao bài</Button>
+        <Button type="submit" disabled={actions.feedback.busy || (content.type !== 'GENERATED_EXAM' && content.selected.length === 0)}>
+          Giao bài
+        </Button>
       </form>
     </section>
   </>
@@ -158,7 +182,12 @@ function LearnerAssignmentsPage({ href }) {
         </div>
         {assignment.submitted_at && <p>Đã nộp {formatDeadline(assignment.submitted_at)}</p>}
         {typeof assignment.exam_score === 'number' && <p>Điểm thi thử {assignment.exam_score}/180</p>}
-        {assignment.type === 'EXAM' && assignment.exam_id && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED' &&
+        {['KANA_SET', 'KANJI_SET'].includes(assignment.type) && assignment.status === 'OPEN' &&
+          assignment.submission_status !== 'SUBMITTED' && <>
+          <p className={styles.muted}>Bạn có thể luyện thử. Kết quả luyện viết chưa được lưu vào bảng điểm lớp.</p>
+          <a className={styles.secondaryLink} href={href('practice', 'writing')}>Mở trang luyện viết</a>
+        </>}
+        {['EXAM', 'GENERATED_EXAM'].includes(assignment.type) && assignment.exam_id && assignment.status === 'OPEN' && assignment.submission_status !== 'SUBMITTED' &&
           <Button disabled={exam.busy} onClick={() => exam.start(assignment.exam_id, 'MOCK')}>Mở đề thi thử</Button>}
       </article>)}
     </section>

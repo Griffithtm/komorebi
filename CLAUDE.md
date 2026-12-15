@@ -65,6 +65,7 @@ frontend/                         Khung React + Vite và trang mẫu UI
 - 10/12/2026: Chạy migration bằng **Flyway CLI** (Docker image `flyway/flyway` hoặc gói zip cho Windows). Flyway giữ checksum, `flyway validate` báo lỗi khi ai sửa migration đã chạy (DATA-02).
 - 11/12/2026: Backend tách thành project Api, Application, Domain, Infrastructure và Tests trong `backend/Komorebi.sln`. React ở `frontend/` đảm nhiệm giao diện Web. Xem [trách nhiệm từng lớp](backend/README.md).
 - 11/12/2026: Các màn v1.3 đã nối dùng cookie phiên HttpOnly 15 phút. Backend đọc vai trò từ CSDL và yêu cầu header xác nhận nguồn cho thao tác ghi. Password dùng BCrypt.Net-Next. EF Core và Npgsql dùng schema hiện có.
+- 14/12/2026: Đề tự sinh của BF-05 chỉ thuộc bài giao đã tạo, dùng thời lượng đề rút gọn đã công bố cùng cấp. Khi gỡ một điểm ngữ pháp, BF-05 chốt bài đang mở nếu học viên đã đạt mọi điểm còn công bố và còn ít nhất một điểm như vậy.
 
 ## Việc còn treo
 

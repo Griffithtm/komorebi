@@ -25,8 +25,12 @@ internal sealed class PostgresExamAttempts(string? connectionString) : IExamAtte
     public Task<ExamAttemptState> AbandonAsync(long learnerId, long attemptId, CancellationToken cancellationToken) =>
         RunAsync(learnerId, store => store.AbandonAsync(attemptId), cancellationToken);
 
+    internal static Task<DateTime> SettleForClassClosureAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        long classroomId, long? assignmentId, CancellationToken cancellationToken) =>
+        SettleForClassClosureAsync(connection, transaction, [classroomId], assignmentId, cancellationToken);
+
     internal static async Task<DateTime> SettleForClassClosureAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        long classroomId, long? assignmentId, CancellationToken cancellationToken)
+        long[] classroomIds, long? assignmentId, CancellationToken cancellationToken)
     {
         // The caller holds the classroom lock. Acquire learner locks before touching assignments, as exam requests do.
         await using var learners = new NpgsqlCommand("""
@@ -36,14 +40,14 @@ internal sealed class PostgresExamAttempts(string? connectionString) : IExamAtte
                 JOIN public.class_member m ON m.classroom_id = a.classroom_id AND m.learner_id = u.user_id
                 JOIN public.exam_attempt e ON e.exam_id = a.exam_id AND e.learner_id = u.user_id
                 JOIN public.submission s ON s.assignment_id = a.assignment_id AND s.learner_id = u.user_id
-                WHERE a.classroom_id = @classroom AND (@assignment IS NULL OR a.assignment_id = @assignment)
-                  AND a.status = 'OPEN' AND a.assignment_type = 'EXAM' AND m.status = 'ACTIVE'
+                WHERE a.classroom_id = ANY(@classrooms) AND (@assignment IS NULL OR a.assignment_id = @assignment)
+                  AND a.status = 'OPEN' AND a.assignment_type IN ('EXAM', 'GENERATED_EXAM') AND m.status = 'ACTIVE'
                   AND s.status IN ('NOT_STARTED','IN_PROGRESS') AND e.started_at > a.assigned_at
                   AND e.mode = 'MOCK' AND e.status = 'IN_PROGRESS'
             )
             ORDER BY u.user_id FOR NO KEY UPDATE OF u
             """, connection, transaction);
-        learners.Parameters.AddWithValue("classroom", classroomId);
+        learners.Parameters.AddWithValue("classrooms", classroomIds);
         learners.Parameters.AddWithValue("assignment", NpgsqlDbType.Bigint, (object?)assignmentId ?? DBNull.Value);
         var learnerIds = new List<long>();
         await using (var rows = await learners.ExecuteReaderAsync(cancellationToken))
@@ -127,6 +131,16 @@ internal sealed class PostgresExamAttempts(string? connectionString) : IExamAtte
             LEFT JOIN v_exam_attempt_score score ON score.exam_attempt_id = a.exam_attempt_id
             WHERE a.learner_id = @learner
             """;
+        private const string OpenAssignment = """
+            SELECT 1 FROM assignment a
+            JOIN class_member m ON m.classroom_id = a.classroom_id AND m.learner_id = @learner
+            JOIN submission s ON s.assignment_id = a.assignment_id AND s.learner_id = @learner
+            WHERE a.exam_id = e.exam_id AND a.status = 'OPEN' AND m.status = 'ACTIVE'
+              AND a.assignment_type = CASE WHEN e.exam_type = 'GENERATED' THEN 'GENERATED_EXAM' ELSE 'EXAM' END
+              AND s.status IN ('NOT_STARTED', 'IN_PROGRESS')
+            ORDER BY a.assignment_id
+            LIMIT 1 FOR SHARE OF a, m
+            """;
 
         public async Task AdvanceExpiredAsync()
         {
@@ -158,22 +172,18 @@ internal sealed class PostgresExamAttempts(string? connectionString) : IExamAtte
         public async Task<ExamAttemptState> StartAsync(long examId, string mode)
         {
             await using var active = Command("""
-                SELECT exam_attempt_id FROM exam_attempt
-                WHERE learner_id = @learner AND exam_id = @exam AND mode = @mode AND status = 'IN_PROGRESS'
-                """, ("learner", learnerId), ("exam", examId), ("mode", mode));
+                SELECT t.exam_attempt_id FROM exam_attempt t JOIN exam e ON e.exam_id = t.exam_id
+                WHERE t.learner_id = @learner AND t.exam_id = @exam AND t.mode = @mode AND t.status = 'IN_PROGRESS'
+                  AND (e.exam_type <> 'GENERATED' OR (@mode = 'MOCK' AND EXISTS (
+                """ + OpenAssignment + ")))", ("learner", learnerId), ("exam", examId), ("mode", mode));
             if (await active.ExecuteScalarAsync(cancellationToken) is long openId) return await StateAsync(openId);
 
             await using var exam = Command("""
                 SELECT (SELECT count(DISTINCT section_code) FROM exam_question eq WHERE eq.exam_id = e.exam_id)
-                FROM exam e WHERE e.exam_id = @exam AND e.exam_type IN ('FULL', 'SHORT')
-                  AND (e.status = 'PUBLISHED' OR (e.status = 'HIDDEN' AND @mode = 'MOCK' AND EXISTS (
-                       SELECT 1 FROM assignment a
-                       JOIN class_member m ON m.classroom_id = a.classroom_id AND m.learner_id = @learner
-                       JOIN submission s ON s.assignment_id = a.assignment_id AND s.learner_id = @learner
-                       WHERE a.exam_id = e.exam_id AND a.assignment_type = 'EXAM' AND a.status = 'OPEN'
-                         AND m.status = 'ACTIVE' AND s.status IN ('NOT_STARTED', 'IN_PROGRESS')
-                       ORDER BY a.assignment_id
-                       LIMIT 1 FOR SHARE OF a, m
+                FROM exam e WHERE e.exam_id = @exam
+                  AND ((e.exam_type IN ('FULL', 'SHORT') AND e.status = 'PUBLISHED')
+                    OR (@mode = 'MOCK' AND (e.status = 'HIDDEN' OR e.exam_type = 'GENERATED') AND EXISTS (
+                """ + OpenAssignment + """
                   )))
                 FOR SHARE OF e
                 """, ("exam", examId), ("learner", learnerId), ("mode", mode));
@@ -306,7 +316,7 @@ internal sealed class PostgresExamAttempts(string? connectionString) : IExamAtte
                     FROM public.assignment a
                     JOIN public.class_member m ON m.classroom_id=a.classroom_id AND m.learner_id=@learner
                     JOIN public.submission s ON s.assignment_id=a.assignment_id AND s.learner_id=@learner
-                    WHERE a.exam_id=@exam AND a.assignment_type='EXAM' AND a.status='OPEN'
+                    WHERE a.exam_id=@exam AND a.assignment_type IN ('EXAM', 'GENERATED_EXAM') AND a.status='OPEN'
                       AND m.status='ACTIVE' AND a.assigned_at < @started
                       AND s.status IN ('NOT_STARTED','IN_PROGRESS')
                     ORDER BY a.assignment_id

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  decideTeacherApplication, getOwnTeacherApplication, getTeacherApplicationForReview,
-  listTeacherApplicationsForReview, submitTeacherApplication, withdrawTeacherApplication,
+  changeTeacherStatus, decideTeacherApplication, getOwnTeacherApplication, getTeacherApplicationForReview,
+  listManagedTeachers, listTeacherApplicationsForReview, submitTeacherApplication, withdrawTeacherApplication,
 } from '../api/teacherApplicationsApi.js'
 
 const idle = { busy: false, error: null, notice: '' }
@@ -50,7 +50,10 @@ function useApplicationMutation() {
     }
   }
 
-  return { mutation, run }
+  return {
+    mutation, run,
+    clear: () => { if (!pending.current) setMutation(idle) },
+  }
 }
 
 export function useOwnTeacherApplication() {
@@ -94,4 +97,32 @@ export function useTeacherApplicationReview() {
   }
 
   return { id, select, pending, detail, mutation, decide }
+}
+
+export function useTeacherManagement() {
+  const [selectedId, setSelectedId] = useState('')
+  const list = useApplicationQuery(listManagedTeachers, null)
+  const { mutation, run, clear } = useApplicationMutation()
+  const selected = list.data?.find((teacher) => teacher.id === selectedId)
+
+  function select(id) {
+    clear()
+    setSelectedId(id)
+  }
+
+  function change(event) {
+    event.preventDefault()
+    if (!selected) return
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim() || null
+    const suspend = selected.status === 'APPROVED'
+    return run(() => changeTeacherStatus(selected.id, suspend ? 'SUSPEND' : 'RESTORE', reason), (updated) => {
+      list.replace(list.data.map((teacher) => teacher.id !== selectedId ? teacher : {
+        ...teacher, status: updated.status, decided_at: updated.decided_at, decision_reason: updated.decision_reason,
+      }))
+      setSelectedId('')
+    }, suspend ? 'Đã tạm ngưng giáo viên và lưu trữ các lớp đang hoạt động.'
+      : 'Đã khôi phục quyền giáo viên. Các lớp vẫn ở trạng thái lưu trữ.')
+  }
+
+  return { list, mutation, selected, select, change }
 }
