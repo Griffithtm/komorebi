@@ -11,8 +11,8 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
         {
             await using var cmd = Command(c, null, """
                 SELECT q.question_id FROM question q WHERE q.grammar_version_id IS NULL
-                  AND (@level IS NULL OR q.level_code=@level) AND (@section IS NULL OR q.section_code=@section)
-                  AND (@group IS NULL OR q.question_group_id=@group)
+                  AND (CAST(@level AS text) IS NULL OR q.level_code=@level) AND (CAST(@section AS text) IS NULL OR q.section_code=@section)
+                  AND (CAST(@group AS bigint) IS NULL OR q.question_group_id=@group)
                   AND (@hidden OR q.taken_down_at IS NULL AND NOT EXISTS (
                     SELECT 1 FROM question_group hidden_group
                     WHERE hidden_group.question_group_id=q.question_group_id AND hidden_group.taken_down_at IS NOT NULL))
@@ -84,7 +84,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     },ct);
 
     public Task<IReadOnlyList<QuestionGroup>> ListGroupsAsync(string? level,string? section,bool includeHidden,CancellationToken ct)=>UseAsync(async c=>{
-        await using var cmd=Command(c,null,"SELECT question_group_id FROM question_group WHERE (@level IS NULL OR level_code=@level) AND (@section IS NULL OR section_code=@section) AND (@hidden OR taken_down_at IS NULL) ORDER BY created_at DESC,question_group_id DESC",
+        await using var cmd=Command(c,null,"SELECT question_group_id FROM question_group WHERE (CAST(@level AS text) IS NULL OR level_code=@level) AND (CAST(@section AS text) IS NULL OR section_code=@section) AND (@hidden OR taken_down_at IS NULL) ORDER BY created_at DESC,question_group_id DESC",
             ("level",level),("section",section),("hidden",includeHidden));
         var ids=new List<long>();await using var r=await cmd.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))ids.Add(r.GetInt64(0));await r.CloseAsync();
         var result=new List<QuestionGroup>();foreach(var id in ids){var g=await ReadGroupAsync(c,null,id,ct);if(g is not null)result.Add(g);}return (IReadOnlyList<QuestionGroup>)result;
@@ -135,7 +135,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     },ct);
 
     public Task<IReadOnlyList<ExamDraft>> ListExamsAsync(string? level,string? examType,string? status,CancellationToken ct)=>UseAsync(async c=>{
-        await using var cmd=Command(c,null,"SELECT exam_id FROM exam WHERE exam_type<> 'GENERATED' AND (@level IS NULL OR level_code=@level) AND (@type IS NULL OR exam_type=@type) AND (@status IS NULL OR status=@status) ORDER BY created_at DESC,exam_id DESC",
+        await using var cmd=Command(c,null,"SELECT exam_id FROM exam WHERE exam_type<> 'GENERATED' AND (CAST(@level AS text) IS NULL OR level_code=@level) AND (CAST(@type AS text) IS NULL OR exam_type=@type) AND (CAST(@status AS text) IS NULL OR status=@status) ORDER BY created_at DESC,exam_id DESC",
             ("level",level),("type",examType),("status",status));
         var ids=new List<long>();await using var r=await cmd.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))ids.Add(r.GetInt64(0));await r.CloseAsync();
         var result=new List<ExamDraft>();foreach(var id in ids){var e=await ReadExamAsync(c,null,id,ct);if(e is not null)result.Add(e);}return (IReadOnlyList<ExamDraft>)result;

@@ -161,7 +161,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                    q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
                    g.question_group_id, g.level_code, g.section_code, g.passage, g.audio_key, g.image_key,
                    g.source, g.source_note, g.taken_down_at, g.take_down_reason,
-                   o.option_no, o.content, o.is_correct
+                   o.option_no, o.content, o.is_correct, q.explanation
             FROM {from}
             LEFT JOIN question_group g ON g.question_group_id = q.question_group_id
             LEFT JOIN question_option o ON o.question_id = q.question_id
@@ -183,7 +183,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                 questions.Add(new ModerationQuestion(ToId(current), ReadText(reader, 1), ReadText(reader, 2),
                     reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
                     ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
-                    ReadText(reader, 10), group, options));
+                    ReadText(reader, 10), group, options, ReadText(reader, 24)));
             }
             if (!reader.IsDBNull(21)) options.Add(new ModerationOption(reader.GetInt16(21), reader.GetString(22), reader.GetBoolean(23)));
         }
@@ -207,7 +207,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                    q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
                    g.question_group_id, g.level_code, g.section_code, g.passage, g.audio_key, g.image_key,
                    g.source, g.source_note, g.taken_down_at, g.take_down_reason,
-                   o.option_no, o.content, o.is_correct
+                   o.option_no, o.content, o.is_correct, q.explanation
             FROM question q
             LEFT JOIN question_group g ON g.question_group_id = q.question_group_id
             LEFT JOIN question_option o ON o.question_id = q.question_id
@@ -227,7 +227,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                 question = new ModerationQuestion(ToId(id), ReadText(reader, 1), ReadText(reader, 2),
                     reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
                     ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
-                    ReadText(reader, 10), group, options);
+                    ReadText(reader, 10), group, options, ReadText(reader, 24));
             }
             if (!reader.IsDBNull(21)) options.Add(new ModerationOption(reader.GetInt16(21), reader.GetString(22), reader.GetBoolean(23)));
         } while (await reader.ReadAsync(cancellationToken));
@@ -256,7 +256,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
         await using var command = Command(connection, transaction, """
             SELECT q.question_id, q.level_code, q.section_code, q.question_type, q.prompt, q.source, q.source_note,
                    q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
-                   o.option_no, o.content, o.is_correct
+                   o.option_no, o.content, o.is_correct, q.explanation
             FROM question q
             LEFT JOIN question_option o ON o.question_id = q.question_id
             WHERE q.question_group_id = @id
@@ -277,7 +277,7 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                 questions.Add(new ModerationQuestion(ToId(current), ReadText(reader, 1), ReadText(reader, 2),
                     reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
                     ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
-                    ReadText(reader, 10), null, options));
+                    ReadText(reader, 10), null, options, ReadText(reader, 14)));
             }
             if (!reader.IsDBNull(11)) options.Add(new ModerationOption(reader.GetInt16(11), reader.GetString(12), reader.GetBoolean(13)));
         }

@@ -28,7 +28,7 @@ public sealed record ModerationDetail(
 public sealed record ModerationQuestion(
     string Id, string? Level, string? Section, string Type, string Prompt, string? Source, string? SourceNote,
     string? AudioKey, string? ImageKey, DateTime? TakenDownAt, string? TakeDownReason,
-    ModerationGroup? Group, IReadOnlyList<ModerationOption> Options);
+    ModerationGroup? Group, IReadOnlyList<ModerationOption> Options, string? Explanation);
 public sealed record ModerationGroup(
     string Id, string Level, string Section, string? Passage, string? AudioKey, string? ImageKey,
     string Source, string? SourceNote, DateTime? TakenDownAt, string? TakeDownReason);
