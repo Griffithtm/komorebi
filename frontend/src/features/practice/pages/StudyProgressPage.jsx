@@ -35,6 +35,7 @@ function Summary({ data, href }) {
     </section>
     <section className={styles.panel}>
       <h2>Mức thuộc theo cấp</h2>
+      <p className={styles.muted}>Đã thuộc là mức 4–5. Mức 1–3 và lượt Tô chưa tăng phần trăm; đạt trước hạn ôn giữ nguyên mức. Phần trăm cấp N5/N4 tính Kanji và từ vựng, không tính Kana/ngữ pháp.</p>
       {levelScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu cấp học.</p>}
       {levelScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key

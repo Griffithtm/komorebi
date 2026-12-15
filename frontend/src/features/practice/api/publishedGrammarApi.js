@@ -2,18 +2,28 @@ import { httpClient } from '../../../shared/api/httpClient.js'
 
 const validId = (value) => typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value)
 const validOption = (value) => Number.isInteger(value) && value >= 1 && value <= 4
+const nullableText = (value) => value === null || typeof value === 'string'
+const validPoint = (point) => validId(point?.id) && typeof point.point_code === 'string' &&
+  typeof point.title === 'string' && ['N5', 'N4'].includes(point.level) &&
+  Number.isInteger(point.lesson_no) && point.lesson_no >= 1 && typeof point.reviewed === 'boolean'
 
 export async function listPublishedGrammar({ level, status, signal }) {
   const query = new URLSearchParams({ level })
   if (status) query.set('status', status)
   const result = await httpClient('/api/v1/grammar?' + query, { signal })
-  if (!Array.isArray(result?.items)) throw new Error('Máy chủ trả danh sách ngữ pháp không hợp lệ.')
+  if (!Array.isArray(result?.items) || !result.items.every(validPoint))
+    throw new Error('Máy chủ trả danh sách ngữ pháp không hợp lệ.')
   return result.items
 }
 
 export async function getPublishedGrammar({ id, signal }) {
   const detail = await httpClient('/api/v1/grammar/' + encodeURIComponent(id), { signal })
-  if (detail?.id !== id || !Array.isArray(detail.examples))
+  if (!validPoint(detail) || detail.id !== id || !Number.isInteger(detail.version_no) || detail.version_no < 1 ||
+    typeof detail.structure !== 'string' || typeof detail.explanation !== 'string' ||
+    !['SELF', 'AI_ASSISTED', 'REFERENCE'].includes(detail.source) || !nullableText(detail.source_note) ||
+    !Array.isArray(detail.examples) || detail.examples.some((example) => !validId(example?.id) ||
+      typeof example.sentence_ja !== 'string' || !nullableText(example.meaning_vi) ||
+      !['SELF', 'AI_ASSISTED', 'TATOEBA'].includes(example.source) || !nullableText(example.source_ref)))
     throw new Error('Máy chủ trả điểm ngữ pháp không hợp lệ.')
   return detail
 }

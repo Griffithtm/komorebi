@@ -4,12 +4,13 @@ import { getPublishedGrammar, listPublishedGrammar } from '../api/publishedGramm
 export function usePublishedGrammar() {
   const [query] = useState(() => new URLSearchParams(globalThis.location?.search ?? ''))
   const [level, setLevel] = useState(() => query.get('level') === 'N4' ? 'N4' : 'N5')
-  const [status, setStatus] = useState(() => query.get('status') === 'DUE' ? 'DUE' : '')
+  const [status, setStatus] = useState(() => ['DUE', 'MASTERED'].includes(query.get('status')) ? query.get('status') : '')
   const [selection, select] = useState(() => query.get('item') ?? '')
   const [selectedPoint, setSelectedPoint] = useState(null)
   const list = useGrammarRequest(level, listPublishedGrammar, 'level', status, true)
-  const selected = selection ? list.data?.find((point) => point.id === selection) ?? selectedPoint : null
-  const detail = useGrammarRequest(selected?.id, getPublishedGrammar, 'id')
+  // A due item may leave the filtered list before a saved review link is opened.
+  const detail = useGrammarRequest(selection, getPublishedGrammar, 'id')
+  const selected = selection ? list.data?.find((point) => point.id === selection) ?? selectedPoint ?? detail.data : null
 
   useEffect(() => {
     if (!selection) {
@@ -40,7 +41,7 @@ export function usePublishedGrammar() {
     list.retry()
   }
 
-  return { level, status, list, detail, selected, changeSelection, changeLevel, changeStatus }
+  return { level, status, list, detail, selected, selection, changeSelection, changeLevel, changeStatus }
 }
 
 function useGrammarRequest(value, request, field, status = '', keepPrevious = false) {
@@ -62,7 +63,12 @@ function useGrammarRequest(value, request, field, status = '', keepPrevious = fa
       },
       (error) => { if (!signal.aborted) setOutcome({ key, error }) },
     )
-    return () => controller.abort()
+    const refresh = (event) => { if (event.persisted) setRevision((count) => count + 1) }
+    globalThis.addEventListener?.('pageshow', refresh)
+    return () => {
+      controller.abort()
+      globalThis.removeEventListener?.('pageshow', refresh)
+    }
   }, [field, key, request, status, value])
 
   const result = outcome?.key === key ? outcome : null
