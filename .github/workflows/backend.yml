@@ -2,10 +2,10 @@ name: backend
 
 on:
   pull_request:
-    paths: ["backend/**", "db/migration/V*.sql", "docs/api/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "db/migration/V*.sql", "db/roles.sql", "docs/api/**", ".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["backend/**", "db/migration/V*.sql", "docs/api/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "db/migration/V*.sql", "db/roles.sql", "docs/api/**", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read
@@ -18,15 +18,17 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: bf02_test
-          POSTGRES_DB: postgres
+          POSTGRES_DB: komorebi_test
           # Disposable CI test service; no production data or stored credentials.
           POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ["5432:5432"]
+        ports: ["127.0.0.1:5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U bf02_test -d postgres"
+          --health-cmd "pg_isready -U bf02_test -d komorebi_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       KOMOREBI_TEST_ADMIN: Host=127.0.0.1;Port=5432;Database=postgres;Username=bf02_test;Pooling=false
+      KOMOREBI_TEST_DB: Host=127.0.0.1;Port=5432;Database=komorebi_test;Username=jlpt_app;Pooling=false
+      KOMOREBI_TEST_ADMIN_DB: Host=127.0.0.1;Port=5432;Database=komorebi_test;Username=bf02_test;Pooling=false
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,4 +36,14 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
+      - name: Prepare database for account and dictionary integration tests
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: bf02_test
+          PGDATABASE: komorebi_test
+        run: |
+          for migration in db/migration/V*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f db/roles.sql
       - run: dotnet test backend/Komorebi.sln --configuration Release --verbosity minimal -p:UseAppHost=false
