@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
   cancelDeletion, changePassword, deleteAvatar, exportAccountData, getAccount,
-  login, loginGoogle, logout, register, requestDeletion, updateAccount, uploadAvatar,
+  login, loginGoogle, logout, register, requestDeletion, resendVerificationOtp,
+  updateAccount, uploadAvatar, verifyEmailOtp,
 } from '../api/accountApi.js'
 import { dashboardHref } from './routes.js'
 
@@ -30,6 +31,7 @@ export function useLiveAccount(screen, href) {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [reload, setReload] = useState(0)
   const [pendingDeletion, setPendingDeletion] = useState(null)
+  const [verificationEmail, setVerificationEmail] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [avatarError, setAvatarError] = useState('')
 
@@ -70,6 +72,9 @@ export function useLiveAccount(screen, href) {
           requestedAt: error.deletion_requested_at ?? new Date().toISOString(),
           message: error.message,
         })
+      } else if (error?.error_code === 'EMAIL_NOT_VERIFIED' && error.verificationEmail) {
+        setVerificationEmail(error.verificationEmail)
+        setFailure(error)
       } else {
         setFailure(error)
       }
@@ -85,14 +90,21 @@ export function useLiveAccount(screen, href) {
     const fields = Object.fromEntries(data)
     perform(async () => {
       if (screen === 'register') {
-        await register(fields)
-        globalThis.location.assign(href('account', 'login', 'guest') + '?registered=1')
+        const res = await register(fields)
+        if (res?.email_verification_required) {
+          setVerificationEmail(fields.email)
+          setSuccess(res.message || 'Kiểm tra email để lấy mã xác nhận 6 số.')
+        } else {
+          globalThis.location.assign(href('account', 'login', 'guest') + '?registered=1')
+        }
       } else if (screen === 'login') {
         try {
           navigate(await login(fields))
         } catch (error) {
           if (error?.error_code === 'ACCOUNT_PENDING_DELETION') {
             error.credentials = { email: fields.email, password: fields.password }
+          } else if (error?.error_code === 'EMAIL_NOT_VERIFIED') {
+            error.verificationEmail = fields.email
           }
           throw error
         }
@@ -136,6 +148,22 @@ export function useLiveAccount(screen, href) {
         }
         throw error
       }
+    })
+  }
+
+  function submitEmailOtp(event) {
+    event.preventDefault()
+    const otp = String(new FormData(event.currentTarget).get('otp') ?? '').trim()
+    return perform(async () => {
+      await verifyEmailOtp(verificationEmail, otp)
+      globalThis.location.assign(href('account', 'login', 'guest') + '?verified=1')
+    })
+  }
+
+  function resendEmailOtp() {
+    return perform(async () => {
+      const res = await resendVerificationOtp(verificationEmail)
+      setSuccess(res?.message || 'Đã gửi lại mã xác nhận 6 số vào email của bạn.')
     })
   }
 
@@ -197,9 +225,10 @@ export function useLiveAccount(screen, href) {
 
   return {
     result, failure, success, pending, passwordVisible, pendingDeletion,
-    confirmDeleteOpen, avatarError,
-    submit, refresh, navigate, signInGoogle, restorePendingAccount,
+    verificationEmail, confirmDeleteOpen, avatarError,
+    submit, submitEmailOtp, resendEmailOtp, refresh, navigate, signInGoogle, restorePendingAccount,
     selectAvatar, removeAvatar, exportJson, confirmDeletion,
+    dismissVerification: () => { setVerificationEmail(''); setFailure(null); setSuccess('') },
     dismissPendingDeletion: () => setPendingDeletion(null),
     openDeleteDialog: () => setConfirmDeleteOpen(true),
     closeDeleteDialog: () => setConfirmDeleteOpen(false),
