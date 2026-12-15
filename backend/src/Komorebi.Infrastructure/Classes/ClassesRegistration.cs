@@ -10,6 +10,8 @@ public static class ClassesRegistration
         return services.AddScoped<IClassroomStore>(_ => new PostgresClassroomStore(connectionString))
             .AddScoped<ITeacherApplicationStore>(_ => new PostgresTeacherApplicationStore(connectionString))
             .AddScoped<IAssignmentStore>(_ => new PostgresAssignmentStore(connectionString))
+            .AddScoped<IClassActivityStore>(sp => new PostgresClassActivityStore(connectionString,
+                sp.GetRequiredService<Komorebi.Application.Accounts.INotificationWriter>()))
             .AddScoped<IGradebookStore>(_ => new PostgresGradebookStore(connectionString));
     }
 }

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
 import { applicationStatus, formatDeadline } from '../model/classView.js'
 import { useOwnTeacherApplication, useTeacherApplicationReview, useTeacherManagement } from '../model/useTeacherApplications.js'
+import { ClassReport, ToggleReport } from '../components/ClassReport.jsx'
+import { ProfileVisibility } from '../components/ClassActions.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 function RequestError({ error, retry, href }) {
@@ -63,7 +65,7 @@ function MutationFeedback({ mutation }) {
 }
 
 export function OwnTeacherApplicationPage({ href }) {
-  const { data: latest, loading, error, refresh, submit, withdraw, mutation } = useOwnTeacherApplication()
+  const { data: latest, loading, error, refresh, replace, submit, withdraw, mutation } = useOwnTeacherApplication()
   if (loading) return <AsyncState state="loading" title="Đang tải đơn giáo viên…" />
   if (error) return <RequestError error={error} retry={refresh} href={href} />
   const canSubmit = !latest || latest.status === 'REJECTED' || latest.status === 'WITHDRAWN'
@@ -78,6 +80,8 @@ export function OwnTeacherApplicationPage({ href }) {
       </div>}
       {latest.status === 'APPROVED' && <a className={styles.link} href={href('classes', 'dashboard', 'teacher')}>Đến trang giảng dạy</a>}
     </section>}
+    {latest?.status === 'APPROVED' && <ProfileVisibility application={latest} update={replace} />}
+    {latest && <ToggleReport key={latest.id + latest.status} report="applicationHistory" />}
     {canSubmit && <ApplicationForm key={latest?.id} previous={latest} submit={submit} busy={mutation.busy} />}
   </>
 }
@@ -190,6 +194,7 @@ export function ManageTeachersPage({ href }) {
         : 'Giáo viên sẽ lấy lại quyền giảng dạy. Giáo viên tự khôi phục từng lớp khi cần.'}>
       <form className={styles.form} onSubmit={change}>
         <p><strong>{selected.full_name}</strong></p>
+        {suspend && <ClassReport report="suspensionImpact" firstId={selected.id} />}
         <MutationFeedback mutation={mutation} />
         <label className={styles.longField}>{suspend ? 'Lý do tạm ngưng' : 'Lý do khôi phục (tùy chọn)'}
           <textarea name="reason" rows={4} maxLength={1000} required={suspend} disabled={mutation.busy} />

@@ -26,3 +26,7 @@ Nguồn nghiệp vụ là [requirement v1.3](../../docs/requirements/requirement
 ## Phụ thuộc
 
 Bộ chữ cần BF-02 ghi lượt viết được chấm và xác thực trong `practice_attempt`. Tiến độ luyện viết lưu trong trình duyệt chưa đủ để chốt điểm lớp. FR-710 là email tùy chọn. Trạng thái gửi email và chạy nhắc hạn cần được xác định trước khi triển khai ở môi trường dùng chung.
+
+## Mở rộng hoạt động lớp học
+
+Người dạy cần biết ai thiếu bài, ai cần phản hồi và kết quả từng phần của lớp. Học viên cần lịch hạn và phiếu kết quả riêng. Quản trị viên cần biết phạm vi ảnh hưởng trước khi tạm ngưng. Xem [T28–T52 và tiêu chí nghiệm thu](transactions.md) cùng [hợp đồng API](../../docs/api/bf05-class-activity.openapi.yaml). Đây là phần bổ sung để nhóm xem xét, tách khỏi bản v1.3 đóng băng.

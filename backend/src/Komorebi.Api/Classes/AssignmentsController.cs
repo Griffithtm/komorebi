@@ -109,7 +109,7 @@ public sealed class AssignmentsController(IAssignmentStore assignments, ILogger<
         long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0
             ? value : throw Invalid("Mã bài giao, lớp hoặc nội dung không hợp lệ.");
 
-    private static DateTime ReadDeadline(string? dueAt)
+    internal static DateTime ReadDeadline(string? dueAt)
     {
         if (dueAt is { Length: >= 20 } && (dueAt.EndsWith('Z') || (dueAt[^6] is '+' or '-' && dueAt[^3] == ':')) &&
             DateTimeOffset.TryParseExact(dueAt, TimestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))

@@ -1,0 +1,582 @@
+openapi: 3.0.3
+info:
+  title: Komorebi BF-05 · Hoạt động lớp học
+  version: 0.1.0
+  description: |
+    Mở rộng cục bộ T28–T52. Thời gian dùng UTC. ID là chuỗi số dương nằm trong Int64.
+    Báo cáo giới hạn theo phiên. Tài nguyên ngoài phạm vi đọc cho danh sách rỗng.
+    Nhắc trong ứng dụng khi còn từ trên 0 đến 24 giờ, tối đa một lần cho mỗi người, bài và hạn.
+    Gia hạn và nhận xét nhóm cùng thành công hoặc cùng bị hủy.
+security:
+  - session: []
+paths:
+  /api/v1/classes/teacher-applications/history:
+    get:
+      operationId: applicationHistory
+      summary: 'Learner · Lịch sử đơn của tôi'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ApplicationHistoryRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/teacher-applications/history/{application_id}:
+    get:
+      operationId: applicationRecord
+      summary: 'Learner · Hồ sơ của một lần nộp'
+      parameters:
+        - { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ApplicationRecordRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/teaching/public-profile:
+    get:
+      operationId: publicProfile
+      summary: 'Teacher · Xem hồ sơ của mình như khách truy cập'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/PublicProfileRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/teaching/visibility:
+    patch:
+      operationId: updateVisibility
+      summary: 'Teacher · Chọn thông tin công khai của hồ sơ đã duyệt'
+      parameters:
+        - { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateVisibilityInput' }
+      responses:
+        '200':
+          description: Số dòng đã ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeCount' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/admin/teachers/{application_id}/impact:
+    get:
+      operationId: suspensionImpact
+      summary: 'Admin · Số lớp, học viên và bài bị ảnh hưởng khi tạm ngưng'
+      parameters:
+        - { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SuspensionImpactRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/archive-impact:
+    get:
+      operationId: archiveImpact
+      summary: 'Teacher · Các bài sẽ đóng và số lượt còn thiếu khi lưu trữ'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ArchiveImpactRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/members/{learner_id}/results:
+    get:
+      operationId: memberResults
+      summary: 'Teacher · Sổ kết quả của một học viên trong lớp'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: learner_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/MemberResultsRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my/{class_id}/summary:
+    get:
+      operationId: classSummary
+      summary: 'Learner · Thông tin giáo viên và tiến độ của tôi trong lớp'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ClassSummaryRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/teaching/comparison:
+    get:
+      operationId: compareClasses
+      summary: 'Teacher · So sánh tỷ lệ nộp và sĩ số giữa các lớp'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/CompareClassesRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/assignments:
+    get:
+      operationId: assignmentResults
+      summary: 'Teacher · Mức hoàn thành và số lượt bỏ lỡ theo bài'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AssignmentResultsRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/follow-up:
+    get:
+      operationId: followUp
+      summary: 'Teacher · Học viên cần hỗ trợ do quá hạn hoặc bỏ lỡ'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/FollowUpRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/weeks:
+    get:
+      operationId: weeklyActivity
+      summary: 'Teacher · Nhịp nộp bài theo tuần Việt Nam'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/WeeklyActivityRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/exams:
+    get:
+      operationId: examBreakdown
+      summary: 'Teacher · Điểm trung bình hai phần của từng đề đã nộp'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ExamBreakdownRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/feedback:
+    get:
+      operationId: commentLog
+      summary: 'Teacher · Tra cứu nhận xét hiện có của cả lớp'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/CommentLogRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/unavailable-content:
+    get:
+      operationId: contentWarnings
+      summary: 'Teacher · Bài đang mở dùng đề bị gỡ hoặc điểm ngữ pháp bị ẩn'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ContentWarningsRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/assignments/{assignment_id}/reminders:
+    get:
+      operationId: reminderAudience
+      summary: 'Teacher · Danh sách học viên sắp đến hạn và tình trạng nhắc'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: assignment_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ReminderAudienceRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+    post:
+      operationId: sendReminders
+      summary: 'Teacher · Nhắc trong ứng dụng cho người chưa nộp trong 24 giờ cuối'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: assignment_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200':
+          description: Số dòng đã ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeCount' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/assignments/{assignment_id}/feedback:
+    patch:
+      operationId: groupFeedback
+      summary: 'Teacher · Nhận xét chung cho nhóm đã nộp chưa có nhận xét'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: assignment_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GroupFeedbackInput' }
+      responses:
+        '200':
+          description: Số dòng đã ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeCount' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/deadlines:
+    patch:
+      operationId: extendDeadlines
+      summary: 'Teacher · Gia hạn các bài đã chọn đến một mốc mới'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: X-Komorebi-Request, in: header, required: true, schema: { type: string, enum: ['1'] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtendDeadlinesInput' }
+      responses:
+        '200':
+          description: Số dòng đã ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeCount' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my-assignments/calendar:
+    get:
+      operationId: deadlineCalendar
+      summary: 'Learner · Số bài còn phải làm theo ngày hết hạn Việt Nam'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/DeadlineCalendarRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my-assignments/feedback:
+    get:
+      operationId: myFeedback
+      summary: 'Learner · Nhận xét của các giáo viên cho tôi'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/MyFeedbackRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my-assignments/exam-results:
+    get:
+      operationId: myExamResults
+      summary: 'Learner · Phiếu điểm từng phần các đề được giao'
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/MyExamResultsRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my-assignments/{assignment_id}/grammar:
+    get:
+      operationId: grammarChecklist
+      summary: 'Learner · Điểm ngữ pháp đã đạt và còn thiếu sau khi giao'
+      parameters:
+        - { name: assignment_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GrammarChecklistRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/my-assignments/{assignment_id}/receipt:
+    get:
+      operationId: submissionReceipt
+      summary: 'Learner · Phiếu xác nhận bài làm và phản hồi của tôi'
+      parameters:
+        - { name: assignment_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SubmissionReceiptRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/classes/{class_id}/reports/members:
+    get:
+      operationId: memberOverview
+      summary: 'Teacher · Tổng hợp tỷ lệ hoàn thành theo học viên đang học'
+      parameters:
+        - { name: class_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Các dòng được phép đọc, có thể rỗng
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/MemberOverviewRow' } } } }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: komorebi_session }
+  responses:
+    Failure:
+      description: '400 INVALID_CLASS_ACTIVITY_INPUT, INVALID_ASSIGNMENT_DEADLINE, INVALID_INPUT, INVALID_REQUEST_ORIGIN. 401 AUTHENTICATION_REQUIRED. 403 FORBIDDEN. 404 CLASS_ACTIVITY_NOT_FOUND. 409 CLASS_ACTIVITY_CONFLICT. 503 CLASS_ACTIVITY_UNAVAILABLE hoặc DATABASE_UNAVAILABLE.'
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error_code, message, request_id]
+            properties:
+              error_code: { type: string }
+              message: { type: string }
+              request_id: { type: string }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+    ChangeCount:
+      type: object
+      required: [affected]
+      properties:
+        affected: { type: integer }
+    ApplicationHistoryRow:
+      type: object
+      required: [application_id, status, submitted_at, specialty]
+      properties:
+        application_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        status: { type: string }
+        submitted_at: { type: string, format: date-time }
+        specialty: { type: string }
+    ApplicationRecordRow:
+      type: object
+      required: [application_id, status, specialty, region, experience, certificate, contact_channel, decision_reason, submitted_at, decided_at]
+      properties:
+        application_id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        status: { type: string }
+        specialty: { type: string }
+        region: { type: string }
+        experience: { type: string }
+        certificate: { type: string, nullable: true }
+        contact_channel: { type: string }
+        decision_reason: { type: string, nullable: true }
+        submitted_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time, nullable: true }
+    PublicProfileRow:
+      type: object
+      required: [full_name, specialty, region, experience, certificate, contact_channel]
+      properties:
+        full_name: { type: string }
+        specialty: { type: string }
+        region: { type: string }
+        experience: { type: string, nullable: true }
+        certificate: { type: string, nullable: true }
+        contact_channel: { type: string, nullable: true }
+    UpdateVisibilityInput:
+      type: object
+      required: [is_experience_public, is_certificate_public, is_contact_public]
+      properties:
+        is_experience_public: { type: boolean }
+        is_certificate_public: { type: boolean }
+        is_contact_public: { type: boolean }
+    SuspensionImpactRow:
+      type: object
+      required: [classes, learners, assignments, unfinished]
+      properties:
+        classes: { type: integer }
+        learners: { type: integer }
+        assignments: { type: integer }
+        unfinished: { type: integer }
+    ArchiveImpactRow:
+      type: object
+      required: [title, due_at, unfinished]
+      properties:
+        title: { type: string }
+        due_at: { type: string, format: date-time }
+        unfinished: { type: integer }
+    MemberResultsRow:
+      type: object
+      required: [title, status, due_at, submitted_at, is_late, score, comment]
+      properties:
+        title: { type: string }
+        status: { type: string }
+        due_at: { type: string, format: date-time }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        is_late: { type: boolean }
+        score: { type: integer, nullable: true }
+        comment: { type: string, nullable: true }
+    ClassSummaryRow:
+      type: object
+      required: [teacher, joined_at, total, submitted, late, missed, unfinished]
+      properties:
+        teacher: { type: string }
+        joined_at: { type: string, format: date-time }
+        total: { type: integer }
+        submitted: { type: integer }
+        late: { type: integer }
+        missed: { type: integer }
+        unfinished: { type: integer }
+    CompareClassesRow:
+      type: object
+      required: [class_name, active_members, total, submitted, on_time]
+      properties:
+        class_name: { type: string }
+        active_members: { type: integer }
+        total: { type: integer }
+        submitted: { type: integer }
+        on_time: { type: integer }
+    AssignmentResultsRow:
+      type: object
+      required: [title, due_at, total, submitted, late, missed]
+      properties:
+        title: { type: string }
+        due_at: { type: string, format: date-time }
+        total: { type: integer }
+        submitted: { type: integer }
+        late: { type: integer }
+        missed: { type: integer }
+    FollowUpRow:
+      type: object
+      required: [learner_name, overdue, missed, oldest_due]
+      properties:
+        learner_name: { type: string }
+        overdue: { type: integer }
+        missed: { type: integer }
+        oldest_due: { type: string, format: date-time }
+    WeeklyActivityRow:
+      type: object
+      required: [week, submitted, learners, late]
+      properties:
+        week: { type: string, format: date }
+        submitted: { type: integer }
+        learners: { type: integer }
+        late: { type: integer }
+    ExamBreakdownRow:
+      type: object
+      required: [title, level, attempts, language, listening, passed, provisional]
+      properties:
+        title: { type: string }
+        level: { type: string }
+        attempts: { type: integer }
+        language: { type: number }
+        listening: { type: number }
+        passed: { type: integer }
+        provisional: { type: boolean }
+    CommentLogRow:
+      type: object
+      required: [learner_name, title, comment, commented_at]
+      properties:
+        learner_name: { type: string }
+        title: { type: string }
+        comment: { type: string }
+        commented_at: { type: string, format: date-time }
+    ContentWarningsRow:
+      type: object
+      required: [title, item, kind]
+      properties:
+        title: { type: string }
+        item: { type: string }
+        kind: { type: string }
+    ReminderAudienceRow:
+      type: object
+      required: [learner_name, due_at, reminded]
+      properties:
+        learner_name: { type: string }
+        due_at: { type: string, format: date-time }
+        reminded: { type: boolean }
+    GroupFeedbackInput:
+      type: object
+      required: [learner_ids, comment]
+      properties:
+        learner_ids: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+    ExtendDeadlinesInput:
+      type: object
+      required: [assignment_ids, due_at]
+      properties:
+        assignment_ids: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+        due_at: { type: string, format: date-time }
+    DeadlineCalendarRow:
+      type: object
+      required: [day, unfinished, overdue, next_title]
+      properties:
+        day: { type: string, format: date }
+        unfinished: { type: integer }
+        overdue: { type: integer }
+        next_title: { type: string }
+    MyFeedbackRow:
+      type: object
+      required: [class_name, title, comment, commented_at]
+      properties:
+        class_name: { type: string }
+        title: { type: string }
+        comment: { type: string }
+        commented_at: { type: string, format: date-time }
+    MyExamResultsRow:
+      type: object
+      required: [class_name, title, level, language, listening, total, passed, provisional]
+      properties:
+        class_name: { type: string }
+        title: { type: string }
+        level: { type: string }
+        language: { type: integer }
+        listening: { type: integer }
+        total: { type: integer }
+        passed: { type: boolean }
+        provisional: { type: boolean }
+    GrammarChecklistRow:
+      type: object
+      required: [item, passed]
+      properties:
+        item: { type: string }
+        passed: { type: boolean }
+    SubmissionReceiptRow:
+      type: object
+      required: [class_name, title, status, assigned_at, due_at, started_at, submitted_at, is_late, comment, commented_at]
+      properties:
+        class_name: { type: string }
+        title: { type: string }
+        status: { type: string }
+        assigned_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        is_late: { type: boolean }
+        comment: { type: string, nullable: true }
+        commented_at: { type: string, format: date-time, nullable: true }
+    MemberOverviewRow:
+      type: object
+      required: [learner_name, total, submitted, late, missed, average_score]
+      properties:
+        learner_name: { type: string }
+        total: { type: integer }
+        submitted: { type: integer }
+        late: { type: integer }
+        missed: { type: integer }
+        average_score: { type: number, nullable: true }

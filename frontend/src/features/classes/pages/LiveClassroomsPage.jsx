@@ -2,6 +2,8 @@ import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../s
 import { useState } from 'react'
 import { useLiveClassrooms } from '../model/useLiveClassrooms.js'
 import { ClassMembersPanel } from './ClassMembersPanel.jsx'
+import { ClassReport, ReportPicker } from '../components/ClassReport.jsx'
+import { teacherReports } from '../model/useClassActivity.js'
 import styles from './ClassesFlowPage.module.css'
 
 function ClassForm({ model, classroom, busy, onSaved }) {
@@ -111,6 +113,8 @@ export function LiveClassroomsPage({ role, href }) {
           <Button disabled={busy} variant="secondary" onClick={() => setAction({ name: 'leave', id: current.id, title: 'Rời lớp', text: 'Kết quả bài đã làm vẫn được giữ cho giáo viên.' })}>Rời lớp</Button>
         </div>}
       </section>
+      {teaching ? <ReportPicker title="Báo cáo lớp" choices={teacherReports} key={current.id + ':' + current.member_count} classId={current.id} />
+        : <ClassReport report="classSummary" firstId={current.id} />}
       {teaching && <ClassMembersPanel key={current.id} classId={current.id} href={href}
         onMemberCountChange={model.updateMemberCount} />}
     </>}
@@ -132,6 +136,7 @@ export function LiveClassroomsPage({ role, href }) {
     </Dialog>}
     {action && <Dialog title={action.title} open onClose={() => setAction(null)}>
       <p>{action.text}</p>
+      {action.name === 'archive' && <ClassReport report="archiveImpact" firstId={action.id} />}
       {feedback.error && <p role="alert" className={styles.error}>{feedback.error.message}</p>}
       <div className={styles.actions}>
         <Button variant="secondary" disabled={busy} onClick={() => setAction(null)}>Hủy</Button>

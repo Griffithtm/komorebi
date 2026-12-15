@@ -33,3 +33,7 @@ Các địa chỉ cũ để đăng ký, đăng nhập, đăng xuất, đổi m�
 13. Mở **Đấu nhóm** và chọn Kana hoặc Kanji. Với 2–5 đội, mỗi đội có hai lượt. Tải lại trang để bắt đầu phiên mới.
 
 V001 và V002 vẫn là nguồn schema và seed. Kiểm thử nội dung dùng dữ liệu trong database cục bộ riêng. Trên database chỉ chạy hai migration chính thức, danh mục từ điển, ngữ pháp và đề có thể trống. Thử OTP sau khi cấu hình [SMTP](../../backend/README.md#gửi-otp-qua-smtp).
+
+## BF-05 mở rộng · Hoạt động lớp học
+
+[Hợp đồng T28–T52](bf05-class-activity.openapi.yaml) gồm 21 thao tác đọc và 4 thao tác ghi. [Danh mục giao dịch và hướng dẫn demo](../../specs/010-bf05-classes/transactions.md) giải thích cách đếm và kiểm tra. Thông báo nhắc hạn do giáo viên chủ động gửi qua ứng dụng trong 24 giờ cuối. Các thay đổi theo nhóm được lưu cùng nhau, lỗi một dòng thì hủy toàn bộ.

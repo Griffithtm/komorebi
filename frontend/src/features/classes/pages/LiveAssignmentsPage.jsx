@@ -6,6 +6,9 @@ import {
   liveAssignmentTypes, submissionStatusLabels, useAssignmentContent, useAssignmentList, useAssignmentMutations,
 } from '../model/useLiveAssignments.js'
 import { useLiveClassrooms } from '../model/useLiveClassrooms.js'
+import { ReportPicker, ToggleReport } from '../components/ClassReport.jsx'
+import { learnerReports } from '../model/useClassActivity.js'
+import { GroupAction, ReminderButton } from '../components/ClassActions.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 function LoadingOrError({ state, retry, href }) {
@@ -87,6 +90,7 @@ function AssignmentDetails({ assignment, grammarLink }) {
 function TeacherAssignmentsPage({ href }) {
   const { items: classrooms, active, select, state: classState, reload } = useLiveClassrooms('teacher')
   const data = useAssignmentList('teacher')
+  const [batchNotice, setBatchNotice] = useState('')
   const content = useAssignmentContent()
   const actions = useAssignmentMutations(data.upsert)
   const [confirmId, setConfirmId] = useState('')
@@ -128,15 +132,23 @@ function TeacherAssignmentsPage({ href }) {
     <section className={styles.filters}>
       <Select label="Chọn lớp" value={active.id} disabled={actions.feedback.busy} onChange={(event) => {
         select(event.target.value)
+        setBatchNotice('')
         setConfirmId('')
       }}>
         {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
       </Select>
+      {batchNotice && <p className={styles.status} role="status">{batchNotice}</p>}
       {actions.feedback.message && <p className={styles.status} role="status">{actions.feedback.message}</p>}
       {actions.feedback.error && <p className={styles.error} role="alert">{actions.feedback.error}</p>}
     </section>
     <section className={styles.stack}>
-      <h2>Bài đã giao</h2>
+      <div className={styles.titleRow}>
+        <h2>Bài đã giao</h2>
+        {active.status === 'ACTIVE' && <GroupAction key={active.id} classroom={active} assignments={visible} refresh={(count) => {
+          setBatchNotice('Đã gia hạn ' + count + ' bài giao.')
+          data.retry()
+        }} />}
+      </div>
       {!visible.length && <AsyncState state="empty" title="Lớp chưa có bài giao" />}
       {visible.map((assignment) => <article className={styles.card} key={assignment.id}>
         <AssignmentDetails assignment={assignment} />
@@ -148,6 +160,7 @@ function TeacherAssignmentsPage({ href }) {
               defaultValue={toVietnamInput(assignment.due_at)} required />
             <Button type="submit" variant="secondary" disabled={actions.feedback.busy}>Lưu hạn nộp</Button>
           </form>
+          <ReminderButton assignment={assignment} />
           {confirmId === assignment.id ? <div className={styles.actions}>
             <p>Bài chưa nộp sẽ được đánh dấu bỏ lỡ.</p>
             <Button variant="danger" disabled={actions.feedback.busy} onClick={() => actions.close(assignment, () => setConfirmId(''))}>Xác nhận đóng</Button>
@@ -169,6 +182,7 @@ function LearnerAssignmentsPage({ href }) {
 
   return <>
     {header}
+    <ReportPicker title="Theo dõi bài của tôi" choices={learnerReports} />
     {exam.error && <p className={styles.error} role="alert">{exam.error.message}</p>}
     <section className={styles.browseGrid} aria-label="Danh sách bài được giao">
       {data.items.map((assignment) => <article className={styles.card} key={assignment.id}>
@@ -180,6 +194,8 @@ function LearnerAssignmentsPage({ href }) {
           {assignment.is_late && <Badge>Trễ</Badge>}
           {assignment.status === 'CLOSED' && <Badge>Bài đã đóng</Badge>}
         </div>
+        <ToggleReport report="submissionReceipt" firstId={assignment.id} />
+        {assignment.type === 'GRAMMAR_SET' && <ToggleReport report="grammarChecklist" firstId={assignment.id} />}
         {assignment.submitted_at && <p>Đã nộp {formatDeadline(assignment.submitted_at)}</p>}
         {typeof assignment.exam_score === 'number' && <p>Điểm thi thử {assignment.exam_score}/180</p>}
         {['KANA_SET', 'KANJI_SET'].includes(assignment.type) && assignment.status === 'OPEN' &&

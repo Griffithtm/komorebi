@@ -3,6 +3,7 @@ import { AsyncState, Badge, Button, Dialog, Select, Table } from '../../../share
 import { downloadGradebook, learnerGradeName, useGradebook } from '../model/useGradebook.js'
 import { submissionStatusLabels, useAssignmentList } from '../model/useLiveAssignments.js'
 import { useLiveClassrooms } from '../model/useLiveClassrooms.js'
+import { GroupAction } from '../components/ClassActions.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 const columns = [
@@ -27,9 +28,10 @@ function percent(value) {
   return value == null ? '—' : value + '%'
 }
 
-function AssignmentGradebook({ assignment, href }) {
+function AssignmentGradebook({ assignment, href, editable }) {
   const model = useGradebook(assignment.class_id, assignment.id)
   const [filter, setFilter] = useState('')
+  const [groupNotice, setGroupNotice] = useState('')
   const [learnerId, setLearnerId] = useState('')
   if (!model.data) return <RequestState state={model} retry={model.retry} href={href} />
   if (!model.data.items.length) return <AsyncState state="empty" title="Bài giao chưa có học viên" />
@@ -62,10 +64,15 @@ function AssignmentGradebook({ assignment, href }) {
         {Object.entries(submissionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         <option value="LATE">Nộp trễ</option>
       </Select>
+      {editable && <GroupAction assignment={assignment} entries={model.data.items} refresh={(count) => {
+        setGroupNotice('Đã lưu nhận xét cho ' + count + ' học viên.')
+        model.retry()
+      }} />}
       <Button variant="secondary" disabled={model.feedback.busy} onClick={() => downloadGradebook(model.data)}>Xuất CSV</Button>
     </div>
     {rows.length ? <Table caption={'Kết quả ' + model.data.title} columns={columns} rows={rows} />
       : <AsyncState state="empty" title="Không có bài làm ở trạng thái này" />}
+    {groupNotice && <p className={styles.status} role="status">{groupNotice}</p>}
     {model.feedback.message && <p className={styles.status} role="status">{model.feedback.message}</p>}
     {learner && <Dialog title={'Nhận xét · ' + learnerGradeName(learner)} open onClose={() => setLearnerId('')}>
       <p>{assignment.title} · {submissionStatusLabels[learner.submission_status]}</p>
@@ -87,7 +94,7 @@ function AssignmentGradebook({ assignment, href }) {
   </section>
 }
 
-function ClassGradebooks({ assignments, href }) {
+function ClassGradebooks({ assignments, href, editable }) {
   const [selectedId, select] = useState('')
   const active = assignments.find((item) => item.id === selectedId) ?? assignments[0]
   if (!active) return <AsyncState state="empty" title="Lớp chưa có bài giao" />
@@ -97,7 +104,7 @@ function ClassGradebooks({ assignments, href }) {
         {assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>{assignment.title}</option>)}
       </Select>
     </div>
-    <AssignmentGradebook key={active.id} assignment={active} href={href} />
+    <AssignmentGradebook editable={editable} key={active.id} assignment={active} href={href} />
   </>
 }
 
@@ -116,7 +123,7 @@ export function LiveGradebookPage({ href }) {
       </Select>
     </div>
     {assignments.loading || assignments.error ? <RequestState state={assignments} retry={assignments.retry} href={href} />
-      : <ClassGradebooks key={classrooms.active.id} href={href}
+      : <ClassGradebooks editable={classrooms.active.status === 'ACTIVE'} key={classrooms.active.id} href={href}
         assignments={assignments.items.filter((item) => item.class_id === classrooms.active.id)} />}
   </>
 }

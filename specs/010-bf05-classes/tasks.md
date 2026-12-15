@@ -7,3 +7,10 @@
 - [x] T005 Chạy hồi quy trên PostgreSQL local với dữ liệu kiểm thử riêng.
 - [ ] T006 Nối tự hoàn tất bộ chữ khi BF-02 có bộ chấm và ghi lượt viết được xác thực ở backend.
 - [ ] T007 Xác định cơ chế gửi email bài mới và trước hạn 24 giờ cho FR-710.
+
+## Mở rộng cục bộ T28–T52
+
+- [x] T008 Lập [danh mục giao dịch](transactions.md) và hợp đồng API.
+- [x] T009 Nối báo cáo theo quyền và thao tác nhóm nguyên tử.
+- [x] T010 Hiển thị theo vai trò và kiểm thử giao diện.
+- [x] T011 Kiểm chứng API trên PostgreSQL, hồi quy và đối chiếu schema.
