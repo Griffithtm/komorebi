@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { speakSample, strokeReference } from '../../practice/index.js'
+import { speakSample, strokeReference, useItemMastery, ItemMastery } from '../../practice/index.js'
 import { AsyncState, Badge, Button } from '../../../shared/ui/index.js'
 import { dictionaryDetailPath, dictionaryMedia, loadDictionaryStrokes } from '../api/catalogApi.js'
 import { reportHref } from '../model/catalog.js'
@@ -25,7 +25,7 @@ function JapaneseText({ text }) {
   )
 }
 
-function StrokeAnimation({ strokes, viewBox }) {
+function StrokeAnimation({ strokes, viewBox, label = 'Thứ tự nét Kanji' }) {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
 
@@ -50,7 +50,7 @@ function StrokeAnimation({ strokes, viewBox }) {
 
   return (
     <div className={styles.row}>
-      <svg className={styles.strokePanel} width="120" height="120" viewBox={viewBox} aria-label="Thứ tự nét Kanji" role="img">
+      <svg className={styles.strokePanel} width="120" height="120" viewBox={viewBox} aria-label={label} role="img">
         <g fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
           {strokes.map((path, index) => <path key={index} d={path} className={index < step ? undefined : styles.strokeBase} />)}
         </g>
@@ -61,13 +61,13 @@ function StrokeAnimation({ strokes, viewBox }) {
   )
 }
 
-function KanjiStrokes({ entry }) {
+export function KanjiStrokes({ entry, label }) {
   const url = strokeReference(entry.item.text, entry.stroke_svg_key) ?? dictionaryMedia(entry.stroke_svg_key)
   const request = useCatalogRequest(url, loadDictionaryStrokes)
   if (request.state === 'idle') return <p className={styles.hint}>Chưa có tệp nét cho chữ này trên ứng dụng.</p>
   if (request.state === 'loading') return <AsyncState state="loading" title="Đang tải nét chữ…" />
   if (request.state === 'error') return <AsyncState state="error" title={request.error.message} action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />
-  return <StrokeAnimation {...request.data} />
+  return <StrokeAnimation {...request.data} label={label} />
 }
 
 function WordAudio({ entry }) {
@@ -87,6 +87,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
   const isKanji = item.kind === 'KANJI'
   const kind = isKanji ? 'kanji' : 'word'
   const canPractice = role === 'learner' || role === 'teacher'
+  const mastery = useItemMastery(item.id, canPractice)
   return (
     <>
       <div className={styles.row}>
@@ -96,6 +97,8 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         {item.meaning_vi && !item.meaning_vi_verified && <Badge tone="warning">Nghĩa chưa kiểm</Badge>}
       </div>
       <h2><span className={styles.glyph} lang="ja">{item.text}</span></h2>
+      {canPractice && <ItemMastery mastery={mastery} href={href} label="Tiến độ mục học"
+        errorTitle="Không thể tải tiến độ mục học" />}
       {entry.meanings_vi.length > 0 && <p>{entry.meanings_vi.join(' · ')}</p>}
       {entry.meaning_en && <p lang="en">{entry.meaning_en}</p>}
       {isKanji ? (
@@ -138,8 +141,9 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         </>
       )}
       <div className={styles.row}>
-        {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams({ kind, item: item.text, level: item.level })}>Luyện viết</a>}
-        {canPractice && <a href={href('practice', 'quiz') + '?' + new URLSearchParams({ mode: isKanji ? 'kanji-meaning' : 'word-meaning', item: item.text, level: item.level })}>Làm quiz</a>}
+        {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams(isKanji ? { item_id: item.id } : { kind, item: item.text, level: item.level, preview: '1' })}>Luyện viết</a>}
+        {canPractice && <a href={href('practice', 'quiz') + '?' + new URLSearchParams({ type: 'vocabulary',
+          mode: isKanji ? 'KANJI_MEANING' : 'WORD_MEANING', item_id: item.id, level: item.level })}>Làm quiz</a>}
         {canPractice && <a href={reportHref(href, kind, item.id, item.text)}>Báo lỗi nội dung</a>}
       </div>
     </>

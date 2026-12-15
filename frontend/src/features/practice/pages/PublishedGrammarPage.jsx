@@ -1,17 +1,25 @@
 import { useEffect, useRef } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
-import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { reportHref } from '../../dictionary/index.js'
+import { LearningText } from '../components/LearningText.jsx'
 import { usePublishedGrammar } from '../model/usePublishedGrammar.js'
+import { useItemMastery } from '../model/useItemMastery.js'
+import { GrammarMastery } from '../components/GrammarMastery.jsx'
 import { GrammarExercises } from './GrammarExercises.jsx'
 import styles from '../Practice.module.css'
 
 const sourceLabels = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', REFERENCE: 'Tham khảo', TATOEBA: 'Tatoeba' }
 
-export function PublishedGrammarPage({ href }) {
+export function PublishedGrammarPage({ href, settings }) {
   const model = usePublishedGrammar()
   const { list, detail, selected } = model
   const detailHeading = useRef(null)
+  const mastery = useItemMastery(detail.data?.id)
+
+  function refreshProgress() {
+    mastery.retry()
+    list.retry()
+  }
 
   useEffect(() => {
     if (selected) detailHeading.current?.focus()
@@ -52,17 +60,20 @@ export function PublishedGrammarPage({ href }) {
         </div>
         {detail.loading && <AsyncState state="loading" title="Đang tải bài học…" />}
         {detail.error && <GrammarError error={detail.error} href={href} retry={detail.retry} />}
-        {detail.data && <GrammarDetail detail={detail.data} />}
-        {detail.data && <p><a href={reportHref(href, 'grammar', selected.id, selected.title)}>Báo lỗi điểm ngữ pháp</a></p>}
+        {detail.data && <>
+          <GrammarMastery mastery={mastery} href={href} />
+          <GrammarDetail detail={detail.data} showFurigana={settings?.show_furigana} />
+          <p><a href={reportHref(href, 'grammar', selected.id, selected.title)}>Báo lỗi điểm ngữ pháp</a></p>
+        </>}
       </section>}
       {detail.data && <GrammarExercises key={detail.data.id + ':' + detail.data.version_no}
         id={detail.data.id} version={detail.data.version_no} reload={detail.retry} href={href}
-        onSubmitted={list.retry} />}
+        onSubmitted={refreshProgress} showFurigana={settings?.show_furigana} />}
     </div>
   )
 }
 
-function GrammarDetail({ detail }) {
+function GrammarDetail({ detail, showFurigana }) {
   return <>
     <div className={styles.row}>
       <Badge>{detail.level} · Bài {detail.lesson_no}</Badge>
@@ -75,7 +86,7 @@ function GrammarDetail({ detail }) {
       {detail.examples.length === 0 && <p>Chưa có ví dụ.</p>}
       {detail.examples.length > 0 && <ul className={styles.list}>
         {detail.examples.map((example) => <li key={example.id}>
-          <Furigana text={example.sentence_ja} />
+          <LearningText text={example.sentence_ja} showFurigana={showFurigana} />
           {example.meaning_vi && <p>{example.meaning_vi}</p>}
           <small>{sourceLabels[example.source]}{example.source_ref && ' · ' + example.source_ref}</small>
         </li>)}

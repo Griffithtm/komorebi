@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thu mẫu nét viết BF-02</title>
+<style>
+  body { font: 18px system-ui; max-width: 720px; margin: auto; padding: 20px; }
+  label { display: block; margin: 12px 0; }
+  button, select { font: inherit; min-height: 44px; margin: 4px; }
+  svg { width: min(100%, 400px); aspect-ratio: 1; border: 2px solid; user-select: none; display: block; }
+  h2 { font-size: 48px; }
+</style>
+<h1>Thu mẫu nét viết BF-02</h1>
+<p>Công cụ thử nghiệm, không ghi XP hoặc kết quả tài khoản. Viết bằng chuột thật; công cụ giữ nguyên tọa độ và thứ tự đường bút, không tự gắn nhãn đúng/sai.</p>
+<label>Chữ <select id="glyph"></select></label>
+<label>Tập mẫu <select id="split"><option value="calibration">Điều chỉnh</option><option value="holdout">Nghiệm thu độc lập</option></select></label>
+<label>Yêu cầu viết <select id="scenario">
+  <option value="natural">Viết tự nhiên đúng chữ</option>
+  <option value="reversed">Cố ý đảo hướng nét</option>
+  <option value="wrong-order">Cố ý sai thứ tự</option>
+  <option value="missing">Cố ý thiếu nét</option>
+  <option value="scribble">Nét ngẫu nhiên</option>
+</select></label>
+<h2 id="target" lang="ja"></h2>
+<svg id="board" viewBox="0 0 400 400" aria-label="Ô thu nét bằng chuột trái"></svg>
+<p id="status" role="status" aria-live="polite"></p>
+<button id="clear" type="button">Viết lại toàn chữ</button>
+<button id="save" type="button">Giữ mẫu</button>
+<button id="export" type="button">Xuất JSON</button>
+<p>Nét bị hủy không được giữ. Mẫu đã giữ được lưu trên trình duyệt này; xuất JSON để bàn giao. Người đánh giá độc lập cần điền nhãn thực tế, không suy nhãn từ yêu cầu viết. Không dùng tập nghiệm thu để chỉnh ngưỡng.</p>
+<script type="module" src="./capture.js"></script>
+</html>

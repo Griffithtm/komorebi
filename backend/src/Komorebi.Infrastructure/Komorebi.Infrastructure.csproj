@@ -11,4 +11,8 @@
     <ProjectReference Include="../Komorebi.Application/Komorebi.Application.csproj" />
     <ProjectReference Include="../Komorebi.Domain/Komorebi.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Practice/writing-references.json" />
+    <None Update="Practice/WRITING-NOTICE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -13,6 +13,8 @@ const attempt = {
   version_no: 2,
   answers: [{ question_id: '7', option_no: 3 }],
 }
+const saved = { attempt_id: '123', passed: true, mastery_level: 1, xp_awarded: 5, due_on: '2026-12-16',
+  corrections: [{ question_id: '7', correct_option_no: 3, explanation: null }] }
 
 test('G01: grammar list keeps level/status query contract', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -47,10 +49,22 @@ test('G04: submit sends snake_case attempt and mutation marker', async (t) => {
     assert.equal(options.headers.get('X-Komorebi-Request'), '1')
     assert.equal(options.headers.get('Content-Type'), 'application/json')
     assert.deepEqual(JSON.parse(options.body), attempt)
-    return Response.json({ passed: true, mastery_level: 1, xp_awarded: 5 })
+    return Response.json(saved)
   })
   assert.deepEqual(await submitGrammarExercises({ id: '42', attempt }),
-    { passed: true, mastery_level: 1, xp_awarded: 5 })
+    saved)
+})
+
+test('FR-503: malformed choices or result cannot render a false saved success', async (t) => {
+  let payload
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
+  for (payload of [{ version_no: 0, questions: [] }, { version_no: 1, questions: [{ id: '1', options: null }] }])
+    await assert.rejects(getGrammarExercises({ id: '42' }), /bài tập ngữ pháp không hợp lệ/)
+  for (const patch of [{ passed: 'true' }, { xp_awarded: 10 }, { due_on: '2026-02-30' },
+    { corrections: [] }, { corrections: [{ question_id: '8', correct_option_no: 1, explanation: null }] }]) {
+    payload = { ...saved, ...patch }
+    await assert.rejects(submitGrammarExercises({ id: '42', attempt }), /kết quả ngữ pháp không hợp lệ/)
+  }
 })
 
 test('G05: adapter preserves error envelope and cancellation', async (t) => {

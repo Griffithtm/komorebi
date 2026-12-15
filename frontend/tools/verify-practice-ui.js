@@ -1,0 +1,377 @@
+import { createServer } from 'vite'
+import { fileURLToPath } from 'node:url'
+
+// Isolated browser fixtures; never intercepts requests in the real application tab.
+const server = await createServer({ configFile: false,
+  root: fileURLToPath(new URL('../', import.meta.url)), oxc: { jsx: { runtime: 'automatic' } },
+  server: { host: '127.0.0.1', port: 5175, strictPort: true },
+  plugins: [{ name: 'bf02-browser-verification',
+    resolveId(id) { if (id === '/__bf02_test.js') return '\0bf02-test' },
+    load(id) {
+      if (id !== '\0bf02-test') return
+      return `import * as React from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { useStudyProgress } from '/src/features/practice/model/useStudyProgress.js';
+        import { useKanaQuiz } from '/src/features/practice/model/useKanaQuiz.js';
+        import { useGrammarExercises } from '/src/features/practice/model/useGrammarExercises.js';
+        import { KanaQuizPage } from '/src/features/practice/pages/KanaQuizPage.jsx';
+        import { LearnerDashboardPage } from '/src/features/practice/pages/StudyProgressPage.jsx';
+        import { PracticeFlowPage } from '/src/features/practice/pages/PracticeFlowPage.jsx';
+        import { useLearningSettings } from '/src/features/practice/model/useLearningSettings.js';
+        import { PublicDictionaryDetail } from '/src/features/dictionary/pages/PublicDictionaryDetail.jsx';
+        import { MouseWritingPage } from '/src/features/practice/pages/MouseWritingPage.jsx';
+        import '/src/styles/tokens.css'; import '/src/styles/globals.css';
+        (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage);`
+    },
+    configureServer(vite) {
+      vite.middlewares.use('/__bf02_tests', async (_request, response) => {
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.end(await vite.transformIndexHtml('/__bf02_tests',
+          '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+          '<title>BF-02 browser verification — fixtures</title><h1>BF-02 browser verification</h1>' +
+          '<p>Fixture-only tests. No backend/database calls.</p><ol id="results"></ol><p id="summary" role="status">Running…</p>' +
+          '<main id="fixture"></main><script type="module" src="/__bf02_test.js"></script></html>'))
+      })
+    },
+  }],
+})
+await server.listen()
+console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
+process.once('SIGINT', async () => { await server.close(); process.exit(0) })
+
+async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage) {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const originalFetch = globalThis.fetch
+  let root, model, requests = [], passed = 0, failed = 0
+  const check = (condition, message) => { if (!condition) throw new Error(message) }
+  const act = (action) => React.act(async () => { action() })
+  const body = (request) => JSON.parse(request.options.body)
+  const pendingFetch = (url, options = {}) => new Promise((resolve, reject) => requests.push({ url, options, resolve, reject }))
+  const reply = (request, value, status = 200) => act(() => request.resolve(Response.json(value, { status })))
+  const mount = async (component) => {
+    if (root) await act(() => root.unmount())
+    document.getElementById('fixture').replaceChildren()
+    root = createRoot(document.getElementById('fixture'))
+    requests = []
+    globalThis.fetch = pendingFetch
+    await act(() => root.render(React.createElement(component)))
+  }
+  const test = async (name, action) => {
+    const entry = document.createElement('li')
+    const errors = [], originalError = console.error
+    console.error = (...args) => { errors.push(args.join(' ')); originalError(...args) }
+    try {
+      await action()
+      check(errors.length === 0, 'Console error: ' + errors.join('; '))
+      entry.textContent = 'PASS: ' + name; passed++
+    }
+    catch (error) { entry.textContent = 'FAIL: ' + name + ': ' + error.message; failed++ }
+    finally { console.error = originalError }
+    document.getElementById('results').append(entry)
+  }
+  const item = (id) => ({ item_id: String(id), item_type: 'KANA', item_text: 'ツ', script: 'KATAKANA',
+    level_code: 'INTRO', mastery_level: 1, due_on: '2026-12-15' })
+  const questions = { questions: Array.from({ length: 5 }, (_, i) => ({ token: 'ticket-' + i,
+    prompt: 'あ', audio_glyph: null, options: ['a', 'i', 'u', 'e'] })) }
+  const form = document.createElement('form')
+  form.innerHTML = '<input name="script" value="KATAKANA"><input name="mode" value="READ"><input name="count" value="5">'
+  const submit = () => model.start({ preventDefault() {}, currentTarget: form })
+  await test('Review: load 101+, retain first page on failure, retry same cursor, deduplicate', async () => {
+    await mount(() => { model = useStudyProgress('review'); return null })
+    await reply(requests[0], { items: Array.from({ length: 100 }, (_, i) => item(i + 1)), next_cursor: 'cursor1' })
+    await act(() => { model.loadMore(); model.loadMore() })
+    check(requests.length === 2, 'duplicate next-page request')
+    await reply(requests[1], { error_code: 'DATABASE_UNAVAILABLE', message: 'Fixture unavailable', request_id: 'test' }, 503)
+    check(model.result.items.length === 100 && model.pageFailure, 'lost previous page')
+    await act(() => model.loadMore())
+    check(requests[2].url === requests[1].url, 'retry changed cursor')
+    await reply(requests[2], { items: [item(100), item(101)], next_cursor: null })
+    check(model.result.items.length === 101 && !model.result.next_cursor, 'next page lost or duplicated')
+  })
+  await test('Review: authentication expiry clears private list', async () => {
+    await mount(() => { model = useStudyProgress('review'); return null })
+    await reply(requests[0], { items: [item(1)], next_cursor: 'cursor1' })
+    await act(() => model.loadMore())
+    await reply(requests[1], { error_code: 'AUTHENTICATION_REQUIRED', message: 'Sign in', request_id: 'test' }, 401)
+    check(model.result === null && model.failure.status === 401, 'expired private list remains visible')
+  })
+  await test('Review: back-forward restoration refreshes due items', async () => {
+    await mount(() => { model = useStudyProgress('review'); return null })
+    await reply(requests[0], { items: [item(1)], next_cursor: null })
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 2 && model.result === null, 'restored stale due list')
+    await reply(requests[1], { items: [], next_cursor: null })
+    check(model.result.items.length === 0, 'new due list not applied')
+  })
+  await test('Quiz: old response cannot release new request lock; network retry keeps answer', async () => {
+    await mount(() => { model = useKanaQuiz('kana'); return null })
+    await act(submit)
+    await act(() => model.reset())
+    await act(submit)
+    await reply(requests[0], questions)
+    await act(submit)
+    check(requests.length === 2 && model.pending, 'old response released new lock')
+    await reply(requests[1], questions)
+    await act(() => model.answer(2))
+    await act(() => requests[2].reject(new TypeError('Fixture network failure')))
+    check(model.error && !model.grade, 'network error became a grade')
+    await act(() => model.retry())
+    check(JSON.stringify(body(requests[2])) === JSON.stringify(body(requests[3])), 'answer retry changed body')
+    await reply(requests[3], { passed: true, correct_index: 2, xp_awarded: 10 })
+    check(model.score === 1 && model.xp === 10, 'retry counted twice or lost grade')
+  })
+  await test('Quiz form: Katakana and item ID preserved; scope change clears target', async () => {
+    history.replaceState(null, '', '?type=kana&script=KATAKANA&item_id=9007199254740993')
+    await mount(() => React.createElement(KanaQuizPage, { href: (f, s) => '/' + f + '/' + s }))
+    check(document.querySelector('select[name="script"]').value === 'KATAKANA', 'wrong default script')
+    check(document.querySelector('input[name="item_id"]').value === '9007199254740993', 'lost target ID')
+    await act(() => {
+      const select = document.querySelector('select[name="script"]')
+      select.value = 'HIRAGANA'; select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    check(!document.querySelector('input[name="item_id"]'), 'target survived incompatible scope change')
+  })
+  await test('Grammar: lost response retry keeps UUID/body; success refresh callback runs once', async () => {
+    let refreshed = 0
+    await mount(() => { model = useGrammarExercises('42', 1, () => { refreshed++ }); return null })
+    await reply(requests[0], { version_no: 1, questions: [1, 2].map((id) => ({ id: String(id),
+      type: 'SINGLE_CHOICE', prompt: 'Fixture', options: [1, 2, 3, 4].map((option_no) => ({ option_no, content: String(option_no) })) })) })
+    const grammarForm = document.createElement('form')
+    grammarForm.innerHTML = '<input name="1" value="1"><input name="2" value="1">'
+    const send = () => model.submit({ preventDefault() {}, currentTarget: grammarForm })
+    await act(send)
+    await act(() => requests[1].reject(new TypeError('Lost fixture response')))
+    await act(send)
+    check(JSON.stringify(body(requests[1])) === JSON.stringify(body(requests[2])), 'grammar retry changed attempt')
+    await reply(requests[2], { attempt_id: '77', passed: true, xp_awarded: 5, mastery_level: 1, due_on: '2026-12-16',
+      corrections: [1, 2].map((id) => ({ question_id: String(id), correct_option_no: 1, explanation: null })) })
+    check(model.result.passed && refreshed === 1, 'grammar did not refresh once')
+  })
+  await test('Dashboard: populated level, first unfinished topic, nearest open assignment and streak render', async () => {
+    await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/' + f + '/' + s }))
+    const progress = requests.find((r) => r.url === '/api/v1/study/progress')
+    await reply(progress, { today: '2026-12-15', daily_goal: 5, passed_today: 2, due_count: 142, total_xp: 50,
+      learner_level: 1, current_streak: 3, best_streak: 7, scopes: [
+        { scope_type: 'LEVEL', scope_key: 'N5', item_count: 40, mastered_count: 3, percent: 7 },
+        { scope_type: 'TOPIC', scope_key: '9', item_count: 40, mastered_count: 3, percent: 7 },
+      ] })
+    for (const request of requests.filter((r) => r !== progress)) {
+      if (request.url.includes('account/me')) await reply(request, { current_level: 'N5' })
+      else if (request.url.includes('topics')) await reply(request, { items: [{ id: '9', level: 'N5', name: 'Chủ đề fixture', sort_order: 1, item_count: 40 }] })
+      else await reply(request, { items: [{ id: '5', title: 'Bài giao fixture', class_name: 'Lớp fixture', status: 'OPEN',
+        submission_status: 'NOT_STARTED', due_at: '2026-12-16T00:00:00Z' }] })
+    }
+    const text = document.getElementById('fixture').textContent
+    for (const expected of ['Chủ đề fixture', 'Bài giao fixture', '142', '3 ngày', '7%'])
+      check(text.includes(expected), 'missing dashboard content: ' + expected)
+  })
+  await test('Dashboard: malformed supporting APIs display errors instead of crashing', async () => {
+    await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/' + f + '/' + s }))
+    for (const request of requests) {
+      if (request.url.endsWith('/study/progress')) await reply(request, { today: '2026-12-15', daily_goal: 5,
+        passed_today: 0, due_count: 0, total_xp: 0, learner_level: 1, current_streak: 0, best_streak: 0, scopes: [] })
+      else await reply(request, {})
+    }
+    check(document.getElementById('fixture').textContent.includes('không hợp lệ'), 'malformed context did not become a visible error')
+  })
+  const preferences = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
+    sound_enabled: false, writing_grid: 'PLAIN' }
+  const href = (flow, screen) => '/' + (flow ?? 'learner') + '/' + (screen ?? '')
+  const click = (label) => {
+    const button = [...document.querySelectorAll('#fixture button')].find((item) => item.textContent === label)
+    check(button, 'missing button: ' + label)
+    button.click()
+  }
+  await test('FR-107: guest reads no account; learner settings refresh and retry without defaults', async () => {
+    await mount(() => { model = useLearningSettings(false); return null })
+    check(requests.length === 0 && model.data.sound_enabled, 'guest queried account or has no preview settings')
+    await mount(() => { model = useLearningSettings(true); return null })
+    check(model.loading && !model.data, 'learner received settings before account response')
+    await reply(requests[0], preferences)
+    check(model.data.sound_enabled === false && model.data.writing_grid === 'PLAIN', 'lost false account flags')
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    check(requests.length === 2 && !model.data, 'restored stale preferences')
+    await reply(requests[1], { message: 'Fixture service error' }, 503)
+    check(model.error.status === 503 && !model.data, 'failed settings became guest defaults')
+    await act(() => model.retry())
+    await reply(requests[2], { ...preferences, sound_enabled: true })
+    check(model.data.sound_enabled && !model.error, 'retry did not apply new preferences')
+  })
+  await test('FR-107/401: disabled sound blocks listening submit; READ quiz stays usable', async () => {
+    history.replaceState(null, '', '?type=kana&mode=LISTEN')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'quiz', href }))
+    check(requests.length === 1 && requests[0].url.endsWith('/account/me'), 'quiz started before loading preferences')
+    await reply(requests[0], preferences)
+    const form = document.querySelector('#fixture form')
+    check(form.querySelector('button[type="submit"]').disabled, 'listening starts while sound is disabled')
+    await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    check(requests.length === 1, 'Enter/programmatic submit bypassed sound setting')
+    await act(() => {
+      const mode = form.querySelector('select[name="mode"]')
+      mode.value = 'READ'; mode.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    check(!form.querySelector('button[type="submit"]').disabled, 'READ was blocked by disabled sound')
+    await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    check(requests.length === 2 && body(requests[1]).mode === 'READ', 'READ did not use the real quiz adapter')
+    await reply(requests[1], questions)
+  })
+  const entry = { item: { id: '9007199254740993', kind: 'WORD', text: '学校', reading: 'がっこう', level: 'N5' },
+    meanings_vi: [], examples: [], audio_key: null }
+  await test('FR-404: dictionary uses personal mastery, retries failure and keeps string target ID', async () => {
+    await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'learner', href, selectEntry() {} }))
+    await reply(requests[0], entry)
+    check(requests[1].url === '/api/v1/study/items/' + entry.item.id + '/mastery', 'missing mastery request')
+    await reply(requests[1], { message: 'Fixture mastery error' }, 503)
+    check(!document.getElementById('fixture').textContent.includes('Mức thuộc 0'), 'failure became mastery zero')
+    await act(() => click('Thử lại tiến độ'))
+    await reply(requests[2], { mastery_level: 4, due_on: '2026-12-23' })
+    const container = document.getElementById('fixture')
+    check(container.textContent.includes('Mức thuộc 4/5') && container.textContent.includes('23/12/2026'), 'mastery/due date missing')
+    const link = [...container.querySelectorAll('a')].find((item) => item.textContent === 'Làm quiz')
+    const query = new URL(link.href).searchParams
+    check(query.get('item_id') === entry.item.id && query.get('type') === 'vocabulary' &&
+      query.get('mode') === 'WORD_MEANING', 'detail quiz lost target/mode')
+  })
+  await test('FR-404/BR-11: guest dictionary reads no private mastery', async () => {
+    await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'guest', href, selectEntry() {} }))
+    await reply(requests[0], entry)
+    check(requests.length === 1, 'guest queried private mastery')
+    check(!document.getElementById('fixture').textContent.includes('Mức thuộc'), 'guest saw private mastery')
+  })
+  await test('FR-107: settings failure offers retry; preview initializes actual account grid and sound', async () => {
+    history.replaceState(null, '', '?preview=1')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'writing', href }))
+    await reply(requests[0], { message: 'Fixture settings error' }, 503)
+    check(!document.querySelector('#fixture input[name="writing-grid"]'), 'error rendered default writer preferences')
+    await act(() => click('Thử lại cài đặt học'))
+    await reply(requests[1], preferences)
+    check(document.querySelector('#fixture input[name="writing-grid"][value="PLAIN"]').checked, 'account grid not applied')
+    check(!document.querySelector('#fixture input[type="checkbox"]').checked, 'account sound setting not applied')
+    check(document.getElementById('fixture').textContent.includes('chính thức chưa khả dụng'), 'preview claimed real writing completion')
+    check(!requests.some((request) => request.options.method === 'POST'), 'preview wrote an attempt')
+  })
+  await test('FR-107/503: grammar examples and exercise prompts/options respect account furigana', async () => {
+    history.replaceState(null, '', '?item=42&level=N5')
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'grammar', href }))
+    await reply(requests[0], preferences)
+    await reply(requests.find((request) => request.url.startsWith('/api/v1/grammar?')), {
+      items: [{ id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, reviewed: true }],
+    })
+    await reply(requests.find((request) => request.url === '/api/v1/grammar/42'), {
+      id: '42', title: 'Grammar fixture', level: 'N5', lesson_no: 1, version_no: 1, reviewed: true,
+      structure: 'は', explanation: 'Test only', source: 'SELF',
+      examples: [{ id: '1', sentence_ja: '{日本|にほん}です。', meaning_vi: 'Test only', source: 'SELF' }],
+    })
+    await reply(requests.find((request) => request.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
+    await reply(requests.find((request) => request.url.endsWith('/42/exercises')), {
+      version_no: 1, questions: [{ id: '1', type: 'SINGLE_CHOICE', prompt: '{学校|がっこう}です。',
+        options: [1, 2, 3, 4].map((option_no) => ({ option_no, content: '{学生|がくせい}' + option_no })) }],
+    })
+    const container = document.getElementById('fixture')
+    check(!container.querySelector('ruby'), 'hidden furigana remained in example, prompt or options')
+    check(container.textContent.includes('日本です。') && container.textContent.includes('学校です。') &&
+      container.textContent.includes('学生'), 'hiding readings lost Japanese text')
+  })
+  await test('FR-201: Kana plays actual bundled SVG in order and respects reduced motion', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'kana', href }))
+    await reply(requests[0], { items: [{ id: '1', glyph: 'あ', romaji: 'a', row_no: 1, col_no: 1,
+      stroke_svg_key: 'kanjivg/03042.svg' }] })
+    await act(() => document.querySelector('#fixture button[aria-pressed="false"][class*="tile"]').click())
+    const asset = requests.find((request) => request.url.includes('03042.svg'))
+    check(asset, 'no bundled SVG loaded')
+    const svg = await originalFetch(asset.url, asset.options)
+    check(svg.ok, 'bundled SVG unavailable')
+    const contents = await svg.text()
+    await act(() => asset.resolve(new Response(contents, { status: svg.status, headers: svg.headers })))
+    check(document.querySelector('#fixture svg[aria-label="Thứ tự nét Kana"] path'),
+      'stroke view did not parse actual asset: ' + document.getElementById('fixture').textContent)
+    const originalMatchMedia = globalThis.matchMedia
+    try {
+      globalThis.matchMedia = () => ({ matches: false })
+      await act(() => click('Xem thứ tự nét'))
+      check(document.getElementById('fixture').textContent.includes('Nét 1/3'), 'first stroke not shown')
+      await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)) })
+      check(document.getElementById('fixture').textContent.includes('Nét 2/3'), 'did not advance one stroke')
+      globalThis.matchMedia = () => ({ matches: true })
+      await act(() => click('Xem thứ tự nét'))
+      check(document.getElementById('fixture').textContent.includes('Nét 3/3'), 'reduced motion did not reveal complete reference')
+    } finally { globalThis.matchMedia = originalMatchMedia }
+  })
+  const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
+    grader_version: 'writing-mouse-v1-candidate', strokes: [{ index: 0,
+      points: Array.from({ length: 32 }, (_, i) => [.1 + .7 * i / 31, .5]) }] }
+  async function mountWriting(role) {
+    history.replaceState(null, '', '?item_id=42')
+    await mount(() => React.createElement(MouseWritingPage, { role, href, settings: preferences }))
+    await reply(requests.find((r) => r.url.includes('writing-reference')), writingReference)
+    if (role !== 'guest') await reply(requests.find((r) => r.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
+  }
+  async function drawMouse({ reversed = false, pointerType = 'mouse', cancel = false } = {}) {
+    const board = document.querySelector('#fixture svg[aria-label="Ô viết bằng chuột trái"]')
+    const rect = board.getBoundingClientRect()
+    // Synthetic pointer dispatch tests the React handlers; native pointer capture is tested separately by hand.
+    board.setPointerCapture = () => {}; board.releasePointerCapture = () => {}
+    const dispatch = (type, x) => board.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7,
+      pointerType, isPrimary: true, button: 0, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * .5 }))
+    await act(() => dispatch('pointerdown', reversed ? .8 : .1))
+    await act(() => dispatch(cancel ? 'pointercancel' : 'pointerup', reversed ? .1 : .8))
+  }
+  await test('Writing mouse-only: ignores touch/pen/cancel, advances correct stroke, guest never writes', async () => {
+    await mountWriting('guest')
+    await drawMouse({ pointerType: 'touch' }); await drawMouse({ pointerType: 'pen' }); await drawMouse({ cancel: true })
+    check(document.getElementById('fixture').textContent.includes('Đúng 0/1 nét'), 'non-mouse/cancel counted')
+    await drawMouse()
+    check(document.getElementById('fixture').textContent.includes('Đúng 1/1 nét'), 'correct mouse stroke did not advance')
+    await act(() => click('Kết thúc lượt luyện'))
+    check(!requests.some((r) => r.options.method === 'POST'), 'guest submitted a writing attempt')
+    check(!document.getElementById('fixture').textContent.includes('Đã lưu:'), 'guest saw saved result')
+  })
+  await test('Writing Recall: third failure reveals hint, save failure retains body/UUID, retry trusts server and refreshes mastery', async () => {
+    await mountWriting('learner')
+    const mode = [...document.querySelectorAll('#fixture select')].find((s) => s.value === 'TRACE')
+    await act(() => { mode.value = 'RECALL'; mode.dispatchEvent(new Event('change', { bubbles: true })) })
+    check(!document.querySelector('#fixture svg polyline'), 'Recall displayed initial guides')
+    await drawMouse({ reversed: true }); await drawMouse({ reversed: true }); await drawMouse({ reversed: true })
+    check(document.getElementById('fixture').textContent.includes('Lỗi: 3') &&
+      document.getElementById('fixture').textContent.includes('Đã dùng gợi ý'), 'automatic hint/error counter missing')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const first = requests.find((r) => r.url.endsWith('writing-attempts'))
+    check(first && body(first).events.length === 4 && !('xp_awarded' in body(first)), 'transcript missing or client supplied grade')
+    await reply(first, { message: 'Fixture unavailable' }, 503)
+    check(!document.getElementById('fixture').textContent.includes('Đã lưu:'), '503 became saved success')
+    await act(() => click('Gửi lại cùng lượt'))
+    const retry = requests.filter((r) => r.url.endsWith('writing-attempts'))[1]
+    check(retry.options.body === first.options.body, 'retry changed UUID or body')
+    await reply(retry, { practice_attempt_id: '81', client_attempt_id: body(first).client_attempt_id, item_id: '42',
+      activity: 'RECALL', is_passed: false, stroke_error_count: 3, used_hint: true, xp_awarded: 0, practiced_at: '2026-12-15T03:00:00Z' }, 201)
+    check(document.getElementById('fixture').textContent.includes('Đã lưu: Chưa đạt'), 'server result missing')
+    check(requests.filter((r) => r.url.endsWith('/42/mastery')).length === 2, 'mastery not refreshed after save')
+    await reply(requests.filter((r) => r.url.endsWith('/42/mastery'))[1], { mastery_level: 0, due_on: null })
+  })
+  await test('Writing version conflict reloads canonical reference and starts a fresh attempt', async () => {
+    await mountWriting('learner')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const first = requests.find((r) => r.url.endsWith('writing-attempts'))
+    await reply(first, { error_code: 'WRITING_REFERENCE_CHANGED', message: 'Fixture reference changed' }, 409)
+    await act(() => click('Tải mẫu mới và bắt đầu lại'))
+    const reload = requests.filter((r) => r.url.includes('writing-reference'))[1]
+    check(reload, 'version conflict did not reload reference')
+    await reply(reload, { ...writingReference, reference_version: 'fixture-new-reference' })
+    await reply(requests.filter((r) => r.url.endsWith('/42/mastery'))[1], { mastery_level: 0, due_on: null })
+    check(document.getElementById('fixture').textContent.includes('Đúng 0/1 nét'), 'reload retained old drawing')
+    await drawMouse()
+    await act(() => click('Kết thúc và lưu lượt'))
+    const second = requests.filter((r) => r.url.endsWith('writing-attempts'))[1]
+    check(body(first).client_attempt_id !== body(second).client_attempt_id && body(second).reference_version === 'fixture-new-reference',
+      'new reference reused old attempt/version')
+    await reply(second, { message: 'Fixture gate closed' }, 503)
+  })
+  if (root) await act(() => root.unmount())
+  globalThis.fetch = originalFetch
+  history.replaceState(null, '', '/__bf02_tests')
+  document.getElementById('summary').textContent = `${passed} passed; ${failed} failed. Fixture tests only; not backend E2E.`
+}

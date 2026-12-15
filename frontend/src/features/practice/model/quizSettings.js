@@ -21,5 +21,7 @@ export function resolveQuizSettings(search) {
       ? vocabularyModes.some(([id]) => id === mode) ? mode : 'KANJI_MEANING'
       : requestedMode === 'LISTEN' ? 'LISTEN' : 'READ',
     level: query.get('level') === 'N4' ? 'N4' : 'N5',
+    ...(['HIRAGANA', 'KATAKANA'].includes(query.get('script')) ? { script: query.get('script') } : {}),
+    ...(/^[1-9][0-9]*$/.test(query.get('item_id') ?? '') ? { itemId: query.get('item_id') } : {}),
   }
 }

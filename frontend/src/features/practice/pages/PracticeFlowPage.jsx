@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
+import { LearningText } from '../components/LearningText.jsx'
+import { useLearningSettings } from '../model/useLearningSettings.js'
 import { languages, itemKey } from '../model/library.js'
 import { dueItems, levelProgress, shiftDay, localDay, summarizeProgress } from '../model/progress.js'
 import { pickMode, quizModes } from '../model/quiz.js'
@@ -9,6 +11,7 @@ import { PublicKanaPage } from './PublicKanaPage.jsx'
 import { PublishedGrammarPage } from './PublishedGrammarPage.jsx'
 import { StudyProgressPage } from './StudyProgressPage.jsx'
 import { KanaQuizPage } from './KanaQuizPage.jsx'
+import { MouseWritingPage } from './MouseWritingPage.jsx'
 import styles from '../Practice.module.css'
 
 const titles = {kana:'Bảng kana',writing:'Luyện viết',quiz:'Quiz nhận diện',review:'Ôn hôm nay',grammar:'Học ngữ pháp',progress:'Tiến độ học',pronunciation:'Hướng dẫn phát âm',game:'Trò chơi kana'}
@@ -21,15 +24,15 @@ function Script({model}) {
   return <Select label="Bảng chữ" value={model.script} onChange={model.changeScript}><option value="hiragana">Hiragana</option><option value="katakana">Katakana</option></Select>
 }
 
-function WritingPage({model, assignment, href}) {
-  const [gridMode, setGridMode] = useState('CROSS')
-  const [soundEnabled, setSoundEnabled] = useState(true)
+function WritingPage({model, assignment, href, settings}) {
+  const [gridMode, setGridMode] = useState(settings.writing_grid)
+  const [soundEnabled, setSoundEnabled] = useState(settings.sound_enabled)
   const guide = strokeReference(model.glyph)
   const showGuide = guide && (model.writingMode === 'trace' || model.rejected >= 3)
   return <section className={styles.panel}>
     <section aria-label="Phạm vi khung luyện viết" role="note" className={styles.stackSmall}>
-      <strong>Khung BA luyện viết</strong>
-      <span className={styles.muted}>Đây là giao diện FE theo các chế độ luyện. Chấm nét, XP, mastery và lưu lượt sẽ nối sau khi có contract Backend.</span>
+      <strong>Luyện viết thử</strong>
+      <span className={styles.muted}>Phần chấm và lưu lượt viết chính thức chưa khả dụng. Lượt thử ở đây không cập nhật tiến độ tài khoản.</span>
     </section>
     {assignment ? <p>Bài giao: <strong>{assignment.title}</strong> · Hoàn thành {model.doneItems.length}/{model.assignedTargets.length} chữ</p> : <div className={styles.grid}>
       <Select label="Loại chữ" value={model.writingKind} onChange={model.changeWritingKind}>
@@ -50,7 +53,7 @@ function WritingPage({model, assignment, href}) {
       <label><input type="radio" name="writing-grid" value="PLAIN" checked={gridMode === 'PLAIN'}
         onChange={() => setGridMode('PLAIN')} /> Lưới trống</label>
       <label><input type="checkbox" checked={soundEnabled} onChange={(event) => setSoundEnabled(event.target.checked)} /> Bật âm thanh</label>
-      <span className={styles.muted}>Thiết lập này chỉ áp dụng trong khung hiện tại, chưa lưu vào tài khoản.</span>
+      <span className={styles.muted}>Thay đổi lưới và âm thanh tại đây chỉ áp dụng cho lượt thử hiện tại, không lưu vào tài khoản.</span>
     </fieldset>
     <div className={styles.writingPrompt}>
       {model.writingMode === 'listen' && soundEnabled ? <AudioCue item={{ glyph:model.glyph, kind:model.selectedWriting?.kind }} /> :
@@ -60,7 +63,7 @@ function WritingPage({model, assignment, href}) {
     </div>
     <div className={styles.board}>
       {showGuide && <img src={guide} className={styles.guide} alt="" />}
-      <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột, ngón tay hoặc bút" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
+      <svg viewBox="0 0 100 100" role="img" aria-label="Ô viết bằng chuột" onPointerDown={model.pointerStart} onPointerMove={model.pointerMove} onPointerUp={model.pointerEnd} onPointerCancel={model.pointerEnd}>
         {gridMode === 'CROSS' && <path d="M0 50H100M50 0V100" className={styles.boardLine} />}
         {model.paths.map((line,index) => <polyline key={index} points={line.map(([x,y]) => x + ',' + y).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />)}
       </svg>
@@ -75,7 +78,7 @@ function WritingPage({model, assignment, href}) {
       <a className={styles.links} href={href('practice','kana')}>Về bảng chữ</a></div>
   </section>
 }
-function QuizPage({model, game}) {
+function QuizPage({model, game, settings}) {
   const attempt = model.quiz
   const current = attempt?.questions[attempt.index]
   if (!attempt) return <section className={styles.panel}>
@@ -91,13 +94,13 @@ function QuizPage({model, game}) {
   return <section className={styles.panel}>
     <Badge>Câu {attempt.index+1}/{attempt.questions.length}</Badge>
     <h2 lang={current.japanesePrompt ? 'ja' : undefined}>{current.prompt}</h2>
-    {current.audio && <AudioCue key={attempt.index} item={current.item} />}
+    {current.audio && <AudioCue key={attempt.index} item={current.item} enabled={settings.sound_enabled} />}
     <div className={styles.answer}>{current.options.map((option) => <Button key={option} variant="secondary" onClick={() => model.answerQuiz(option)} disabled={attempt.picked != null}><span lang={current.japaneseOptions ? 'ja' : undefined}>{option}</span></Button>)}</div>
     {attempt.picked != null && <><p role="status">{attempt.picked === current.answer ? 'Đúng.' : 'Sai.'} Đáp án: <span lang={current.japaneseOptions ? 'ja' : undefined}>{current.answer}</span></p><div><Button onClick={model.nextQuiz}>{attempt.index+1 === attempt.questions.length ? 'Xem kết quả' : 'Câu tiếp theo'}</Button></div></>}
     <div><Button variant="text" onClick={model.exitQuiz}>Thoát lượt quiz</Button></div>
   </section>
 }
-function GrammarPage({model,assignment}) {
+function GrammarPage({model,assignment,settings}) {
   const item = model.selectedGrammar
   return <section className={styles.panel}>
     {assignment ? <p>Bài giao: {assignment.title} · Hoàn thành {model.doneItems.length}/{model.assignedTargets.length} điểm ngữ pháp</p> : <div className={styles.grid}>
@@ -108,7 +111,8 @@ function GrammarPage({model,assignment}) {
         {model.grammarPool.map(({id,title}) => <option key={id} value={id}>{title}</option>)}
       </Select>
       <h2><span lang="ja">{item.glyph}</span> · {item.title}</h2>
-      <p>{item.description}</p><p lang="ja"><ruby>{item.example[0]}<rt>{item.example[1]}</rt></ruby>{item.example[2]}</p><p>{item.translation}</p>
+      <p>{item.description}</p><p><LearningText text={'{' + item.example[0] + '|' + item.example[1] + '}' + item.example[2]}
+        showFurigana={settings.show_furigana} /></p><p>{item.translation}</p>
       <form className={styles.form} onSubmit={model.submitGrammar}>
         <h3>Chọn đáp án</h3><p lang="ja">{item.choice.prompt}</p>
         <Select label="Trợ từ hoặc cách chia" value={model.choice} onChange={(e) => model.chooseAnswer(e.target.value)} required>
@@ -152,32 +156,55 @@ function ProgressPage({model,href}) {
     </section>
   </>
 }
-function Pronunciation() {
+function Pronunciation({settings}) {
   return <div className={styles.grid}>{languages.map((item) => <section className={styles.panel} key={item.id}>
     <h2>{item.title}</h2><p>{item.detail}</p>
-    {item.examples.map((entry) => <div key={entry.glyph}><p><span lang="ja">{entry.glyph}</span> · {entry.meaning}</p><AudioCue item={{ ...entry, kind:'word' }} /></div>)}
+    {item.examples.map((entry) => <div key={entry.glyph}><p><span lang="ja">{entry.glyph}</span> · {entry.meaning}</p><AudioCue item={{ ...entry, kind:'word' }} enabled={settings.sound_enabled} /></div>)}
   </section>)}</div>
 }
 
 const pages = { writing:WritingPage, quiz:QuizPage, review:ReviewPage, grammar:GrammarPage, progress:ProgressPage, pronunciation:Pronunciation, game:QuizPage }
 export function PracticeFlowPage(props) {
-  if (!props.screen || props.screen === 'kana') return <PublicKanaPage {...props} />
-  if (props.screen === 'grammar' && !props.assignment) return <PublishedGrammarPage href={props.href} />
   if (['review', 'progress'].includes(props.screen) && !props.assignment) {
     return <StudyProgressPage key={props.screen} screen={props.screen} href={props.href} />
   }
+  return <ConfiguredPractice {...props} />
+}
+
+function ConfiguredPractice(props) {
+  const preferences = useLearningSettings(props.role === 'learner' || props.role === 'teacher')
+  if (!preferences.data) {
+    const error = preferences.error
+    return <div className={styles.flow}>
+      <h1>{titles[props.screen] ?? 'Học và luyện tập'}</h1>
+      <AsyncState state={preferences.loading ? 'loading' : [401, 403].includes(error?.status) ? 'forbidden' : 'error'}
+        title={preferences.loading ? 'Đang tải cài đặt học…' : 'Không thể tải cài đặt học'} description={error?.message}
+        action={error?.status === 401 ? <a href={props.href('account', 'login', 'guest')}>Đăng nhập</a> :
+          error && error.status !== 403 && <Button variant="secondary" onClick={preferences.retry}>Thử lại cài đặt học</Button>} />
+      <a href={props.href()}>Về trang vai trò</a>
+    </div>
+  }
+  return <PracticeContent {...props} settings={preferences.data} />
+}
+
+function PracticeContent(props) {
+  if (props.screen === 'writing' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
+    return <MouseWritingPage {...props} />
+  }
+  if (!props.screen || props.screen === 'kana') return <PublicKanaPage {...props} />
+  if (props.screen === 'grammar' && !props.assignment) return <PublishedGrammarPage href={props.href} settings={props.settings} />
   if (props.screen === 'quiz' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
-    return <KanaQuizPage href={props.href} />
+    return <KanaQuizPage href={props.href} settings={props.settings} />
   }
   return <DemoPracticePage {...props} />
 }
 
-function DemoPracticePage({ role, screen, href, assignment, onStart, onComplete, assignmentReturnHref }) {
+function DemoPracticePage({ role, screen, href, assignment, onStart, onComplete, assignmentReturnHref, settings }) {
   const model = usePracticePage({role,assignment,onStart,onComplete})
   const Page = pages[screen]
   return <div className={styles.flow}>
     <header className={styles.heading}><h1>{titles[screen] ?? 'Học và luyện tập'}</h1><p className={styles.muted}>Nội dung và tiến độ mẫu trên trình duyệt.</p></header>
     {assignmentReturnHref && <a className={styles.links} href={assignmentReturnHref}>Về bài được giao</a>}
-    {Page ? <Page model={model} href={href} assignment={assignment} game={screen === 'game'} /> : <AsyncState state="empty" title="Không tìm thấy mục học" />}
+    {Page ? <Page model={model} href={href} assignment={assignment} game={screen === 'game'} settings={settings} /> : <AsyncState state="empty" title="Không tìm thấy mục học" />}
   </div>
 }

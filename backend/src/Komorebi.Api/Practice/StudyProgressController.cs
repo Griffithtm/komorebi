@@ -21,8 +21,14 @@ public sealed class StudyProgressController(IServiceProvider services) : Control
         await ProgressStore.GetAsync(AccountSession.UserId(User), ct);
 
     [HttpGet("review")]
-    public async Task<IActionResult> Review(CancellationToken ct) =>
-        Ok(new { Items = await ProgressStore.ReviewAsync(AccountSession.UserId(User), ct) });
+    public async Task<IActionResult> Review([FromQuery] string? cursor, CancellationToken ct)
+    {
+        var learner = AccountSession.UserId(User);
+        var after = cursor is null ? null : ReviewPosition.Decode(cursor, learner);
+        if (cursor is not null && after is null)
+            throw new Failure(400, "INVALID_REVIEW_CURSOR", "Mốc tải tiếp không hợp lệ. Hãy tải lại hàng ôn.");
+        return Ok(await ProgressStore.ReviewAsync(learner, after, ct));
+    }
 
     [HttpGet("items/{itemId}/mastery")]
     public async Task<ItemMastery> Item(string itemId, CancellationToken ct)

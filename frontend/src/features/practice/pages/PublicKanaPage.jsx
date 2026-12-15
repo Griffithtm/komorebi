@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Dialog } from '../../../shared/ui/index.js'
+import { ItemStrokes } from '../../dictionary/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { kanaFilters, kanaScripts } from '../model/kanaGrid.js'
 import { usePublicKana } from '../model/usePublicKana.js'
-import { strokeReference } from '../model/usePracticePage.js'
 import styles from '../Practice.module.css'
 import grid from './PublicKanaPage.module.css'
 
@@ -30,27 +30,27 @@ function KanaMastery({ mastery, href }) {
   </section>
 }
 
-function KanaDetail({ model, href }) {
+function KanaDetail({ model, href, settings }) {
   const { item, group, mastery, script } = model
-  const stroke = item.strokeSvgKey ? strokeReference(item.glyph, item.strokeSvgKey) : undefined
 
   return (
     <>
       <span lang="ja" className={styles.glyph}>{item.glyph}</span>
       <p>Romaji <strong>{item.romaji}</strong></p>
       <div className={styles.row}>
-        <AudioCue key={item.id} item={item} />
+        <AudioCue key={item.id} item={item} enabled={settings?.sound_enabled} />
       </div>
       <KanaMastery key={item.id} mastery={mastery} href={href} />
-      {stroke ? <img src={stroke} className={grid.stroke} alt={'Thứ tự nét của ' + item.glyph} />
+      {item.strokeSvgKey ? <ItemStrokes key={'strokes:' + item.id} label="Thứ tự nét Kana"
+        entry={{ item: { text: item.glyph }, stroke_svg_key: item.strokeSvgKey }} />
         : <p>{group === 'COMBO' ? 'Âm ghép không có mẫu nét riêng.' : 'Mẫu nét chưa có cho chữ này.'}</p>}
       {group !== 'COMBO' && <a className={styles.secondaryLink} href={href('practice', 'writing') + '?' +
-        new URLSearchParams({ item: item.glyph, script: script.toLowerCase() })}>Luyện viết chữ này</a>}
+        new URLSearchParams({ item_id: item.id })}>Luyện viết chữ này</a>}
     </>
   )
 }
 
-export function PublicKanaPage({ role, href }) {
+export function PublicKanaPage({ role, href, settings }) {
   const model = usePublicKana(role === 'guest')
   const [detail, setDetail] = useState(null)
   const detailHeading = useRef(null)
@@ -115,11 +115,11 @@ export function PublicKanaPage({ role, href }) {
           <h2 id="kana-detail-title" tabIndex={-1} ref={detailHeading}>Chi tiết chữ Kana</h2>
           <Button variant="text" onClick={closeDetail}>Về bảng chữ</Button>
         </div>
-        <KanaDetail model={model} href={href} />
+        <KanaDetail model={model} href={href} settings={settings} />
       </section>}
       <Dialog open={hasDetail && detail.mode === 'dialog'} onClose={closeDetail} title="Chi tiết chữ Kana">
         {hasDetail && detail.mode === 'dialog' && <>
-          <KanaDetail model={model} href={href} />
+          <KanaDetail model={model} href={href} settings={settings} />
           <div className={grid.close}><Button variant="secondary" onClick={closeDetail}>Về bảng chữ</Button></div>
         </>}
       </Dialog>

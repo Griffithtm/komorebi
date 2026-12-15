@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Komorebi.Api.Accounts;
@@ -30,12 +31,14 @@ public sealed class KanaQuizController(IServiceProvider services, IDataProtectio
 
         var learner = AccountSession.UserId(User);
         var items = await QuizStore.GetItemsAsync(learner, settings.Script, ct);
+        var target = Target(settings.ItemId);
+        if (target is not null && !items.Any(item => item.Id == target)) throw InvalidQuestion();
         if (items.Count < settings.Count)
             throw new ApiFailureException(409, "KANA_QUIZ_DATA_MISSING", "Chưa đủ dữ liệu Kana cho bài quiz.");
         var listening = settings.Mode == "LISTEN";
         string Option(KanaQuizItem item) => listening ? item.Glyph : item.Romaji;
 
-        var questions = items.Take(settings.Count).Select(item =>
+        var questions = items.OrderByDescending(item => item.Id == target).Take(settings.Count).Select(item =>
         {
             var distractors = items.Where(other => Option(other) != Option(item) &&
                     (!listening || other.Romaji != item.Romaji))
@@ -65,10 +68,14 @@ public sealed class KanaQuizController(IServiceProvider services, IDataProtectio
         var kind = settings.Mode == "KANJI_MEANING" ? "KANJI" : "WORD";
         var items = await QuizStore.GetVocabularyAsync(learner, kind, ct);
         var byLevel = items.Where(item => item.Level == settings.Level).ToArray();
+        var target = Target(settings.ItemId);
+        if (target is not null && !byLevel.Any(item => item.Id == target)) throw InvalidQuestion();
         var questions = new List<object>();
-        foreach (var item in byLevel)
+        foreach (var item in byLevel.OrderByDescending(item => item.Id == target))
         {
             var question = VocabularyQuestion(learner, settings.Mode, item, byLevel, items);
+            if (item.Id == target && question is null)
+                throw new ApiFailureException(409, "VOCABULARY_QUIZ_DATA_MISSING", "Mục cần ôn chưa có đủ dữ liệu cho kiểu câu này.");
             if (question is not null) questions.Add(question);
             if (questions.Count >= settings.Count)
                 return Ok(new { Questions = questions });
@@ -170,8 +177,16 @@ public sealed class KanaQuizController(IServiceProvider services, IDataProtectio
     private static ApiFailureException InvalidQuestion() =>
         new(400, "INVALID_KANA_QUIZ", "Kiểm tra cài đặt quiz hoặc bắt đầu lại nếu mã câu hỏi đã hết hạn.");
 
+    private static long? Target(string? id)
+    {
+        if (id is null) return null;
+        if (id.StartsWith('0') || !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value <= 0)
+            throw InvalidQuestion();
+        return value;
+    }
+
     private sealed record QuizTicket(long Learner, long Item, Guid Attempt, int CorrectIndex, string Scope);
-    public sealed record QuizSettings(string? Script, string? Mode, int Count);
-    public sealed record VocabularySettings(string? Level, string? Mode, int Count);
+    public sealed record QuizSettings(string? Script, string? Mode, int Count, string? ItemId = null);
+    public sealed record VocabularySettings(string? Level, string? Mode, int Count, string? ItemId = null);
     public sealed record QuizAnswer(string? Token, [property: JsonRequired] int OptionIndex);
 }

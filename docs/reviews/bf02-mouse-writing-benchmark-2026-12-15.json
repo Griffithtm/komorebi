@@ -1,0 +1,1325 @@
+{
+  "primary": "KanjiVG",
+  "external_source": "https://github.com/hiroyuki-komatsu/tomoe_data",
+  "external_source_sha256": "41d50c6ae4df24bac0c53f9ddc8a3d1eb96e436c4ab544b8c5b9b61dc267e8f4",
+  "candidate": {
+    "minimum_length_ratio": 0.3,
+    "maximum_length_ratio": 1.8,
+    "endpoint_distance": 0.18,
+    "mean_distance": 0.12,
+    "minimum_direction_cosine": 0.5,
+    "closer_stroke_margin": 0.01
+  },
+  "calibration": {
+    "total": 29,
+    "accepted": 28,
+    "errors": 0,
+    "cases": [
+      {
+        "glyph": "あ",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "い",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "う",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "え",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "お",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "か",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "き",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "く",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "け",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "こ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "日",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "月",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "火",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "水",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "木",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "金",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": false,
+        "stroke_error_count": 5,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "土",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "人",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "山",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "火",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "金",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "月",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "山",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "人",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "水",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "川",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "土",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "日",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "木",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      }
+    ]
+  },
+  "comparison": {
+    "total": 109,
+    "accepted": 83,
+    "errors": 0,
+    "cases": [
+      {
+        "glyph": "さ",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": false,
+        "stroke_error_count": 1,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "し",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "す",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "せ",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "そ",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "そ",
+        "submitted_strokes": 2,
+        "reference_strokes": 1,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "た",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ち",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "つ",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "て",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "と",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "な",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "に",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ぬ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ね",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "の",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "は",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ひ",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ふ",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "へ",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ほ",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ま",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "み",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "む",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "め",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "も",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "や",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "ゆ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "よ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ら",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "り",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "る",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "れ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ろ",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "わ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "を",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ん",
+        "submitted_strokes": 1,
+        "reference_strokes": 1,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "田",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "手",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "オ",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ン",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ラ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "イ",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "エ",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "ジ",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "中",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "本",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "英",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "入",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": false,
+        "stroke_error_count": 1,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "医",
+        "submitted_strokes": 7,
+        "reference_strokes": 7,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "員",
+        "submitted_strokes": 10,
+        "reference_strokes": 10,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "飲",
+        "submitted_strokes": 12,
+        "reference_strokes": 12,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "院",
+        "submitted_strokes": 9,
+        "reference_strokes": 10,
+        "complete": false,
+        "stroke_error_count": 9,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "運",
+        "submitted_strokes": 11,
+        "reference_strokes": 12,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "映",
+        "submitted_strokes": 9,
+        "reference_strokes": 9,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "泳",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "英",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "駅",
+        "submitted_strokes": 14,
+        "reference_strokes": 14,
+        "complete": false,
+        "stroke_error_count": 14,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "音",
+        "submitted_strokes": 9,
+        "reference_strokes": 9,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "下",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "夏",
+        "submitted_strokes": 10,
+        "reference_strokes": 10,
+        "complete": false,
+        "stroke_error_count": 4,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "家",
+        "submitted_strokes": 10,
+        "reference_strokes": 10,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "歌",
+        "submitted_strokes": 14,
+        "reference_strokes": 14,
+        "complete": false,
+        "stroke_error_count": 9,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "画",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "会",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "回",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "海",
+        "submitted_strokes": 9,
+        "reference_strokes": 9,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "界",
+        "submitted_strokes": 9,
+        "reference_strokes": 9,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "開",
+        "submitted_strokes": 12,
+        "reference_strokes": 12,
+        "complete": false,
+        "stroke_error_count": 11,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "外",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "学",
+        "submitted_strokes": 7,
+        "reference_strokes": 8,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "楽",
+        "submitted_strokes": 13,
+        "reference_strokes": 13,
+        "complete": false,
+        "stroke_error_count": 12,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "器",
+        "submitted_strokes": 15,
+        "reference_strokes": 15,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "休",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "語",
+        "submitted_strokes": 14,
+        "reference_strokes": 14,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "口",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "校",
+        "submitted_strokes": 10,
+        "reference_strokes": 10,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "国",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "次",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": false,
+        "stroke_error_count": 5,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "耳",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "社",
+        "submitted_strokes": 7,
+        "reference_strokes": 7,
+        "complete": false,
+        "stroke_error_count": 4,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "者",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "車",
+        "submitted_strokes": 7,
+        "reference_strokes": 7,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "手",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "出",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": false,
+        "stroke_error_count": 4,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "上",
+        "submitted_strokes": 3,
+        "reference_strokes": 3,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "世",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": false,
+        "stroke_error_count": 3,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "生",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "先",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "前",
+        "submitted_strokes": 9,
+        "reference_strokes": 9,
+        "complete": false,
+        "stroke_error_count": 1,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "足",
+        "submitted_strokes": 7,
+        "reference_strokes": 7,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "族",
+        "submitted_strokes": 11,
+        "reference_strokes": 11,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "達",
+        "submitted_strokes": 11,
+        "reference_strokes": 12,
+        "complete": false,
+        "stroke_error_count": 2,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "中",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "朝",
+        "submitted_strokes": 12,
+        "reference_strokes": 12,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "店",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "田",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "電",
+        "submitted_strokes": 13,
+        "reference_strokes": 13,
+        "complete": false,
+        "stroke_error_count": 8,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "動",
+        "submitted_strokes": 11,
+        "reference_strokes": 11,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "道",
+        "submitted_strokes": 11,
+        "reference_strokes": 12,
+        "complete": false,
+        "stroke_error_count": 3,
+        "used_hint": false,
+        "is_passed": false
+      },
+      {
+        "glyph": "入",
+        "submitted_strokes": 2,
+        "reference_strokes": 2,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "病",
+        "submitted_strokes": 10,
+        "reference_strokes": 10,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "物",
+        "submitted_strokes": 8,
+        "reference_strokes": 8,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "本",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "漫",
+        "submitted_strokes": 14,
+        "reference_strokes": 14,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "名",
+        "submitted_strokes": 6,
+        "reference_strokes": 6,
+        "complete": false,
+        "stroke_error_count": 5,
+        "used_hint": true,
+        "is_passed": false
+      },
+      {
+        "glyph": "目",
+        "submitted_strokes": 5,
+        "reference_strokes": 5,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "友",
+        "submitted_strokes": 4,
+        "reference_strokes": 4,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      },
+      {
+        "glyph": "曜",
+        "submitted_strokes": 18,
+        "reference_strokes": 18,
+        "complete": true,
+        "stroke_error_count": 0,
+        "used_hint": false,
+        "is_passed": true
+      }
+    ]
+  },
+  "controls": {
+    "origin": "Synthetic from KanjiVG; not human handwriting",
+    "total": 322,
+    "failures": [],
+    "errors": [],
+    "categories": {
+      "reference_copy": 20,
+      "small_translation": 20,
+      "reversed_stroke": 64,
+      "missing_stroke": 64,
+      "tiny_stroke": 64,
+      "swapped_pair": 90
+    }
+  },
+  "quality_gate_passed": false,
+  "remaining_gate": "Mouse-only quality review and approval required; touch/pen are out of scope. Reference datasets are not BR-14 labels for user attempts.",
+  "user_corpus": {
+    "labels": "Writer-confirmed scenario; not independent correctness review",
+    "total": 113,
+    "holdout": 0,
+    "devices": [
+      "mouse"
+    ],
+    "groups": [
+      {
+        "scenario": "natural",
+        "total": 42,
+        "accepted": 17,
+        "errors": 0
+      },
+      {
+        "scenario": "reversed",
+        "total": 20,
+        "accepted": 0,
+        "errors": 0
+      },
+      {
+        "scenario": "wrong-order",
+        "total": 19,
+        "accepted": 0,
+        "errors": 0
+      },
+      {
+        "scenario": "missing",
+        "total": 20,
+        "accepted": 0,
+        "errors": 0
+      },
+      {
+        "scenario": "scribble",
+        "total": 12,
+        "accepted": 0,
+        "errors": 0
+      }
+    ]
+  }
+}

@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
+import { useDashboardContext } from '../model/useDashboardContext.js'
+import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
+import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
 
 const QUIZ_LEVELS = new Set(['N5', 'N4'])
@@ -12,18 +15,9 @@ function quizHref(href, item) {
   return practiceHref(href, 'quiz', { type: 'vocabulary', mode, level: item.level_code })
 }
 
-function reviewHref(href, item) {
-  if (item.item_type === 'KANA') return practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })
-  if (item.item_type === 'GRAMMAR' && QUIZ_LEVELS.has(item.level_code))
-    return practiceHref(href, 'grammar', { item: item.item_id, level: item.level_code, status: 'DUE' })
-  if (item.item_type === 'GRAMMAR') return null
-  return quizHref(href, item)
-}
-
 function Summary({ data, href }) {
-  const progressScopes = data.scopes.filter(({ scope_type }) => scope_type !== 'TOPIC')
-  const topicScopes = data.scopes.filter(({ scope_type }) => scope_type === 'TOPIC')
-  const currentTopic = topicScopes.find(({ percent }) => percent < 100)
+  const progressScopes = data.scopes.filter(({ scope_type }) => (scope_type === 'LEVEL' || scope_type === 'KANA_TABLE'))
+  const context = useDashboardContext()
   return <div className={styles.grid}>
     <section className={styles.panel}>
       <h2>Nhịp học</h2>
@@ -52,10 +46,7 @@ function Summary({ data, href }) {
     </section>
     <section className={styles.panel}>
       <h2>Chủ đề đang học</h2>
-      {currentTopic ? <div className={styles.stackSmall}>
-        <span>{currentTopic.scope_key} · {currentTopic.percent}% ({currentTopic.mastered_count}/{currentTopic.item_count})</span>
-        <progress className={styles.progress} aria-label={currentTopic.scope_key} value={currentTopic.percent} max="100" />
-      </div> : <p className={styles.muted}>Chưa có chủ đề đang học.</p>}
+      <TopicProgress scopes={data.scopes} context={context} href={href} />
     </section>
   </div>
 }
@@ -89,12 +80,11 @@ function Review({ items, href }) {
           <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
         </div>
         {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
-          {item.item_type === 'KANA' ? 'Ôn Kana · chọn bảng' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
+          {item.item_type === 'KANA' ? 'Ôn chữ Kana này' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
             item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
           : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>
-    {items.length >= 100 && <p className={styles.muted} role="status">Danh sách ôn hôm nay hiển thị tối đa 100 mục.</p>}
   </section>
 }
 
@@ -107,10 +97,37 @@ function StudyState({ failure, retry, href }) {
   return <AsyncState state="loading" />
 }
 
+function TopicProgress({ scopes, context, href }) {
+  if (!context.result) return <AsyncState state="loading" />
+  const { account, topics } = context.result
+  const error = account.error ?? topics.error
+  if (error) return <StudyState failure={error} retry={context.retry} href={href} />
+  const level = account.data.current_level
+  if (!['N5', 'N4'].includes(level)) return <p>Chủ đề kanji và từ vựng dành cho cấp N5 hoặc N4.</p>
+  const topic = currentTopic(scopes, topics.data.items, level)
+  if (!topic) return <p>Không có chủ đề chưa hoàn thành trong dữ liệu cấp đang học.</p>
+  return <div className={styles.stackSmall}>
+    <strong>{topic.name}</strong>
+    <span>{topic.percent}% đã thuộc · {topic.mastered_count}/{topic.item_count} mục</span>
+    <progress className={styles.progress} aria-label={topic.name} value={topic.percent} max="100" />
+  </div>
+}
+
+function PendingWork({ items }) {
+  const pending = pendingAssignments(items)
+  if (!pending.length) return <p>Bạn không có bài giao đang mở cần hoàn thành.</p>
+  return <ul className={styles.list}>{pending.map((item) => <li key={item.id}>
+    <strong>{item.title}</strong> · {item.class_name}
+    <p>Hạn nộp <time dateTime={item.due_at}>{formatDashboardDeadline(item.due_at)}</time></p>
+  </li>)}</ul>
+}
+
 export function LearnerDashboardPage({ href }) {
   const { result, failure, retry } = useStudyProgress('progress')
-  const nextLevel = result?.scopes.find(({ scope_type, percent }) => scope_type === 'LEVEL' && percent < 100)
-  const nextTopic = result?.scopes.find(({ scope_type, percent }) => scope_type === 'TOPIC' && percent < 100)
+  const context = useDashboardContext()
+  const account = context.result?.account
+  const level = account?.data?.current_level
+  const levels = result ? currentLevelScopes(result.scopes, level) : []
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>Hôm nay của bạn</h1>
@@ -137,27 +154,31 @@ export function LearnerDashboardPage({ href }) {
       </div>
       <div className={styles.dashboardGrid}>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Cấp học tiếp theo</h2>
-          {nextLevel ? <>
-            <strong className={styles.goalCount}>{nextLevel.scope_key}</strong>
-            <p>{nextLevel.percent}% đã thuộc · {nextLevel.mastered_count}/{nextLevel.item_count} mục</p>
-            <progress className={styles.progress} aria-label={'Tiến độ ' + nextLevel.scope_key}
-              value={nextLevel.percent} max="100" />
-          </> : <p>Chưa có dữ liệu cấp học tiếp theo.</p>}
+          <h2>Cấp đang học</h2>
+          {!context.result ? <AsyncState state="loading" /> : account.error ?
+            <StudyState failure={account.error} retry={context.retry} href={href} /> : <>
+            <p>{level === 'INTRO' ? 'Nhập môn' : level || 'Bạn chưa chọn cấp học.'}</p>
+            {levels.map((scope) => <div key={scope.scope_key}>
+              <strong>{scopeName[scope.scope_key] ?? scope.scope_key}</strong>
+              <p>{scope.percent}% đã thuộc · {scope.mastered_count}/{scope.item_count} mục</p>
+              <progress className={styles.progress} aria-label={scopeName[scope.scope_key] ?? scope.scope_key}
+                value={scope.percent} max="100" />
+            </div>)}
+            {levels.length === 0 && <p>Chưa có dữ liệu tiến độ cho cấp đang học.</p>}
+            <a href={href('account', 'profile')}>Cài đặt cấp học</a>
+          </>}
           <ButtonLink href={href('practice', 'kana')}>Mở bảng Kana</ButtonLink>
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Chủ đề tiếp theo</h2>
-          {nextTopic ? <>
-            <strong>{nextTopic.scope_key}</strong>
-            <p>{nextTopic.percent}% đã thuộc · {nextTopic.mastered_count}/{nextTopic.item_count} mục</p>
-            <progress className={styles.progress} aria-label={'Tiến độ ' + nextTopic.scope_key}
-              value={nextTopic.percent} max="100" />
-          </> : <p>Chưa có chủ đề đang học.</p>}
+          <h2>Chủ đề đang học</h2>
+          <TopicProgress scopes={result.scopes} context={context} href={href} />
         </section>
       </div>
       <section className={styles.panel + ' ' + styles.dashboardCard}>
-        <h2>Bài được giao</h2>
+        <h2>Bài giao cần hoàn thành</h2>
+        {!context.result ? <AsyncState state="loading" /> : context.result.assignments.error ?
+          <StudyState failure={context.result.assignments.error} retry={context.retry} href={href} /> :
+          <PendingWork items={context.result.assignments.data.items} />}
         <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
       </section>
       <div className={styles.dashboardGrid}>
@@ -185,14 +206,20 @@ export function LearnerDashboardPage({ href }) {
 }
 
 export function StudyProgressPage({ screen, href }) {
-  const { result, failure, retry } = useStudyProgress(screen)
+  const { result, failure, retry, loadMore, loadingMore, pageFailure } = useStudyProgress(screen)
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>{screen === 'review' ? 'Ôn tập hôm nay' : 'Nhìn lại hành trình của bạn'}</h1>
-      {screen === 'review' ? result && <p className={styles.muted}>{result.items.length} mục đến hạn hôm nay.</p>
+      {screen === 'review' ? result && <p className={styles.muted}>Đã tải {result.items.length} mục đến hạn{result.next_cursor ? ' · còn mục chưa tải' : ''}.</p>
         : <p className={styles.muted}>Theo dõi nhịp học và mức thuộc theo từng nhóm nội dung.</p>}
     </header>
     {!result ? <StudyState failure={failure} retry={retry} href={href} />
       : screen === 'review' ? <Review items={result.items} href={href} /> : <Summary data={result} href={href} />}
+    {screen === 'review' && result?.next_cursor && <section aria-label="Tải tiếp hàng ôn" aria-busy={loadingMore}>
+      {pageFailure && <p role="alert">{pageFailure.message}</p>}
+      <Button variant="secondary" disabled={loadingMore} onClick={loadMore}>
+        {loadingMore ? 'Đang tải…' : pageFailure ? 'Thử tải tiếp' : 'Tải thêm mục đến hạn'}
+      </Button>
+    </section>}
   </div>
 }

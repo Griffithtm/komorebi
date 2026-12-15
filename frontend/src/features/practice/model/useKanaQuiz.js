@@ -38,8 +38,10 @@ export function useKanaQuiz(kind) {
     } catch (failure) {
       if (isCurrent()) setError(failure)
     } finally {
-      requestInProgress.current = false
-      if (isCurrent()) setPending(false)
+      if (requestVersion.current === version) {
+        requestInProgress.current = false
+        if (mounted.current) setPending(false)
+      }
     }
   }
 
