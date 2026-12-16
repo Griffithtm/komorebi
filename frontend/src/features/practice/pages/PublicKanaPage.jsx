@@ -39,7 +39,7 @@ function KanaDetail({ model, href, settings }) {
       <span lang="ja" className={styles.glyph}>{item.glyph}</span>
       <p>{script === 'KATAKANA' ? 'Katakana' : 'Hiragana'} · Romaji <strong>{item.romaji}</strong></p>
       <div className={styles.row}>
-        <AudioCue key={item.id} item={item} enabled={settings?.sound_enabled} />
+        <AudioCue key={item.id} item={item} />
       </div>
       <KanaMastery key={item.id} mastery={mastery} href={href} />
       {item.strokeSvgKey ? <ItemStrokes key={'strokes:' + item.id} label={'Thứ tự nét ' + (script === 'KATAKANA' ? 'Katakana ' : 'Hiragana ') + item.glyph}

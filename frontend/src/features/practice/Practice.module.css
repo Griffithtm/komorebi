@@ -16,7 +16,8 @@
 .board svg { user-select:none;color:var(--color-primary);cursor:crosshair; }
 .guide { opacity:var(--opacity-preview);pointer-events:none; }
 .boardLine { stroke:var(--color-border-control); }
-.audio { width:min(100%,var(--layout-card-min)); }
+.audioPlayer { inline-size:var(--layout-card-min);max-inline-size:100%; }
+.audio { inline-size:100%; }
 .list { display:grid;gap:var(--space-2);padding-inline-start:var(--space-6); }
 .links { min-height:var(--control-minimum);display:inline-flex;align-items:center; }
 .answer { display:grid;gap:var(--space-2); }
@@ -67,6 +68,8 @@
 }
 
 .writingPrompt { text-align: center; }
+.flashcard { display: grid; gap: var(--space-4); justify-items: center; min-block-size: 12rem; inline-size: 100%; }
+.matchingBoard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .writingActions { display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:var(--space-3); }
 
 .reviewList { list-style: none; margin: 0; padding: 0; }

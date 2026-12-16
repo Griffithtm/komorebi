@@ -26,3 +26,14 @@ test('FR-201/401: all 208 seeded Kana have audio; 142 study Kana have stroke ref
   for (const [, file] of references)
     assert.ok(existsSync(new URL('../src/features/practice/assets/strokes/' + file, import.meta.url)), file)
 })
+
+test('pronunciation catalogue regression: every exported word has bundled MP3 without device TTS', () => {
+  const catalogue = JSON.parse(readFileSync(new URL('./fixtures/pronunciation-audio.json', import.meta.url), 'utf8'))
+  assert.ok(catalogue.some((word) => word.glyph === '人' && word.reading === 'ひと'))
+  for (const { glyph, reading } of catalogue) {
+    assert.ok(reading, glyph)
+    const code = Array.from(glyph, (letter) => letter.codePointAt(0).toString(16).padStart(5, '0')).join('-')
+    const mp3 = readFileSync(new URL('../src/features/practice/assets/audio/word-' + code + '.mp3', import.meta.url))
+    assert.ok(mp3.length > 1000, glyph)
+  }
+})

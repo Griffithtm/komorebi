@@ -1,0 +1,9 @@
+# Giữ lượt quiz khi tải lại trang
+
+Quiz lưu câu hỏi, token ký sẵn, kiểu câu, vị trí và lựa chọn trong sessionStorage theo tài khoản, kind, URL query và quiz/thử thách. Ghi lựa chọn trước khi gửi để F5 giữa lúc chờ phản hồi có thể gửi lại cùng token và option. Không lưu hay tin grade/score/XP từ storage. Sau remount, gửi lại các lựa chọn đã gửi qua API answer hiện có để lấy kết quả chính thức và tính lại tổng từ đầu; chưa hiển thị kết quả trong lúc khôi phục. Backend đã dùng client_attempt_id trong token cùng ON CONFLICT và chỉ cập nhật mastery khi insert mới; task này không chỉnh backend.
+
+Thoát hoặc làm bài khác xóa bản lưu. Request cũ sau unmount không ghi đè instance mới. Khôi phục lỗi mạng có retry, hết hạn/invalid ticket có bắt đầu lại; token phía backend hiện có thời hạn 20 phút. Storage bị chặn/đầy có cảnh báo. Lưu trong tab, không đồng bộ qua thiết bị và không kéo dài token. Không sửa schema, API, dependencies, CLAUDE.md, README hoặc rules.
+
+Kiểm tra: 179 test Node đạt, bao gồm tách tài khoản/phạm vi/game, dữ liệu hỏng, storage bị chặn và bỏ qua kết quả giả trong cache. 34/34 ca fixture trình duyệt đạt. Ca mới chạy cả Kana và vocabulary: F5 bằng unmount/remount giữ câu và lựa chọn đang gửi; phản hồi cũ bị bỏ qua; retry khôi phục không cộng dồn lại tổng; giữ trang kết quả; mã hết hạn và reset. Ca giao diện kiểm quiz thường và thử thách 5 câu không quay về setup, giữ phản hồi và tiếp tục câu sau. Đây là fixture, không phải backend E2E. Lint 173 tệp, architecture 154 module đạt.
+
+Self-check theo hiến pháp 1.0.0: DATA-01/02 PASS (không schema); API-01 PASS (API hiện có); ARCH-03 PASS (dùng token cũ, server idempotency hiện có); SEC-01 PASS (không ghi bí mật vào repo); ARCH-06/08 PASS; ENG-05 PASS (kiểm retry/khôi phục thay vì chỉ kiểm serialization). Chỉ commit local theo yêu cầu, không push.

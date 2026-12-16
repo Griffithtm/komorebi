@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { AsyncState, Badge, Button, ButtonLink } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
 import { useDashboardContext } from '../model/useDashboardContext.js'
 import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
+import { reviewDistance, vietnamDay } from '../model/reviewDate.js'
 import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
 
@@ -28,14 +29,14 @@ function Summary({ data, href }) {
         <div><dt>Cấp độ</dt><dd>{data.learner_level}</dd></div>
       </dl>
       <div className={styles.stackSmall}>
-        <span>Mục tiêu ngày {data.passed_today}/{data.daily_goal} mục</span>
+        <span>Mục tiêu ngày {data.passed_today}/{data.daily_goal} mục</span><p>Mỗi mục có lượt đạt trong ngày tính một lần, dù làm lại nhiều lần. Quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp được tính; chỉ xem/nghe và làm đề không tăng mục tiêu.</p>
         {data.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục tiêu ngày" value={data.passed_today} max={data.daily_goal} />}
       </div>
       <a className={styles.secondaryLink} href={href('practice', 'review')}>Ôn hôm nay · {data.due_count} mục đến hạn</a>
     </section>
     <section className={styles.panel}>
       <h2>Mức thuộc theo bảng chữ và cấp</h2>
-      <p className={styles.muted}>Mức 4–5 được tính là đã thuộc. Ở mức 1–3 hoặc khi Tô, phần trăm chưa tăng. Làm đúng trước hạn ôn giữ nguyên mức. Tỉ lệ N5/N4 chỉ tính Kanji và từ vựng.</p>
+      <p className={styles.muted}>Đã thuộc là mức 4–5. Mức 1–3 và lượt Tô chưa tăng phần trăm; đạt trước hạn ôn giữ nguyên mức. Phần trăm = số mục mức 4–5 / tổng số mục, làm tròn xuống. Hiragana và Katakana tính riêng từng bảng (không tính COMBO). Cấp N5/N4 tính Kanji và từ vựng, không tính Kana/ngữ pháp.</p>
       {progressScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu mức thuộc.</p>}
       {progressScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key
@@ -52,37 +53,51 @@ function Summary({ data, href }) {
   </div>
 }
 
-function Review({ items, href }) {
+function Review({ items, href, hasMore }) {
   const [kind, setKind] = useState('')
+  const [period, setPeriod] = useState('ALL')
   if (!items.length) return <AsyncState state="empty" title="Hôm nay bạn không có mục đến hạn" />
-  const visible = kind ? items.filter((item) => item.item_type === kind) : items
-  const word = items.find((item) => item.item_type === 'KANJI' || item.item_type === 'WORD')
-  const wordReview = word && quizHref(href, word)
+  const today = vietnamDay()
+  const overdue = items.filter((item) => item.due_on < today).length
+  const dueToday = items.filter((item) => item.due_on === today).length
+  const visible = items.filter((item) => (!kind || item.item_type === kind) &&
+    (period === 'ALL' || (period === 'OVERDUE' ? item.due_on < today : item.due_on === today)))
+  const words = ['KANJI', 'WORD'].map((kind) => items.find((item) => item.item_type === kind)).filter(Boolean)
   return <section className={styles.panel}>
     <div className={styles.headerActions}>
       <h2>Mục cần ôn</h2>
       <div className={styles.row}>
-        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink}
-          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</a>}
-        {wordReview && <a className={styles.secondaryLink} href={wordReview}>
-          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>}
+        {items.some((item) => item.item_type === 'KANA') && <ButtonLink variant="secondary"
+          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</ButtonLink>}
+        {words.map((word) => <ButtonLink key={word.item_id} variant="secondary" href={quizHref(href, word)}>
+          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</ButtonLink>)}
       </div>
     </div>
+    <p role="status">{overdue} mục quá hạn · {dueToday} mục đến hạn hôm nay{hasMore ? ' (trong các mục đã tải)' : ''}.</p>
+    {hasMore && <p className={styles.muted}>Còn mục chưa tải. Tải thêm để cập nhật số lượng và kết quả lọc.</p>}
+    <Select label="Hạn ôn" value={period} onChange={(event) => setPeriod(event.target.value)}>
+      <option value="ALL">Tất cả hạn ôn</option>
+      <option value="OVERDUE">Quá hạn</option>
+      <option value="TODAY">Đến hạn hôm nay</option>
+    </Select>
     <div className={styles.row} role="group" aria-label="Loại mục cần ôn">
       <Button variant={kind === '' ? 'primary' : 'secondary'} aria-pressed={kind === ''} onClick={() => setKind('')}>Tất cả</Button>
       {[...new Set(items.map((item) => item.item_type))].map((value) =>
         <Button key={value} variant={kind === value ? 'primary' : 'secondary'} aria-pressed={kind === value}
           onClick={() => setKind(value)}>{kindName[value]}</Button>)}
     </div>
+    <p className={styles.muted}>Hiển thị {visible.length}/{items.length} mục đã tải.</p>
+    {!visible.length && <AsyncState state="empty" title="Không có mục phù hợp với bộ lọc"
+      description={hasMore ? 'Thử đổi bộ lọc hoặc tải thêm mục đến hạn.' : 'Thử đổi bộ lọc để xem các mục cần ôn khác.'} />}
     <ul className={styles.reviewList}>
       {visible.map((item) => <li className={styles.reviewItem} key={item.item_id}>
         <div className={styles.stackSmall}>
           <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
-          <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
+          <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time> · {reviewDistance(item.due_on)}</span>
         </div>
-        {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
+        {reviewHref(href, item) ? <ButtonLink variant="secondary" href={reviewHref(href, item)}>
           {item.item_type === 'KANA' ? 'Ôn chữ Kana này' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
-            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
+            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</ButtonLink>
           : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>
@@ -108,7 +123,7 @@ function TopicProgress({ scopes, context, href }) {
   const topic = currentTopic(scopes, topics.data.items, level)
   if (!topic) return <p>Không có chủ đề chưa hoàn thành trong dữ liệu cấp đang học.</p>
   return <div className={styles.stackSmall}>
-    <strong>{topic.name}</strong>
+    <strong>{topic.name}</strong><p>Chủ đề đầu tiên theo thứ tự của cấp đang học chưa đạt 100%. Phần trăm tính số Kanji và từ vựng có mức thuộc 4–5 trên tổng số mục của chủ đề.</p>
     <span>{topic.percent}% đã thuộc · {topic.mastered_count}/{topic.item_count} mục</span>
     <progress className={styles.progress} aria-label={topic.name} value={topic.percent} max="100" />
   </div>
@@ -147,7 +162,7 @@ export function LearnerDashboardPage({ href }) {
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
           <h2>Mục tiêu hôm nay</h2>
-          <strong className={styles.goalCount}>{result.passed_today} / {result.daily_goal}</strong>
+          <strong className={styles.goalCount}>{result.passed_today} / {result.daily_goal}</strong><p>Mỗi mục đạt tính một lần/ngày: quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp. Chỉ xem/nghe và làm đề không tính.</p>
           {result.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục học đã đạt"
             max={result.daily_goal} value={Math.min(result.passed_today, result.daily_goal)} />}
           <ButtonLink href={href('account', 'profile')} variant="text">Điều chỉnh mục tiêu</ButtonLink>
@@ -215,7 +230,7 @@ export function StudyProgressPage({ screen, href }) {
         : <p className={styles.muted}>Theo dõi nhịp học và mức thuộc theo từng nhóm nội dung.</p>}
     </header>
     {!result ? <StudyState failure={failure} retry={retry} href={href} />
-      : screen === 'review' ? <Review items={result.items} href={href} /> : <Summary data={result} href={href} />}
+      : screen === 'review' ? <Review items={result.items} href={href} hasMore={Boolean(result.next_cursor)} /> : <Summary data={result} href={href} />}
     {screen === 'review' && result?.next_cursor && <section aria-label="Tải tiếp hàng ôn" aria-busy={loadingMore}>
       {pageFailure && <p role="alert">{pageFailure.message}</p>}
       <Button variant="secondary" disabled={loadingMore} onClick={loadMore}>

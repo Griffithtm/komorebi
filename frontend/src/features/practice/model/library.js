@@ -116,15 +116,6 @@ export const grammar = [
     order: ['話す', 'こと', 'が', 'でき', 'ます'] },
 ]
 
-export const languages = [
-  { id: 'long', title: 'Trường âm', detail: 'Giữ nguyên âm thêm một nhịp. Độ dài có thể đổi nghĩa.',
-    examples: [{ glyph: 'おばさん', meaning: 'cô, dì' }, { glyph: 'おばあさん', meaning: 'bà' }] },
-  { id: 'pause', title: 'Âm ngắt っ', detail: 'Ngừng một nhịp ngay trước phụ âm tiếp theo.',
-    examples: [{ glyph: 'さか', meaning: 'dốc' }, { glyph: 'さっか', meaning: 'tác giả' }] },
-  { id: 'nasal', title: 'Âm mũi ん', detail: 'Âm ん chiếm một nhịp. Miệng sẽ chuyển vị trí tùy âm đi sau.',
-    examples: [{ glyph: 'ほん', meaning: 'sách' }, { glyph: 'こんにちは', meaning: 'xin chào' }] },
-]
-
 export const items = [...kana.filter((item) => item.countsForMastery), ...kanji, ...words, ...grammar]
 
 export function itemKey(item) {
