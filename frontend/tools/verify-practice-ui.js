@@ -51,6 +51,17 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
   const check = (condition, message) => { if (!condition) throw new Error(message) }
+  // Request the whole file like the native player. Some browsers return an empty 204 for a plain MP3 fetch.
+  const decodeSample = async (decoder, url) => {
+    const response = await originalFetch(url, { headers: { Range: 'bytes=0-' } })
+    const bytes = await response.arrayBuffer()
+    check(response.ok && bytes.byteLength > 0, 'MP3 download failed (' + response.status + ') ' + url)
+    if (response.status === 206) {
+      const fullRange = 'bytes 0-' + (bytes.byteLength - 1) + '/' + bytes.byteLength
+      check(response.headers.get('Content-Range') === fullRange, 'incomplete MP3 ' + url)
+    }
+    return decoder.decodeAudioData(bytes)
+  }
   const act = (action) => React.act(async () => { action() })
   const body = (request) => JSON.parse(request.options.body)
   const pendingFetch = (url, options = {}) => new Promise((resolve, reject) => requests.push({ url, options, resolve, reject }))
@@ -798,9 +809,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     const audio = () => document.querySelector('#fixture audio')
     const primary = audio().src
     check(primary === 'http://127.0.0.1:5175/src/features/practice/assets/audio/word-04eba.mp3', 'API audio_key was ignored')
-    const primaryResponse = await originalFetch(primary)
-    check(primaryResponse.ok, 'resolved API audio URL could not be fetched')
-    const decodedPrimary = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await primaryResponse.arrayBuffer())
+    const decodedPrimary = await decodeSample(new OfflineAudioContext(1, 1, 48000), primary)
     check(decodedPrimary.duration > .2, 'API media URL did not return playable audio')
     await act(() => audio().dispatchEvent(new Event('error')))
     check(audio() && audio().src !== primary && audio().src.includes('word-04eba'), 'API failure did not switch to bundled MP3')
@@ -828,9 +837,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
       await mount(() => React.createElement(AudioCue, { item: { ...item, kind: 'word', speechText: item.reading } }))
       const audio = document.querySelector('#fixture audio')
       check(audio, 'missing bundled audio for ' + item.glyph)
-      const response = await originalFetch(audio.src)
-      check(response.ok, 'missing asset response for ' + item.glyph)
-      const decoded = await decoder.decodeAudioData(await response.arrayBuffer())
+      const decoded = await decodeSample(decoder, audio.src)
       check(decoded.duration > .2 && decoded.getChannelData(0).some((value) => Math.abs(value) > .01), 'silent/invalid MP3 for ' + item.glyph)
     }
   })
