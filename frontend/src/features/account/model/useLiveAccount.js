@@ -5,7 +5,7 @@ import { dashboardHref } from './routes.js'
 export const liveScreens = ['login', 'register', 'profile', 'onboarding', 'change-password', 'notifications']
 export const toggleSettings = [
   ['show_furigana', 'Hiện furigana'], ['show_han_viet', 'Hiện âm Hán-Việt'],
-  ['show_stroke_hint', 'Bật gợi ý nét'], ['sound_enabled', 'Bật âm thanh'],
+  ['show_stroke_hint', 'Bật gợi ý nét'],
 ]
 
 export const vietnamDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
@@ -80,7 +80,7 @@ export function useLiveAccount(screen, href) {
       } else {
         const account = await updateAccount({
           full_name: fields.full_name, current_level: fields.current_level || null,
-          daily_goal: Number(fields.daily_goal), writing_grid: fields.writing_grid,
+          daily_goal: Number(fields.daily_goal), writing_grid: fields.writing_grid, sound_enabled: true,
           ...Object.fromEntries(toggleSettings.map(([key]) => [key, data.has(key)])),
         })
         setResult(account)

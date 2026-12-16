@@ -61,11 +61,11 @@ test('FR-107: tắt furigana bỏ phần đọc, giữ nguyên chữ và ngôn n
   assert.doesNotMatch(hidden, /にほん|まな|ruby|[{}]/)
 })
 
-test('FR-107: tắt âm thanh không tạo audio hay nút gọi giọng thiết bị', () => {
+test('User feedback: explicit audio remains available for legacy disabled sound', () => {
   for (const glyph of ['あ', 'file-not-available']) {
     const html = render(AudioCue, { item: { kind: 'kana', glyph }, enabled: false })
-    assert.match(html, /Âm thanh đang tắt/)
-    assert.doesNotMatch(html, /<audio|<button|src=/)
+    assert.match(html, /<audio|<button/)
+    assert.doesNotMatch(html, /Âm thanh đang tắt/)
   }
   assert.match(render(AudioCue, { item: { kind: 'kana', glyph: 'あ' }, enabled: true }), /<audio/)
 })
@@ -77,4 +77,13 @@ test('FR-405: previously missing vocabulary uses bundled audio without a device 
     assert.match(html, /\.mp3/)
     assert.doesNotMatch(html, /<button/)
   }
+})
+
+test('pronunciation prefers the API media URL over a bundled MP3, and keeps bundled audio when the key is absent', () => {
+  const props = { item: { kind: 'word', glyph: '人', speechText: 'ひと' } }
+  const primary = render(AudioCue, { ...props, audioUrl: 'https://media.example.test/words/hito.mp3' })
+  assert.match(primary, /src="https:\/\/media\.example\.test\/words\/hito\.mp3"/)
+  assert.doesNotMatch(primary, /src="[^"]*word-04eba/)
+  const backup = render(AudioCue, { ...props, audioUrl: null })
+  assert.match(backup, /src="[^"]*word-04eba[^\"]*\.mp3/)
 })

@@ -47,7 +47,7 @@ export function useProfilePreview(role, screen, href, hasActiveTeacherClasses = 
       if (!account) return
       account.name = name
       account.profile = { level, goal }
-      for (const key of ['furigana', 'hanViet', 'crossedGrid', 'strokeHints', 'audio']) {
+      for (const key of ['furigana', 'hanViet', 'crossedGrid', 'strokeHints']) {
         account.profile[key] = fields.has(key)
       }
     })

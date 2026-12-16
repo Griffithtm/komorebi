@@ -16,7 +16,8 @@
 .board svg { user-select:none;color:var(--color-primary);cursor:crosshair; }
 .guide { opacity:var(--opacity-preview);pointer-events:none; }
 .boardLine { stroke:var(--color-border-control); }
-.audio { width:min(100%,var(--layout-card-min)); }
+.audioPlayer { inline-size:var(--layout-card-min);max-inline-size:100%; }
+.audio { inline-size:100%; }
 .list { display:grid;gap:var(--space-2);padding-inline-start:var(--space-6); }
 .links { min-height:var(--control-minimum);display:inline-flex;align-items:center; }
 .answer { display:grid;gap:var(--space-2); }

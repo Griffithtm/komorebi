@@ -1,33 +1,53 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../../shared/ui/index.js'
 import { sampleAudio, speakSample } from '../model/audio.js'
 import styles from '../Practice.module.css'
 
-export function AudioCue({ item, label = 'Nghe phát âm', enabled = true }) {
+export function AudioCue({ item, label = 'Nghe phát âm', audioUrl }) {
   const [error, setError] = useState(false)
-  const [retry, setRetry] = useState(0)
-  const file = sampleAudio(item)
-  function playSample() {
-    setError(!speakSample(item.speechText ?? item.glyph))
+  const [failedFiles, setFailedFiles] = useState([])
+  const [pending, setPending] = useState(false)
+  const playback = useRef(null)
+  const bundled = sampleAudio(item)
+  const sources = [...new Set([audioUrl, bundled].filter(Boolean))]
+  const file = sources.find((source) => !failedFiles.includes(source))
+  const usingBackup = Boolean(audioUrl && file && file !== audioUrl && failedFiles.includes(audioUrl))
+  function retryFiles() {
+    playback.current?.abort()
+    playback.current = null
+    setPending(false)
+    setError(false)
+    setFailedFiles([])
+  }
+  useEffect(() => () => playback.current?.abort(), [])
+  async function playSample() {
+    if (playback.current) return
+    const controller = new AbortController()
+    playback.current = controller
+    setError(false)
+    setPending(true)
+    const played = await speakSample(item.speechText ?? item.glyph, { signal: controller.signal })
+    if (!controller.signal.aborted) { setError(!played); setPending(false) }
+    playback.current = null
   }
 
-  if (!enabled) return <p className={styles.muted} role="status">Âm thanh đang tắt theo cài đặt học.</p>
-
   if (file) {
-    return <div className={styles.stackSmall}>
-      <audio key={retry} className={styles.audio} src={file} aria-label={label} controls preload="none"
-        onError={() => setError(true)} />
-      {error && <div role="alert">
-        <p>Không thể phát tệp âm thanh này.</p>
-        <Button variant="secondary" onClick={() => { setError(false); setRetry((value) => value + 1) }}>
-          Thử lại âm thanh
-        </Button>
+    return <div className={styles.stackSmall + ' ' + styles.audioPlayer}>
+      <audio key={file} className={styles.audio} src={file} aria-label={label} controls preload="none"
+        onError={() => setFailedFiles((previous) => previous.includes(file) ? previous : [...previous, file])} />
+      {usingBackup && <div role="status">
+        <p>Âm thanh từ kho chưa phát được. Đã chuyển sang MP3 dự phòng; bấm phát để nghe.</p>
+        <Button variant="secondary" onClick={retryFiles}>Thử lại âm thanh từ kho</Button>
       </div>}
     </div>
   }
   return (
     <div className={styles.stackSmall}>
-      <Button variant="secondary" onClick={playSample}>{label}</Button>
+      {sources.length > 0 && <div role="status">
+        <p>Các tệp âm thanh chưa phát được. Bạn có thể thử giọng đọc của thiết bị hoặc tải lại tệp.</p>
+        <Button variant="secondary" onClick={retryFiles}>Thử lại tệp âm thanh</Button>
+      </div>}
+      <Button variant="secondary" disabled={pending} onClick={playSample}>{pending ? 'Đang tải giọng đọc…' : label}</Button>
       {error && <div role="alert">
         <p>Mẫu này chưa có tệp âm thanh hoặc thiết bị chưa có giọng tiếng Nhật.</p>
         <Button variant="secondary" onClick={playSample}>

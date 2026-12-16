@@ -8,7 +8,6 @@ const preferences = [
   ['hanViet', 'Hiện âm Hán-Việt'],
   ['crossedGrid', 'Hiện đường chữ thập trên lưới viết'],
   ['strokeHints', 'Bật gợi ý nét'],
-  ['audio', 'Bật âm thanh'],
 ]
 
 export function ProfilePage({ role, screen, href, hasActiveTeacherClasses }) {

@@ -70,7 +70,7 @@ function WordAudio({ entry }) {
   if (url) return <audio src={url} preload="none" controls aria-label={'Phát âm ' + entry.item.text} />
   return (
     <div className={styles.row}>
-      <Button variant="secondary" onClick={() => setNote(speakSample(entry.item.reading) ? 'Đang nghe giọng đọc thử của thiết bị.' : 'Thiết bị này chưa có giọng đọc tiếng Nhật.')}>Nghe cách đọc</Button>
+      <Button variant="secondary" onClick={async () => { setNote('Đang tải giọng đọc…'); setNote(await speakSample(entry.item.reading) ? 'Đã phát giọng đọc của thiết bị.' : 'Thiết bị này chưa có giọng đọc tiếng Nhật.') }}>Nghe cách đọc</Button>
       {note && <p className={styles.hint} role="status">{note}</p>}
     </div>
   )
