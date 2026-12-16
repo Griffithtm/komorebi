@@ -127,6 +127,7 @@ export function useLiveAccount(screen, href) {
         } : { full_name: fields.full_name }
         const account = await updateAccount(payload)
         setResult(account)
+        globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
         setSuccess(hasStudyFields ? 'Đã lưu cài đặt.' : 'Đã cập nhật hồ sơ.')
         if (screen === 'onboarding') navigate(account, true)
       }
@@ -187,6 +188,7 @@ export function useLiveAccount(screen, href) {
     perform(async () => {
       const updated = await uploadAvatar(file)
       setResult(updated)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
       setSuccess('Đã cập nhật ảnh đại diện.')
     })
   }
@@ -196,6 +198,7 @@ export function useLiveAccount(screen, href) {
     return perform(async () => {
       const updated = await deleteAvatar()
       setResult(updated)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
       setSuccess('Đã xóa ảnh đại diện.')
     })
   }

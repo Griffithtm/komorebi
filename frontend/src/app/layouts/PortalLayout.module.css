@@ -35,7 +35,8 @@
 }
 
 .brandMark { font: 24px var(--font-japanese); }
-.avatar { border-radius: 50%; }
+.avatar { border-radius: 50%; overflow: hidden; }
+.avatarImage { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .topbar {
   display: flex;

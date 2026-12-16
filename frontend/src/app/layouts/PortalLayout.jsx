@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { getAccount } from '../../features/account/index.js'
 import { Button, ButtonLink } from '../../shared/ui/index.js'
 import { roles } from '../roles.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
@@ -138,6 +140,9 @@ function GuestLayout({ flow, screen, children }) {
 
 function WorkspaceLayout({ role, flow, screen, children }) {
   const menu = usePortalMenu()
+  const [account, setAccount] = useState(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  const [accountRev, setAccountRev] = useState(0)
   const roleId = role.theme
   const groups = portalNavigation[roleId]
   const isCurrent = (item) => isPortalItemCurrent(item, flow, screen)
@@ -145,6 +150,23 @@ function WorkspaceLayout({ role, flow, screen, children }) {
   const selected = selectedGroup?.items.find(isCurrent)
   const shortcuts = groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
   const pageLabel = selected?.name ?? (screen === 'onboarding' ? 'Thiết lập mục tiêu' : screen === 'attempt' ? 'Làm bài thi' : 'Nội dung')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAccount(controller.signal).then(
+      (data) => { if (!controller.signal.aborted) { setAccount(data); setAvatarFailed(false) } },
+      () => { if (!controller.signal.aborted) setAccount(null) },
+    )
+    const reload = () => setAccountRev((value) => value + 1)
+    const onPageShow = (event) => { if (event.persisted) reload() }
+    globalThis.addEventListener?.('komorebi:account-updated', reload)
+    globalThis.addEventListener?.('pageshow', onPageShow)
+    return () => {
+      controller.abort()
+      globalThis.removeEventListener?.('komorebi:account-updated', reload)
+      globalThis.removeEventListener?.('pageshow', onPageShow)
+    }
+  }, [accountRev])
 
   return (
     <div className={styles.layout} data-theme={roleId} data-sidebar-hidden={menu.sidebarHidden} data-menu-open={menu.open}>
@@ -173,8 +195,14 @@ function WorkspaceLayout({ role, flow, screen, children }) {
             ))}
           </nav>
           <a className={styles.account} href={portalHref(roleId, 'account', 'profile')}>
-            <span><strong>{role.name}</strong><small>Hồ sơ tài khoản</small></span>
-            <span className={styles.avatar}><PortalIcon name="user" size={21} /></span>
+            <span><strong>{account?.full_name || role.name}</strong><small>Hồ sơ tài khoản</small></span>
+            <span className={styles.avatar}>
+              {account?.avatar_url && !avatarFailed ? (
+                <img className={styles.avatarImage} src={account.avatar_url} alt="" onError={() => setAvatarFailed(true)} />
+              ) : (
+                <PortalIcon name="user" size={21} />
+              )}
+            </span>
           </a>
         </header>
         <nav className={styles.breadcrumb} aria-label="Đường dẫn">
