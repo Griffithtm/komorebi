@@ -40,23 +40,18 @@ function StrokeAnimation({ strokes, viewBox, strokeNumbers, label = 'Thứ tự 
   }, [strokes, strokeNumbers])
 
   useEffect(() => {
-    if (!playing || reduced) return
+    if (!playing) return
     const timer = setTimeout(() => {
       if (step >= strokes.length) setPlaying(false)
       else setStep(step + 1)
     }, 750)
     return () => clearTimeout(timer)
-  }, [playing, step, strokes.length, reduced])
+  }, [playing, step, strokes.length, run])
 
   function play() {
     setRun((value) => value + 1)
-    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setStep(1)
-      setPlaying(false)
-      return
-    }
     setStep(1)
-    setPlaying(strokes.length > 1)
+    setPlaying(strokes.length > 0)
   }
 
   return (
@@ -65,7 +60,7 @@ function StrokeAnimation({ strokes, viewBox, strokeNumbers, label = 'Thứ tự 
         <g fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
           {strokes.map((path, index) => <path key={'base:' + index} data-stroke={index} d={path} className={styles.strokeBase} />)}
           {strokes.slice(0, step).map((path, index) => <path key={run + ':' + index} d={path} pathLength="1"
-            className={index === step - 1 && playing ? styles.strokeDrawing : undefined} />)}
+            className={index === step - 1 && playing && !reduced ? styles.strokeDrawing : undefined} />)}
         </g>
         <g className={styles.strokeNumbers} aria-label="Số thứ tự nét">
           {numbers.map((point, index) => <text key={index} x={point.x} y={point.y}>{index + 1}</text>)}
@@ -75,8 +70,7 @@ function StrokeAnimation({ strokes, viewBox, strokeNumbers, label = 'Thứ tự 
       {playing && <Button variant="secondary" onClick={() => setPlaying(false)}>Dừng</Button>}
       <Button variant="secondary" disabled={step === 0} onClick={() => { setPlaying(false); setStep(step - 1) }}>Nét trước</Button>
       <Button variant="secondary" disabled={step === strokes.length} onClick={() => { setPlaying(false); setStep(step + 1) }}>Nét tiếp</Button>
-      <Button variant="text" onClick={() => { setPlaying(false); setStep(0) }}>Xem lại từ đầu</Button>
-      <p className={styles.hint} role="status">{step > 0 ? `Nét ${step}/${strokes.length}` : 'Nét theo KanjiVG'}{reduced && ' · Dùng Nét tiếp để xem từng bước.'}</p>
+      <p className={styles.hint} role="status">{step > 0 ? `Nét ${step}/${strokes.length}` : 'Nét theo KanjiVG'}{reduced && ' · Đã giảm chuyển động.'}</p>
     </div>
   )
 }
