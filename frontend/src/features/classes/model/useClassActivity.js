@@ -16,7 +16,7 @@ const headings = {
   teacher: 'Giáo viên', joined_at: 'Ngày vào lớp', title: 'Bài giao', class_name: 'Lớp', learner_name: 'Học viên',
   learners: 'Học viên', status: 'Trạng thái', submitted: 'Đã nộp', total: 'Tổng', on_time: 'Đúng hạn',
   late: 'Trễ', missed: 'Bỏ lỡ', unfinished: 'Chưa nộp', overdue: 'Quá hạn', next_title: 'Bài đầu tiên',
-  week: 'Tuần bắt đầu', day: 'Ngày đến hạn', oldest_due: 'Hạn sớm nhất', active_members: 'Đang học',
+  week: 'Tuần bắt đầu', day: 'Ngày đến hạn', oldest_due: 'Hạn sớm nhất', active_members: 'Sĩ số',
   due_at: 'Hạn nộp', started_at: 'Bắt đầu', submitted_at: 'Đã nộp lúc', assigned_at: 'Giao lúc',
   score: 'Điểm /180', average_score: 'Điểm TB /180', language: 'Ngôn ngữ và đọc /120', listening: 'Nghe /60',
   attempts: 'Lượt thi', passed: 'Đạt', provisional: 'Dự kiến', level: 'Cấp', comment: 'Nhận xét',
@@ -58,9 +58,15 @@ export const reportKeys = {
   memberOverview: 'learner_name total submitted late missed average_score rate',
 }
 
+const reportHeadings = {
+  applicationHistory: { submitted_at: 'Ngày nộp đơn' },
+  compareClasses: { total: 'Lượt giao' },
+  assignmentResults: { total: 'Lượt giao' },
+}
+
 export function reportColumns(report) {
   return reportKeys[report].split(' ').map((key) => ({
-    key, label: report === 'applicationHistory' && key === 'submitted_at' ? 'Ngày nộp đơn' : headings[key],
+    key, label: reportHeadings[report]?.[key] ?? headings[key],
     numeric: ['total','submitted','missed','late','active_members','overdue','score','average_score',
       'unfinished','on_time','attempts','rate','language','listening'].includes(key),
   }))
