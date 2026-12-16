@@ -494,23 +494,24 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
   const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
     grader_version: 'writing-mouse-v2-candidate', strokes: [{ index: 0,
       points: Array.from({ length: 32 }, (_, i) => [.1 + .7 * i / 31, .5]) }] }
-  async function mountWriting(role) {
-    history.replaceState(null, '', '?item_id=42')
-    await mount(() => React.createElement(MouseWritingPage, { role, href, settings: preferences }))
-    await reply(requests.find((r) => r.url.includes('writing-reference')), writingReference)
-    if (role !== 'guest') await reply(requests.find((r) => r.url.endsWith('/42/mastery')), { mastery_level: 0, due_on: null })
+  async function mountWriting(role, settings = preferences, reference = writingReference) {
+    history.replaceState(null, '', '?item_id=' + reference.item_id)
+    await mount(() => React.createElement(MouseWritingPage, { role, href, settings }))
+    await reply(requests.find((r) => r.url.includes('writing-reference')), reference)
+    if (role !== 'guest') await reply(requests.find((r) => r.url.endsWith('/' + reference.item_id + '/mastery')), { mastery_level: 0, due_on: null })
   }
-  async function drawMouse({ reversed = false, pointerType = 'mouse', cancel = false } = {}) {
+  async function drawMouse({ reversed = false, pointerType = 'mouse', cancel = false, y = .5 } = {}) {
     const board = document.querySelector('#fixture svg[aria-label="Ô viết bằng chuột trái"]')
     const rect = board.getBoundingClientRect()
     // Synthetic pointer dispatch tests the React handlers; native pointer capture is tested separately by hand.
     board.setPointerCapture = () => {}; board.releasePointerCapture = () => {}
     const dispatch = (type, x) => board.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7,
-      pointerType, isPrimary: true, button: 0, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * .5 }))
+      pointerType, isPrimary: true, button: 0, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * y }))
     await act(() => dispatch('pointerdown', reversed ? .8 : .1))
     await act(() => dispatch(cancel ? 'pointercancel' : 'pointerup', reversed ? .1 : .8))
   }
   await test('Writing mouse-only: ignores touch/pen/cancel, advances correct stroke, guest never writes', async () => {
+    sessionStorage.removeItem('komorebi:writing:guest:42')
     await mountWriting('guest')
     await drawMouse({ pointerType: 'touch' }); await drawMouse({ pointerType: 'pen' }); await drawMouse({ cancel: true })
     check(document.getElementById('fixture').textContent.includes('Đúng 0/1 nét'), 'non-mouse/cancel counted')
@@ -519,6 +520,69 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await act(() => click('Kết thúc lượt luyện'))
     check(!requests.some((r) => r.options.method === 'POST'), 'guest submitted a writing attempt')
     check(!document.getElementById('fixture').textContent.includes('Đã lưu:'), 'guest saw saved result')
+    sessionStorage.removeItem('komorebi:writing:guest:42')
+  })
+  await test('Writing F5: restore completed strokes, errors/hints/grid/mode; pending and confirmed requests keep UUID', async () => {
+    const settings = { ...preferences, user_id: '9870001' }
+    const key = 'komorebi:writing:9870001:42'
+    const reference = { ...writingReference, strokes: [...writingReference.strokes,
+      { index: 1, points: writingReference.strokes[0].points.map(([x]) => [x, .8]) }] }
+    sessionStorage.removeItem(key)
+    const text = () => document.getElementById('fixture').textContent
+    const select = (label) => document.querySelector('#fixture select[id="' +
+      [...document.querySelectorAll('#fixture label')].find((node) => node.textContent === label)?.htmlFor + '"]')
+    const change = (node, value) => act(() => { node.value = value; node.dispatchEvent(new Event('change', { bubbles: true })) })
+    try {
+      await mountWriting('learner', settings, reference)
+      await change(select('Chế độ viết'), 'RECALL')
+      await change(select('Lưới viết'), 'PLAIN')
+      for (let i = 0; i < 3; i++) await drawMouse({ reversed: true })
+      await drawMouse()
+      await mountWriting('learner', settings, reference)
+      check(text().includes('Đúng 1/2 nét') && text().includes('Lỗi: 3') && text().includes('Đã dùng gợi ý'), 'F5 lost progress/errors/hint')
+      check(select('Chế độ viết').value === 'RECALL' && select('Lưới viết').value === 'PLAIN', 'F5 lost mode/grid')
+      check(!requests.some((request) => request.options.method === 'POST'), 'F5 auto submitted an unfinished draft')
+      await drawMouse({ y: .8 })
+      await act(() => click('Kết thúc và lưu lượt'))
+      const first = requests.find((request) => request.url.endsWith('writing-attempts'))
+      const result = { practice_attempt_id: '81', client_attempt_id: body(first).client_attempt_id, item_id: '42',
+        activity: 'RECALL', is_passed: false, stroke_error_count: 3, used_hint: true, xp_awarded: 0, practiced_at: '2026-12-16T03:00:00Z' }
+      await mountWriting('learner', settings, reference)
+      check(text().includes('Đúng 2/2 nét') && !text().includes('Đã lưu:'), 'F5 lost final strokes or trusted cached result')
+      await reply(first, result, 201)
+      check(!text().includes('Đã lưu:'), 'old response modified restored writer')
+      await act(() => click('Xác nhận lại lượt đã gửi'))
+      const replay = requests.find((request) => request.url.endsWith('writing-attempts'))
+      check(replay.options.body === first.options.body, 'F5 changed request UUID/transcript')
+      await reply(replay, { message: 'Fixture save failure' }, 503)
+      await act(() => click('Gửi lại cùng lượt'))
+      const retry = requests.filter((request) => request.url.endsWith('writing-attempts')).at(-1)
+      check(retry.options.body === first.options.body, 'network retry changed restored request')
+      await reply(retry, result)
+      check(text().includes('Đã lưu: Chưa đạt'), 'server result not shown')
+      await mountWriting('learner', settings, reference)
+      check(!text().includes('Đã lưu:'), 'restored cached grade/XP instead of server confirmation')
+      await act(() => click('Bắt đầu lượt mới'))
+      await mountWriting('learner', settings, reference)
+      check(text().includes('Đúng 0/2 nét') && !text().includes('Xác nhận lại lượt đã gửi'), 'new round restored old transcript/UUID')
+      await drawMouse()
+      await mountWriting('learner', settings, { ...reference, reference_version: 'changed' })
+      check(text().includes('Mẫu nét đã thay đổi') && text().includes('Đúng 0/2 nét'), 'reference change restored incompatible strokes')
+      await mountWriting('learner', { ...settings, user_id: '9870002' }, reference)
+      check(text().includes('Đúng 0/2 nét'), 'another account inherited the draft')
+      const catalogue = requests.filter((request) => request.url.startsWith('/api/v1/kana?'))
+      for (let i = 0; i < catalogue.length; i++) await reply(catalogue[i], { items: i === 0 ?
+        [{ id: '43', glyph: '二', romaji: 'ni', row_no: 1, col_no: 1 }] : [] })
+      await change(select('Chữ Kana'), '43')
+      check(new URLSearchParams(location.search).get('item_id') === '43', 'selected character not retained in URL')
+      await mount(() => React.createElement(MouseWritingPage, { role: 'learner', href, settings: { ...settings, user_id: '9870002' } }))
+      const selectedReference = requests.find((request) => request.url.includes('writing-reference'))
+      check(selectedReference.url.endsWith('item_id=43'), 'F5 reopened initial character instead of selected one')
+      await reply(selectedReference, { ...reference, item_id: '43', glyph: '二' })
+      await reply(requests.find((request) => request.url.endsWith('/43/mastery')), { mastery_level: 0, due_on: null })
+    } finally {
+      for (const entry of [key, 'komorebi:writing:9870002:42', 'komorebi:writing:9870002:43']) sessionStorage.removeItem(entry)
+    }
   })
   await test('Writing Recall: third failure reveals hint, save failure retains body/UUID, retry trusts server and refreshes mastery', async () => {
     await mountWriting('learner')
