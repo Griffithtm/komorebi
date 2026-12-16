@@ -67,10 +67,10 @@ function Review({ items, href, hasMore }) {
     <div className={styles.headerActions}>
       <h2>Mục cần ôn</h2>
       <div className={styles.row}>
-        {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink}
-          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</a>}
-        {words.map((word) => <a key={word.item_id} className={styles.secondaryLink} href={quizHref(href, word)}>
-          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>)}
+        {items.some((item) => item.item_type === 'KANA') && <ButtonLink variant="secondary"
+          href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</ButtonLink>}
+        {words.map((word) => <ButtonLink key={word.item_id} variant="secondary" href={quizHref(href, word)}>
+          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</ButtonLink>)}
       </div>
     </div>
     <p role="status">{overdue} mục quá hạn · {dueToday} mục đến hạn hôm nay{hasMore ? ' (trong các mục đã tải)' : ''}.</p>
@@ -95,9 +95,9 @@ function Review({ items, href, hasMore }) {
           <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
           <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time> · {reviewDistance(item.due_on)}</span>
         </div>
-        {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
+        {reviewHref(href, item) ? <ButtonLink variant="secondary" href={reviewHref(href, item)}>
           {item.item_type === 'KANA' ? 'Ôn chữ Kana này' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
-            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>
+            item.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</ButtonLink>
           : <span className={styles.muted}>Chưa có đường ôn cho cấp này</span>}
       </li>)}
     </ul>

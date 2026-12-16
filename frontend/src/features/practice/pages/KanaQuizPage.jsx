@@ -87,16 +87,22 @@ export function KanaQuizPage({ href, settings, game = false }) {
       {!model.questions && <p className={styles.muted}>{game ? 'Vòng nhanh cố định 5 câu nhận diện Kana, dùng chung cách chấm và XP của quiz.' : 'Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.'}</p>}
     </header>
     {!game && !model.questions && <nav className={styles.row} aria-label="Nội dung quiz">
-      <a href={href('practice', 'quiz') + '?type=kana'} aria-current={!vocabulary ? 'page' : undefined}>Kana · 2 kiểu câu</a>
-      <a href={href('practice', 'quiz') + '?type=vocabulary&mode=KANJI_MEANING'} aria-current={vocabulary && ['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Kanji · 2 kiểu câu</a>
-      <a href={href('practice', 'quiz') + '?type=vocabulary&mode=WORD_MEANING'} aria-current={vocabulary && !['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Từ vựng · 3 kiểu câu</a>
+      <ButtonLink href={href('practice', 'quiz') + '?type=kana'} variant={!vocabulary ? 'primary' : 'secondary'}
+        aria-current={!vocabulary ? 'page' : undefined}>Kana · 2 kiểu câu</ButtonLink>
+      <ButtonLink href={href('practice', 'quiz') + '?type=vocabulary&mode=KANJI_MEANING'}
+        variant={vocabulary && ['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'primary' : 'secondary'}
+        aria-current={vocabulary && ['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Kanji · 2 kiểu câu</ButtonLink>
+      <ButtonLink href={href('practice', 'quiz') + '?type=vocabulary&mode=WORD_MEANING'}
+        variant={vocabulary && !['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'primary' : 'secondary'}
+        aria-current={vocabulary && !['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Từ vựng · 3 kiểu câu</ButtonLink>
     </nav>}
     <QuizError error={model.error} model={model} href={href} />
     {[401, 403].includes(model.error?.status) ? null : model.question && ![400, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} /> :
       model.questions && ![400, 401, 403, 409].includes(model.error?.status) ? <section className={styles.panel}>
       <h2>Kết quả</h2><p>Đúng {model.score}/{model.questions.length} câu · +{model.xp} XP</p>
       <div className={styles.row}>
-        <Button onClick={model.reset}>Làm bài khác</Button><a href={href('practice', 'progress')}>Mở tiến độ học</a>
+        <Button onClick={model.reset}>Làm bài khác</Button>
+        <ButtonLink variant="secondary" href={href('practice', 'progress')}>Mở tiến độ học</ButtonLink>
       </div>
     </section> : <QuizSettings model={model} href={href} vocabulary={vocabulary}
       level={quizSettings.level} mode={quizSettings.mode} script={quizSettings.script} itemId={quizSettings.itemId} game={game} />}

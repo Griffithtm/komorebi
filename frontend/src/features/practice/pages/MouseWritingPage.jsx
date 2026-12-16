@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { listPublicKana } from '../api/kanaApi.js'
 import { readWritingReference, saveWritingAttempt } from '../api/writingApi.js'
 import { gradeAttempt, graderVersion } from '../model/writingGrader.js'
@@ -34,7 +34,10 @@ export function MouseWritingPage({ role, href, settings }) {
     </Select> : <AsyncState state={catalogError ? 'error' : 'loading'} title={catalogError ? 'Không tải được bảng chữ' : 'Đang tải bảng chữ…'}
       description={catalogError?.message} action={catalogError && <Button onClick={() => setRevision((v) => v + 1)}>Thử lại bảng chữ</Button>} />}
     {!catalog?.length && catalog && <AsyncState state="empty" title="Chưa có Kana để luyện viết" />}
-    <p><a href={href('dictionary', 'search')}>Chọn Kanji từ từ điển</a> · <a href={href('practice', 'kana')}>Về bảng Kana</a></p>
+    <div className={styles.row}>
+      <ButtonLink variant="secondary" href={href('dictionary', 'search')}>Chọn Kanji từ từ điển</ButtonLink>
+      <ButtonLink variant="secondary" href={href('practice', 'kana')}>Về bảng Kana</ButtonLink>
+    </div>
     {itemId && <WritingReference key={itemId} itemId={itemId} role={role} href={href} settings={settings} />}
   </div>
 }
