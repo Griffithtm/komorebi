@@ -24,3 +24,18 @@ export function pendingAssignments(items) {
 export const formatDashboardDeadline = (value) => new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short',
 }).format(new Date(value))
+
+export function dailyGoalMessage(passed, goal) {
+  if (goal < 1) return 'Bạn chưa đặt mục tiêu ngày.'
+  if (passed < goal) return `Còn ${goal - passed} mục để đạt mục tiêu.`
+  return passed === goal ? 'Đã đạt mục tiêu hôm nay.' : `Đã vượt mục tiêu ${passed - goal} mục.`
+}
+
+export function xpProgress(totalXp) {
+  const earned = totalXp % 500
+  return { earned, remaining: 500 - earned }
+}
+
+export const formatDashboardDay = (day) => new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+}).format(new Date(day + 'T00:00:00+07:00'))

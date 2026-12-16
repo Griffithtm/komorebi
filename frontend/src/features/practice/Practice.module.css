@@ -76,39 +76,8 @@
 .reviewItem { display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;padding-block:var(--space-4);border-block-start:1px solid var(--color-border); }
 .reviewItem .stackSmall { gap: var(--space-1); }
 
-.dashboardGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: var(--space-6);
-}
-.dashboardCard, .dashboardReview { justify-items: start; align-content: start; }
-.dashboardReview {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  gap: var(--space-2);
-  padding: var(--space-8);
-  background: var(--sage);
-}
-.dueCount, .goalCount {
-  color: var(--primary);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-}
-.dueCount { font-size: clamp(44px, 6vw, 72px); }
-.goalCount { font-size: 2rem; }
-.reviewGlyph {
-  position: absolute;
-  z-index: -1;
-  inset: auto var(--space-6) 0 auto;
-  color: var(--color-review-glyph);
-  font: clamp(72px, 9vw, 144px) / 1.1 var(--font-japanese);
-}
-
 @media (max-width: 767px) {
   .panel { padding:var(--space-4); }
-  .dashboardGrid { grid-template-columns: minmax(0, 1fr); }
-  .dashboardReview { padding: var(--space-6); }
 }
 .grammarPage .panel {
   align-content: start;
