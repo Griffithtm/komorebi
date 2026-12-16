@@ -3,7 +3,7 @@ import { Button } from '../../../shared/ui/index.js'
 import { sampleAudio, speakSample } from '../model/audio.js'
 import styles from '../Practice.module.css'
 
-export function AudioCue({ item, label = 'Nghe phát âm', audioUrl }) {
+export function AudioCue({ item, label = 'Nghe phát âm', audioUrl, autoPlay = false }) {
   const [error, setError] = useState(false)
   const [failedFiles, setFailedFiles] = useState([])
   const [pending, setPending] = useState(false)
@@ -33,7 +33,7 @@ export function AudioCue({ item, label = 'Nghe phát âm', audioUrl }) {
 
   if (file) {
     return <div className={styles.stackSmall + ' ' + styles.audioPlayer}>
-      <audio key={file} className={styles.audio} src={file} aria-label={label} controls preload="none"
+      <audio key={file} className={styles.audio} src={file} aria-label={label} controls preload="none" autoPlay={autoPlay}
         onError={() => setFailedFiles((previous) => previous.includes(file) ? previous : [...previous, file])} />
       {usingBackup && <div role="status">
         <p>Âm thanh từ kho chưa phát được. Đã chuyển sang MP3 dự phòng; bấm phát để nghe.</p>

@@ -17,3 +17,5 @@ Phạm vi: frontend account/practice/dictionary, test và fixture tương ứng,
 Kiểm: npm test, npm run lint, npm run check:architecture, npm run build; browser fixture cho lifecycle/audio/nét/flashcard. Không tuyên bố đã kiểm PostgreSQL khi chỉ sửa giao diện.
 
 Ôn hôm nay: phân biệt mục quá hạn (`due_on` trước ngày Việt Nam hiện tại) và đến hạn hôm nay; hiển thị số lượng của các mục đã tải, ghi rõ khi còn trang chưa tải. Bộ lọc hạn kết hợp với bộ lọc loại, có trạng thái rỗng, giữ lựa chọn khi tải thêm hoặc tải lỗi. Không ghi tiến độ, tự dời hạn, đổi mức thuộc hay thay hợp đồng API/schema.
+
+Ghép cặp Kana–romaji: chế độ riêng trong Trò chơi Kana, dùng API Kana hiện có, chọn Hiragana/Katakana. Mỗi lượt tối đa 6 cặp không trùng chữ/cách đọc; chọn ở cột nào trước cũng được. Ghép sai tăng lượt sai, ghép đúng khóa hai nút và phát MP3 qua AudioCue khi có tệp, có bộ phát nghe lại/giọng thiết bị dự phòng. Đồng hồ bắt đầu khi chọn thẻ đầu tiên, dừng khi hoàn thành; chơi lại/trộn lại hoặc đổi bảng xóa kết quả lượt cũ. Có tải/lỗi/thử lại/rỗng, dùng nút bàn phím và thông báo trạng thái. Không ghi kết quả, XP hoặc mức thuộc, không đổi schema/API/dependency.

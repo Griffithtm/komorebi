@@ -573,6 +573,51 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(card().textContent === 'イ', 'script change retained old deck')
     check(!requests.some((r) => r.options.method === 'POST'), 'self-assessed flashcards awarded progress')
   })
+  await test('Kana matching: wrong/correct pairs, audio, completion, reset, script change and retry never write progress', async () => {
+    const catalogue = ['あ', 'い', 'う', 'え', 'お', 'か'].map((glyph, index) => ({ id: String(index + 1), glyph,
+      romaji: ['a', 'i', 'u', 'e', 'o', 'ka'][index], row_no: 1, col_no: index + 1 }))
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'game', href }))
+    await reply(requests[0], { items: catalogue })
+    await act(() => click('Ghép cặp Kana–romaji'))
+    await reply(requests.at(-1), { items: catalogue })
+    const panel = document.getElementById('fixture')
+    const group = (name) => panel.querySelector('[aria-label="' + name + '"]')
+    const button = (name, text) => [...group(name).querySelectorAll('button')].find((node) => node.textContent.trim() === text)
+    check(group('Chọn chữ Kana').querySelectorAll('button').length === 6 && !panel.querySelector('audio'), 'round did not start with six silent pairs')
+    await act(() => button('Chọn romaji', 'i').click())
+    await act(() => button('Chọn chữ Kana', 'あ').click())
+    check(panel.textContent.includes('Sai 1 lần') && panel.textContent.includes('Chưa đúng'), 'mismatch not counted')
+    await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    check(!panel.textContent.includes('Thời gian 0 giây'), 'clock did not start on selection')
+    for (const entry of catalogue) {
+      await act(() => button('Chọn chữ Kana', entry.glyph).click())
+      await act(() => button('Chọn romaji', entry.romaji).click())
+    }
+    check(panel.textContent.includes('Đã ghép 6/6') && panel.textContent.includes('Hoàn thành!'), 'completion missing')
+    check(group('Chọn chữ Kana').querySelectorAll('button:disabled').length === 6 &&
+      group('Chọn romaji').querySelectorAll('button:disabled').length === 6, 'matched pair remained clickable')
+    const audio = panel.querySelector('audio')
+    check(audio?.autoplay && audio.src.includes('kana-0304b'), 'correct match did not use shared Kana MP3')
+    const finished = panel.textContent
+    await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    check(panel.textContent === finished, 'clock continued after completion')
+    await act(() => click('Chơi lượt mới'))
+    check(panel.textContent.includes('Đã ghép 0/6') && panel.textContent.includes('Sai 0 lần') &&
+      panel.textContent.includes('Thời gian 0 giây') && !panel.querySelector('audio'), 'restart retained old round')
+    const select = panel.querySelector('select')
+    await act(() => { select.value = 'KATAKANA'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+    await reply(requests.at(-1), { message: 'Fixture Kana error' }, 503)
+    check(panel.textContent.includes('Fixture Kana error') && !group('Chọn chữ Kana'), 'failed script load retained old round')
+    await act(() => click('Thử lại'))
+    await reply(requests.at(-1), { items: [] })
+    check(panel.textContent.includes('Bảng này chưa có học liệu'), 'empty catalogue missing')
+    await act(() => { select.value = 'HIRAGANA'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+    await reply(requests.at(-1), { items: catalogue.slice(0, 1) })
+    await act(() => button('Chọn romaji', 'a').click())
+    await act(() => button('Chọn chữ Kana', 'あ').click())
+    check(panel.textContent.includes('Đã ghép 1/1'), 'small catalogue or reverse selection failed')
+    check(requests.every((request) => !request.options.method && request.url.startsWith('/api/v1/kana?')), 'matching wrote scores or private progress')
+  })
   await test('Pronunciation: API audio_key is primary; MP3 and device voice fallbacks; retry restores API', async () => {
     await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'pronunciation', href }))
     const item = { id: '99', kind: 'WORD', text: '人', reading: 'ひと', meaning_vi: 'người' }

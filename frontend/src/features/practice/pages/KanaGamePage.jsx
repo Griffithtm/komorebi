@@ -3,6 +3,8 @@ import { AsyncState, Button, Select } from '../../../shared/ui/index.js'
 import { usePublicKana } from '../model/usePublicKana.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { KanaQuizPage } from './KanaQuizPage.jsx'
+import { KanaMatchingGame } from './KanaMatchingGame.jsx'
+import { shuffleKana } from '../model/useKanaMatching.js'
 import styles from '../Practice.module.css'
 
 function Flashcards() {
@@ -30,11 +32,7 @@ function Flashcards() {
         <Button variant="secondary" onClick={() => move(-1)}>Thẻ trước</Button>
         <Button onClick={() => move(1)}>Thẻ tiếp</Button>
         <Button variant="secondary" onClick={() => {
-          const shuffled = items.slice()
-          for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-          }
-          setDeck(shuffled); setIndex(0); setFlipped(false)
+          setDeck(shuffleKana(items)); setIndex(0); setFlipped(false)
         }}>Trộn thẻ</Button>
       </div>
       <p>Tự lật thẻ để nhớ cách đọc. Flashcard không cộng XP hoặc mức thuộc; làm quiz để ghi nhận kết quả.</p>
@@ -49,7 +47,8 @@ export function KanaGamePage({ href, settings }) {
     <div className={styles.row} role="group" aria-label="Cách chơi">
       <Button variant={mode === 'flashcard' ? 'primary' : 'secondary'} aria-pressed={mode === 'flashcard'} onClick={() => setMode('flashcard')}>Flashcard lật thẻ</Button>
       <Button variant={mode === 'quiz' ? 'primary' : 'secondary'} aria-pressed={mode === 'quiz'} onClick={() => setMode('quiz')}>Thử thách 5 câu</Button>
+      <Button variant={mode === 'matching' ? 'primary' : 'secondary'} aria-pressed={mode === 'matching'} onClick={() => setMode('matching')}>Ghép cặp Kana–romaji</Button>
     </div>
-    {mode === 'flashcard' ? <Flashcards /> : <KanaQuizPage href={href} settings={settings} game />}
+    {mode === 'flashcard' ? <Flashcards /> : mode === 'matching' ? <KanaMatchingGame /> : <KanaQuizPage href={href} settings={settings} game />}
   </div>
 }
