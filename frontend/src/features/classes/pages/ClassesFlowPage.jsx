@@ -10,7 +10,7 @@ import styles from './ClassesFlowPage.module.css'
 
 const titles = {
   application: 'Đơn giáo viên', teachers: 'Danh bạ giáo viên', 'manage-teachers': 'Quản lý giáo viên',
-  dashboard: 'Tổng quan lớp', gradebook: 'Những bước tiến trong lớp', game: 'Đấu nhóm',
+  gradebook: 'Bảng điểm', game: 'Đấu nhóm',
 }
 export function ClassesFlowPage({ role, screen, href }) {
   const livePages = {
@@ -24,9 +24,9 @@ export function ClassesFlowPage({ role, screen, href }) {
     gradebook: <LiveGradebookPage href={href} />,
   }
   return <div className={styles.stack}>
-    {!['roster', 'assignments'].includes(screen) && <header className={styles.header}>
+    {!['roster', 'assignments', 'dashboard'].includes(screen) && <header className={styles.header}>
       <h1>{titles[screen] ?? 'Lớp học'}</h1>
-      {screen === 'gradebook' && <p>Bài làm, chuỗi ngày học và tỷ lệ thuộc cấp của học viên trong lớp bạn sở hữu.</p>}
+      {screen === 'gradebook' && <p>Theo dõi bài nộp và gửi nhận xét cho từng học viên.</p>}
     </header>}
     {livePages[screen] ?? <AsyncState state="empty" title="Không tìm thấy trang lớp học" />}
   </div>

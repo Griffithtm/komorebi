@@ -12,6 +12,16 @@ export function usePublishedGrammar() {
   const detail = useGrammarRequest(selection, getPublishedGrammar, 'id')
   const selected = selection ? list.data?.find((point) => point.id === selection) ?? selectedPoint ?? detail.data : null
 
+  function saveLocation(item, nextLevel = level, nextStatus = status) {
+    const url = new URL(globalThis.location.href)
+    url.searchParams.set('level', nextLevel)
+    if (nextStatus) url.searchParams.set('status', nextStatus)
+    else url.searchParams.delete('status')
+    if (item) url.searchParams.set('item', item)
+    else url.searchParams.delete('item')
+    globalThis.history.replaceState(null, '', url)
+  }
+
   useEffect(() => {
     if (!selection) {
       setSelectedPoint(null)
@@ -22,6 +32,7 @@ export function usePublishedGrammar() {
   }, [list.data, selection])
 
   function changeLevel(event) {
+    saveLocation('', event.target.value)
     setSelectedPoint(null)
     select('')
     setLevel(event.target.value)
@@ -29,12 +40,14 @@ export function usePublishedGrammar() {
   }
 
   function changeSelection(id) {
+    saveLocation(id)
     setSelectedPoint(id ? list.data?.find((point) => point.id === id) ?? null : null)
     select(id)
     detail.retry()
   }
 
   function changeStatus(event) {
+    saveLocation('', level, event.target.value)
     setSelectedPoint(null)
     select('')
     setStatus(event.target.value)

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { changeClassroom, joinClassroom, leaveClassroom, listClassrooms, saveClassroom } from '../api/classesApi.js'
 
-export function useLiveClassrooms(role) {
+export function useLiveClassrooms(role, initialClass = '') {
   const [items, setItems] = useState([])
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialClass)
   const [state, setState] = useState({ loading: true, error: null })
   const [feedback, setFeedback] = useState({ busy: '', message: '', error: null })
   const [retry, setRetry] = useState(0)

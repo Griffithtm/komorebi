@@ -1,0 +1,49 @@
+.frame { container-type: inline-size; min-inline-size: 0; }
+.label { display: none; }
+.frame[data-hide-caption="true"] caption {
+  position: absolute;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+}
+@container (max-width: 32rem) {
+  .frame table, .frame caption, .frame tbody { display: block; }
+  .frame thead {
+    position: absolute;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+  }
+  .frame tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-block-start: var(--border-width) solid var(--color-border);
+    padding-block: var(--space-3);
+    gap: var(--space-2);
+  }
+  .frame tbody tr:last-child { padding-block-end: 0; }
+  .frame tbody tr td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    max-inline-size: none;
+    padding: 0;
+    border: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+  .frame tbody tr td:not(:has(.label)) { text-align: start; }
+  .frame tbody tr td > button { width: 100%; background: var(--color-primary-soft); }
+  .label {
+    display: block;
+    flex: none;
+    max-inline-size: 45%;
+    text-align: start;
+    font-weight: normal;
+    color: var(--color-text-muted);
+  }
+}

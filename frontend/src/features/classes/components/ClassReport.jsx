@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { AsyncState, Button, Select, Table } from '../../../shared/ui/index.js'
+import { AsyncState, Button, Badge, Select } from '../../../shared/ui/index.js'
 import { reportColumns, reportTitles, reportValue, useActivity } from '../model/useClassActivity.js'
+import { ClassTable } from './ClassTable.jsx'
+import { ClassIcon } from './ClassIcon.jsx'
 import styles from './ClassReport.module.css'
 
 const empty = {
@@ -13,7 +15,20 @@ const empty = {
   grammarChecklist: 'Chưa có điểm ngữ pháp đang công bố trong bài này.',
 }
 
-export function ReportBody({ report, data }) {
+function reportCell(key, item) {
+  const value = reportValue(key, item)
+  if (key === 'rate' && item.total) return <span className={styles.rate}>
+    <progress value={item.submitted} max={item.total} aria-label="Tỷ lệ nộp" />{value}
+  </span>
+  if (key === 'status') {
+    const tone = { APPROVED: 'success', SUBMITTED: 'success', MISSED: 'danger', REJECTED: 'danger',
+      PENDING: 'warning', IN_PROGRESS: 'warning', SUSPENDED: 'warning' }
+    return <Badge tone={tone[item.status]}>{value}</Badge>
+  }
+  return value
+}
+
+export function ReportBody({ report, data, hideCaption = false }) {
   const [record, setRecord] = useState('')
   if (data.loading) return <AsyncState state="loading" title="Đang tải dữ liệu…" />
   if (data.error) {
@@ -27,14 +42,14 @@ export function ReportBody({ report, data }) {
     const row = data.items[0]
     return <dl className={styles.facts}>
       {columns.filter(({ key }) => report !== 'publicProfile' || row[key] != null).map(({ key, label }) =>
-        <div key={key}><dt>{label}</dt><dd>{reportValue(key, row)}</dd></div>)}
+        <div key={key}><dt>{label}</dt><dd>{reportCell(key, row)}</dd></div>)}
     </dl>
   }
   const history = report === 'applicationHistory'
   if (history) columns.push({ key: 'detail', label: 'Hồ sơ' })
   const rows = data.items.map((item, index) => {
     const row = { id: item.application_id ?? index }
-    for (const { key } of columns) row[key] = reportValue(key, item)
+    for (const { key } of columns) row[key] = reportCell(key, item)
     if (history) row.detail = <Button variant="text" aria-pressed={record === item.application_id}
       onClick={() => setRecord(record === item.application_id ? '' : item.application_id)}>
       {record === item.application_id ? 'Thu gọn' : 'Xem đơn'}
@@ -42,14 +57,14 @@ export function ReportBody({ report, data }) {
     return row
   })
   return <>
-    <Table caption={reportTitles[report]} columns={columns} rows={rows} />
+    <div className={styles.table}><ClassTable caption={reportTitles[report]} hideCaption={hideCaption || report === 'compareClasses'} columns={columns} rows={rows} /></div>
     {history && record && <ClassReport report="applicationRecord" firstId={record} />}
   </>
 }
 
-export function ClassReport({ report, firstId, secondId }) {
+export function ClassReport({ report, firstId, secondId, hideCaption }) {
   const data = useActivity(report, firstId, secondId)
-  return <div className={styles.body}><ReportBody report={report} data={data} /></div>
+  return <div className={styles.body}><ReportBody report={report} data={data} hideCaption={hideCaption} /></div>
 }
 
 export function ReportPicker({ title, choices, classId }) {
@@ -58,17 +73,17 @@ export function ReportPicker({ title, choices, classId }) {
     <Select label={title} value={report} onChange={(event) => select(event.target.value)}>
       {Object.entries(choices).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </Select>
-    <ClassReport report={report} firstId={classId} />
+    <ClassReport report={report} firstId={classId} hideCaption />
     {['memberOverview', 'assignmentResults'].includes(report) &&
       <p className={styles.hint}>Tỷ lệ nộp tính trên số bài đã cấp. Bài nộp trễ vẫn tính là đã nộp.</p>}
   </section>
 }
 
-export function ToggleReport({ report, firstId, secondId }) {
+export function ToggleReport({ report, firstId, secondId, className }) {
   const [open, setOpen] = useState(false)
-  return <div className={styles.toggle}>
+  return <div className={[styles.toggle, className].filter(Boolean).join(' ')}>
     <Button variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? 'Thu gọn' : reportTitles[report]}
+      <ClassIcon name={open ? 'close' : 'list'} size={16} />{open ? 'Thu gọn' : reportTitles[report]}
     </Button>
     {open && <ClassReport report={report} firstId={firstId} secondId={secondId} />}
   </div>
