@@ -6,5 +6,5 @@ export async function readLearningSettings(signal) {
   if (!account || flags.some((key) => typeof account[key] !== 'boolean') ||
     !['CROSS', 'PLAIN'].includes(account.writing_grid))
     throw new Error('Máy chủ trả cài đặt học không hợp lệ.')
-  return Object.fromEntries([...flags, 'writing_grid'].map((key) => [key, account[key]]))
+  return { ...Object.fromEntries([...flags, 'writing_grid'].map((key) => [key, account[key]])), user_id: account.user_id }
 }

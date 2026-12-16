@@ -26,7 +26,7 @@ test('FR-107: đọc cài đặt qua account/me, giữ false và không ghi tài
     assert.equal(options.signal, controller.signal)
     return Response.json({ ...settings, user_id: '9007199254740993', current_level: 'N5' })
   })
-  assert.deepEqual(await readLearningSettings(controller.signal), settings)
+  assert.deepEqual(await readLearningSettings(controller.signal), { ...settings, user_id: '9007199254740993' })
 })
 
 test('FR-107: cài đặt thiếu/sai kiểu không bị đổi thành mặc định của learner', async (t) => {

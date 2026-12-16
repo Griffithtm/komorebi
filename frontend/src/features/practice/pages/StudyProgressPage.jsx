@@ -4,6 +4,7 @@ import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress
 import { useDashboardContext } from '../model/useDashboardContext.js'
 import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
+import { reviewDistance } from '../model/reviewDate.js'
 import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
 
@@ -28,14 +29,14 @@ function Summary({ data, href }) {
         <div><dt>Cấp độ</dt><dd>{data.learner_level}</dd></div>
       </dl>
       <div className={styles.stackSmall}>
-        <span>Mục tiêu ngày {data.passed_today}/{data.daily_goal} mục</span>
+        <span>Mục tiêu ngày {data.passed_today}/{data.daily_goal} mục</span><p>Mỗi mục có lượt đạt trong ngày tính một lần, dù làm lại nhiều lần. Quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp được tính; chỉ xem/nghe và làm đề không tăng mục tiêu.</p>
         {data.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục tiêu ngày" value={data.passed_today} max={data.daily_goal} />}
       </div>
       <a className={styles.secondaryLink} href={href('practice', 'review')}>Ôn hôm nay · {data.due_count} mục đến hạn</a>
     </section>
     <section className={styles.panel}>
-      <h2>Mức thuộc theo cấp</h2>
-      <p className={styles.muted}>Đã thuộc là mức 4–5. Mức 1–3 và lượt Tô chưa tăng phần trăm; đạt trước hạn ôn giữ nguyên mức. Phần trăm cấp N5/N4 tính Kanji và từ vựng, không tính Kana/ngữ pháp.</p>
+      <h2>Mức thuộc theo bảng chữ và cấp</h2>
+      <p className={styles.muted}>Đã thuộc là mức 4–5. Mức 1–3 và lượt Tô chưa tăng phần trăm; đạt trước hạn ôn giữ nguyên mức. Phần trăm = số mục mức 4–5 / tổng số mục, làm tròn xuống. Hiragana và Katakana tính riêng từng bảng (không tính COMBO). Cấp N5/N4 tính Kanji và từ vựng, không tính Kana/ngữ pháp.</p>
       {levelScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu cấp học.</p>}
       {levelScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key
@@ -56,16 +57,15 @@ function Review({ items, href }) {
   const [kind, setKind] = useState('')
   if (!items.length) return <AsyncState state="empty" title="Hôm nay bạn không có mục đến hạn" />
   const visible = kind ? items.filter((item) => item.item_type === kind) : items
-  const word = items.find((item) => item.item_type === 'KANJI' || item.item_type === 'WORD')
-  const wordReview = word && quizHref(href, word)
+  const words = ['KANJI', 'WORD'].map((kind) => items.find((item) => item.item_type === kind)).filter(Boolean)
   return <section className={styles.panel}>
     <div className={styles.headerActions}>
       <h2>Mục cần ôn</h2>
       <div className={styles.row}>
         {items.some((item) => item.item_type === 'KANA') && <a className={styles.secondaryLink}
           href={practiceHref(href, 'quiz', { type: 'kana', mode: 'READ' })}>Ôn Kana · chọn bảng</a>}
-        {wordReview && <a className={styles.secondaryLink} href={wordReview}>
-          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>}
+        {words.map((word) => <a key={word.item_id} className={styles.secondaryLink} href={quizHref(href, word)}>
+          {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>)}
       </div>
     </div>
     <div className={styles.row} role="group" aria-label="Loại mục cần ôn">
@@ -78,7 +78,7 @@ function Review({ items, href }) {
       {visible.map((item) => <li className={styles.reviewItem} key={item.item_id}>
         <div className={styles.stackSmall}>
           <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
-          <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time></span>
+          <span className={styles.muted}>Mức {item.mastery_level}/5 · Hạn ôn <time dateTime={item.due_on}>{item.due_on.split('-').reverse().join('/')}</time> · {reviewDistance(item.due_on)}</span>
         </div>
         {reviewHref(href, item) ? <a href={reviewHref(href, item)}>
           {item.item_type === 'KANA' ? 'Ôn chữ Kana này' : item.item_type === 'GRAMMAR' ? 'Ôn điểm ngữ pháp' :
@@ -108,7 +108,7 @@ function TopicProgress({ scopes, context, href }) {
   const topic = currentTopic(scopes, topics.data.items, level)
   if (!topic) return <p>Không có chủ đề chưa hoàn thành trong dữ liệu cấp đang học.</p>
   return <div className={styles.stackSmall}>
-    <strong>{topic.name}</strong>
+    <strong>{topic.name}</strong><p>Chủ đề đầu tiên theo thứ tự của cấp đang học chưa đạt 100%. Phần trăm tính số Kanji và từ vựng có mức thuộc 4–5 trên tổng số mục của chủ đề.</p>
     <span>{topic.percent}% đã thuộc · {topic.mastered_count}/{topic.item_count} mục</span>
     <progress className={styles.progress} aria-label={topic.name} value={topic.percent} max="100" />
   </div>
@@ -147,7 +147,7 @@ export function LearnerDashboardPage({ href }) {
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
           <h2>Mục tiêu hôm nay</h2>
-          <strong className={styles.goalCount}>{result.passed_today} / {result.daily_goal}</strong>
+          <strong className={styles.goalCount}>{result.passed_today} / {result.daily_goal}</strong><p>Mỗi mục đạt tính một lần/ngày: quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp. Chỉ xem/nghe và làm đề không tính.</p>
           {result.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục học đã đạt"
             max={result.daily_goal} value={Math.min(result.passed_today, result.daily_goal)} />}
           <ButtonLink href={href('account', 'profile')} variant="text">Điều chỉnh mục tiêu</ButtonLink>
