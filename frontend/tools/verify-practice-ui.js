@@ -16,7 +16,7 @@ const server = await createServer({ configFile: false,
         import { useKanaQuiz } from '/src/features/practice/model/useKanaQuiz.js';
         import { useGrammarExercises } from '/src/features/practice/model/useGrammarExercises.js';
         import { KanaQuizPage } from '/src/features/practice/pages/KanaQuizPage.jsx';
-        import { LearnerDashboardPage } from '/src/features/practice/pages/StudyProgressPage.jsx';
+        import { LearnerDashboardPage, StudyProgressPage } from '/src/features/practice/pages/StudyProgressPage.jsx';
         import { PracticeFlowPage } from '/src/features/practice/pages/PracticeFlowPage.jsx';
         import { useLearningSettings } from '/src/features/practice/model/useLearningSettings.js';
         import { PublicDictionaryDetail } from '/src/features/dictionary/pages/PublicDictionaryDetail.jsx';
@@ -27,7 +27,7 @@ const server = await createServer({ configFile: false,
         import pronunciationCatalogue from '/tests/fixtures/pronunciation-audio.json';
         import '/src/styles/tokens.css'; import '/src/styles/globals.css';
         (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue);`
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue, StudyProgressPage);`
     },
     configureServer(vite) {
       vite.middlewares.use('/__bf02_tests', async (_request, response) => {
@@ -46,7 +46,7 @@ console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
 process.once('SIGINT', async () => { await server.close(); process.exit(0) })
 
 async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue) {
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue, StudyProgressPage) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
@@ -225,6 +225,41 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(button, 'missing button: ' + label)
     button.click()
   }
+  await test('Review: overdue/today counts, combined filters, empty state and pagination keep due items intact', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+    const dueItem = (id, date, type = 'KANA') => ({ ...item(id), due_on: date, item_type: type,
+      item_text: 'Fixture ' + id, level_code: type === 'KANA' ? 'INTRO' : 'N5', script: type === 'KANA' ? 'KATAKANA' : null })
+    await mount(() => React.createElement(StudyProgressPage, { screen: 'review', href }))
+    await reply(requests[0], { items: [dueItem(1, yesterday), dueItem(2, today, 'WORD')], next_cursor: 'cursor1' })
+    const panel = document.getElementById('fixture')
+    const select = panel.querySelector('select')
+    const filter = (value) => act(() => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })) })
+    const rows = () => [...panel.querySelectorAll('li')].map((row) => row.textContent)
+    check(panel.textContent.includes('1 mục quá hạn · 1 mục đến hạn hôm nay (trong các mục đã tải)'), 'partial counts not labelled')
+    await filter('TODAY')
+    check(rows().length === 1 && rows()[0].includes('Fixture 2'), 'today includes overdue item')
+    await act(() => click('Kana'))
+    check(rows().length === 0 && panel.textContent.includes('Không có mục phù hợp với bộ lọc'), 'combined empty filter not explained')
+    await filter('OVERDUE')
+    check(rows().length === 1 && rows()[0].includes('Fixture 1'), 'overdue and kind filters not combined')
+    await act(() => click('Tải thêm mục đến hạn'))
+    await reply(requests[1], { message: 'Fixture pagination failure' }, 503)
+    check(rows().length === 1 && select.value === 'OVERDUE', 'load failure lost filtered items')
+    await act(() => click('Thử tải tiếp'))
+    await reply(requests[2], { items: [dueItem(3, today), dueItem(4, today, 'WORD')], next_cursor: null })
+    check(panel.textContent.includes('1 mục quá hạn · 3 mục đến hạn hôm nay.') &&
+      !panel.textContent.includes('(trong các mục đã tải)'), 'full counts not updated')
+    check(select.value === 'OVERDUE' && rows().length === 1, 'pagination reset filters')
+    await filter('TODAY')
+    check(rows().length === 1 && rows()[0].includes('Fixture 3'), 'newly loaded today item missing')
+    await act(() => click('Tất cả'))
+    check(rows().length === 3, 'type reset did not preserve date filter')
+    await filter('ALL')
+    check(rows().length === 4, 'date reset lost overdue items')
+    check(requests.length === 3 && requests.every((request) => !request.options.method), 'filters wrote progress or fetched separately')
+  })
   await test('FR-107: guest reads no account; learner settings refresh and retry without defaults', async () => {
     await mount(() => { model = useLearningSettings(false); return null })
     check(requests.length === 0 && model.data.sound_enabled, 'guest queried account or has no preview settings')

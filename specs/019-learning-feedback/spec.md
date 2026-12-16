@@ -15,3 +15,5 @@ Người dùng duyệt kế hoạch trong chat, bổ sung bỏ công tắc âm t
 Phạm vi: frontend account/practice/dictionary, test và fixture tương ứng, tài liệu quyết định. Không đổi schema/API/dependency.
 
 Kiểm: npm test, npm run lint, npm run check:architecture, npm run build; browser fixture cho lifecycle/audio/nét/flashcard. Không tuyên bố đã kiểm PostgreSQL khi chỉ sửa giao diện.
+
+Ôn hôm nay: phân biệt mục quá hạn (`due_on` trước ngày Việt Nam hiện tại) và đến hạn hôm nay; hiển thị số lượng của các mục đã tải, ghi rõ khi còn trang chưa tải. Bộ lọc hạn kết hợp với bộ lọc loại, có trạng thái rỗng, giữ lựa chọn khi tải thêm hoặc tải lỗi. Không ghi tiến độ, tự dời hạn, đổi mức thuộc hay thay hợp đồng API/schema.

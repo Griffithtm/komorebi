@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { AsyncState, Badge, Button, ButtonLink } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
 import { useDashboardContext } from '../model/useDashboardContext.js'
 import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
-import { reviewDistance } from '../model/reviewDate.js'
+import { reviewDistance, vietnamDay } from '../model/reviewDate.js'
 import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
 
@@ -53,10 +53,15 @@ function Summary({ data, href }) {
   </div>
 }
 
-function Review({ items, href }) {
+function Review({ items, href, hasMore }) {
   const [kind, setKind] = useState('')
+  const [period, setPeriod] = useState('ALL')
   if (!items.length) return <AsyncState state="empty" title="Hôm nay bạn không có mục đến hạn" />
-  const visible = kind ? items.filter((item) => item.item_type === kind) : items
+  const today = vietnamDay()
+  const overdue = items.filter((item) => item.due_on < today).length
+  const dueToday = items.filter((item) => item.due_on === today).length
+  const visible = items.filter((item) => (!kind || item.item_type === kind) &&
+    (period === 'ALL' || (period === 'OVERDUE' ? item.due_on < today : item.due_on === today)))
   const words = ['KANJI', 'WORD'].map((kind) => items.find((item) => item.item_type === kind)).filter(Boolean)
   return <section className={styles.panel}>
     <div className={styles.headerActions}>
@@ -68,12 +73,22 @@ function Review({ items, href }) {
           {word.item_type === 'KANJI' ? 'Ôn kanji' : 'Ôn từ vựng'}</a>)}
       </div>
     </div>
+    <p role="status">{overdue} mục quá hạn · {dueToday} mục đến hạn hôm nay{hasMore ? ' (trong các mục đã tải)' : ''}.</p>
+    {hasMore && <p className={styles.muted}>Còn mục chưa tải. Tải thêm để cập nhật số lượng và kết quả lọc.</p>}
+    <Select label="Hạn ôn" value={period} onChange={(event) => setPeriod(event.target.value)}>
+      <option value="ALL">Tất cả hạn ôn</option>
+      <option value="OVERDUE">Quá hạn</option>
+      <option value="TODAY">Đến hạn hôm nay</option>
+    </Select>
     <div className={styles.row} role="group" aria-label="Loại mục cần ôn">
       <Button variant={kind === '' ? 'primary' : 'secondary'} aria-pressed={kind === ''} onClick={() => setKind('')}>Tất cả</Button>
       {[...new Set(items.map((item) => item.item_type))].map((value) =>
         <Button key={value} variant={kind === value ? 'primary' : 'secondary'} aria-pressed={kind === value}
           onClick={() => setKind(value)}>{kindName[value]}</Button>)}
     </div>
+    <p className={styles.muted}>Hiển thị {visible.length}/{items.length} mục đã tải.</p>
+    {!visible.length && <AsyncState state="empty" title="Không có mục phù hợp với bộ lọc"
+      description={hasMore ? 'Thử đổi bộ lọc hoặc tải thêm mục đến hạn.' : 'Thử đổi bộ lọc để xem các mục cần ôn khác.'} />}
     <ul className={styles.reviewList}>
       {visible.map((item) => <li className={styles.reviewItem} key={item.item_id}>
         <div className={styles.stackSmall}>
@@ -215,7 +230,7 @@ export function StudyProgressPage({ screen, href }) {
         : <p className={styles.muted}>Theo dõi nhịp học và mức thuộc theo từng nhóm nội dung.</p>}
     </header>
     {!result ? <StudyState failure={failure} retry={retry} href={href} />
-      : screen === 'review' ? <Review items={result.items} href={href} /> : <Summary data={result} href={href} />}
+      : screen === 'review' ? <Review items={result.items} href={href} hasMore={Boolean(result.next_cursor)} /> : <Summary data={result} href={href} />}
     {screen === 'review' && result?.next_cursor && <section aria-label="Tải tiếp hàng ôn" aria-busy={loadingMore}>
       {pageFailure && <p role="alert">{pageFailure.message}</p>}
       <Button variant="secondary" disabled={loadingMore} onClick={loadMore}>
