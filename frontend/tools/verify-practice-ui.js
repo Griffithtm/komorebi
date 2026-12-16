@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 // Isolated browser fixtures; never intercepts requests in the real application tab.
 const server = await createServer({ configFile: false,
+  define: { 'import.meta.env.VITE_PUBLIC_MEDIA_BASE_URL': JSON.stringify('http://127.0.0.1:5175/src/features/practice/assets/audio/') },
   root: fileURLToPath(new URL('../', import.meta.url)), oxc: { jsx: { runtime: 'automatic' } },
   server: { host: '127.0.0.1', port: 5175, strictPort: true },
   plugins: [{ name: 'bf02-browser-verification',
@@ -22,9 +23,11 @@ const server = await createServer({ configFile: false,
         import { MouseWritingPage } from '/src/features/practice/pages/MouseWritingPage.jsx';
         import { usePublishedGrammar } from '/src/features/practice/model/usePublishedGrammar.js';
         import { useDashboardContext } from '/src/features/practice/model/useDashboardContext.js';
+        import { AudioCue } from '/src/features/practice/components/AudioCue.jsx';
+        import pronunciationCatalogue from '/tests/fixtures/pronunciation-audio.json';
         import '/src/styles/tokens.css'; import '/src/styles/globals.css';
         (${verify.toString()})(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext);`
+          PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue);`
     },
     configureServer(vite) {
       vite.middlewares.use('/__bf02_tests', async (_request, response) => {
@@ -43,7 +46,7 @@ console.info('BF02 fixtures: http://127.0.0.1:5175/__bf02_tests')
 process.once('SIGINT', async () => { await server.close(); process.exit(0) })
 
 async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGrammarExercises, KanaQuizPage, LearnerDashboardPage,
-  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext) {
+  PracticeFlowPage, useLearningSettings, PublicDictionaryDetail, MouseWritingPage, usePublishedGrammar, useDashboardContext, AudioCue, pronunciationCatalogue) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const originalFetch = globalThis.fetch
   let root, model, requests = [], passed = 0, failed = 0
@@ -237,22 +240,14 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await reply(requests[2], { ...preferences, sound_enabled: true })
     check(model.data.sound_enabled && !model.error, 'retry did not apply new preferences')
   })
-  await test('FR-107/401: disabled sound blocks listening submit; READ quiz stays usable', async () => {
+  await test('Listening stays usable for a legacy account with sound disabled', async () => {
     history.replaceState(null, '', '?type=kana&mode=LISTEN')
     await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'quiz', href }))
-    check(requests.length === 1 && requests[0].url.endsWith('/account/me'), 'quiz started before loading preferences')
     await reply(requests[0], preferences)
     const form = document.querySelector('#fixture form')
-    check(form.querySelector('button[type="submit"]').disabled, 'listening starts while sound is disabled')
+    check(!form.querySelector('button[type="submit"]').disabled, 'legacy sound flag blocked listening')
     await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    check(requests.length === 1, 'Enter/programmatic submit bypassed sound setting')
-    await act(() => {
-      const mode = form.querySelector('select[name="mode"]')
-      mode.value = 'READ'; mode.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    check(!form.querySelector('button[type="submit"]').disabled, 'READ was blocked by disabled sound')
-    await act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    check(requests.length === 2 && body(requests[1]).mode === 'READ', 'READ did not use the real quiz adapter')
+    check(requests.length === 2 && body(requests[1]).mode === 'LISTEN', 'listen request was blocked')
     await reply(requests[1], questions)
   })
   const entry = { item: { id: '9007199254740993', kind: 'WORD', text: '学校', reading: 'がっこう', level: 'N5' },
@@ -286,7 +281,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await act(() => click('Thử lại cài đặt học'))
     await reply(requests[1], preferences)
     check(document.querySelector('#fixture input[name="writing-grid"][value="PLAIN"]').checked, 'account grid not applied')
-    check(!document.querySelector('#fixture input[type="checkbox"]').checked, 'account sound setting not applied')
+    check(!document.querySelector('#fixture input[type="checkbox"]'), 'sound toggle still rendered')
     check(document.getElementById('fixture').textContent.includes('chính thức chưa khả dụng'), 'preview claimed real writing completion')
     check(!requests.some((request) => request.options.method === 'POST'), 'preview wrote an attempt')
   })
@@ -330,11 +325,15 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
       globalThis.matchMedia = () => ({ matches: false })
       await act(() => click('Xem thứ tự nét'))
       check(document.getElementById('fixture').textContent.includes('Nét 1/3'), 'first stroke not shown')
-      await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)) })
+      await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 820)) })
       check(document.getElementById('fixture').textContent.includes('Nét 2/3'), 'did not advance one stroke')
       globalThis.matchMedia = () => ({ matches: true })
       await act(() => click('Xem thứ tự nét'))
-      check(document.getElementById('fixture').textContent.includes('Nét 3/3'), 'reduced motion did not reveal complete reference')
+      check(document.getElementById('fixture').textContent.includes('Nét 1/3'), 'reduced motion did not use manual steps')
+      await act(() => click('Nét tiếp'))
+      check(document.getElementById('fixture').textContent.includes('Nét 2/3'), 'manual step did not advance')
+      check(document.querySelectorAll('#fixture svg g[aria-label="Số thứ tự nét"] text').length === 3, 'stroke numbers missing')
+      check(document.querySelector('#fixture svg g[aria-label="Số thứ tự nét"] text').getAttribute('x') === '22.51', 'number position ignored KanjiVG data')
     } finally { globalThis.matchMedia = originalMatchMedia }
   })
   await test('FR-201: Katakana detail uses its own SVG, never the Hiragana reference', async () => {
@@ -348,7 +347,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     const response = await originalFetch(asset.url, asset.options)
     const contents = await response.text()
     await act(() => asset.resolve(new Response(contents, { status: response.status, headers: response.headers })))
-    check(document.querySelectorAll('#fixture svg[aria-label="Thứ tự nét Katakana イ"] path').length === 2,
+    check(document.querySelectorAll('#fixture svg[aria-label="Thứ tự nét Katakana イ"] path[data-stroke]').length === 2,
       'Katakana stroke view mismatch: ' + document.getElementById('fixture').textContent)
   })
   const writingReference = { item_id: '42', item_type: 'KANA', glyph: '一', reference_version: 'fixture-reference',
@@ -426,6 +425,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     history.replaceState(null, '', '?type=vocabulary&mode=LISTEN_WORD&item_id=999')
     await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'game', href }))
     await reply(requests[0], preferences)
+    await act(() => click('Thử thách 5 câu'))
     check(document.getElementById('fixture').textContent.includes('Trò chơi Kana · 5 câu'), 'game stayed demo')
     check(document.querySelectorAll('#fixture input[name="count"]').length === 1, 'game offered non-five count')
     check(!document.querySelector('#fixture input[name="item_id"]'), 'game retained vocabulary target')
@@ -454,12 +454,135 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
   await test('FR-904 guest: server authentication failure never falls back to local game scores', async () => {
     history.replaceState(null, '', '')
     await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'game', href }))
-    check(requests.length === 0, 'guest read account settings')
+    check(requests.length === 1 && requests[0].url.startsWith('/api/v1/kana?'), 'guest read private account settings')
+    await act(() => click('Thử thách 5 câu'))
     await act(() => click('Chơi 5 câu Kana'))
-    await reply(requests[0], { error_code: 'AUTHENTICATION_REQUIRED', message: 'Fixture login required' }, 401)
+    await reply(requests[1], { error_code: 'AUTHENTICATION_REQUIRED', message: 'Fixture login required' }, 401)
     check(document.getElementById('fixture').textContent.includes('Đăng nhập để tiếp tục quiz'), 'game did not expose authentication error')
     check(!document.getElementById('fixture').textContent.includes('Kết quả'), 'guest got local fallback result')
     check(!document.querySelector('#fixture form'), 'expired session still exposes an active quiz form')
+  })
+  await test('Grammar: selected lesson, level and filter survive remount like F5', async () => {
+    history.replaceState(null, '', '?level=N4&status=DUE')
+    await mount(() => { model = usePublishedGrammar(); return null })
+    await act(() => model.changeSelection('42'))
+    check(new URLSearchParams(location.search).get('item') === '42', 'selection was not saved to URL')
+    await mount(() => { model = usePublishedGrammar(); return null })
+    check(model.selection === '42' && model.level === 'N4' && model.status === 'DUE', 'F5 lost selected grammar')
+    await act(() => model.changeSelection(''))
+    check(!new URLSearchParams(location.search).has('item'), 'list link retained detail URL')
+  })
+  await test('Grammar: F5 keeps draft and sent attempt token; replay uses server result', async () => {
+    const storageKey = 'komorebi:grammar:88001:42:1'
+    sessionStorage.removeItem(storageKey)
+    const exercises = { version_no: 1, questions: [{ id: '1', type: 'SINGLE_CHOICE', prompt: 'Draft fixture',
+      options: [1, 2, 3, 4].map((option_no) => ({ option_no, content: String(option_no) })) }] }
+    const component = () => { model = useGrammarExercises('42', 1, undefined, '88001'); return null }
+    await mount(component); await reply(requests[0], exercises)
+    await act(() => model.changeAnswer({ target: { name: '1', value: '2' } }))
+    await mount(component); await reply(requests[0], exercises)
+    check(model.answers['1'] === 2, 'F5 lost chosen answer')
+    const form = document.createElement('form'); form.innerHTML = '<input name="1" value="2">'
+    const send = () => model.submit({ preventDefault() {}, currentTarget: form })
+    await act(send)
+    const firstAttempt = body(requests[1])
+    await reply(requests[1], { attempt_id: '77', passed: true, xp_awarded: 5, mastery_level: 1, due_on: '2026-12-17',
+      corrections: [{ question_id: '1', correct_option_no: 2, explanation: null }] })
+    await mount(component); await reply(requests[0], exercises)
+    check(model.submitted && !model.result && model.submission.client_attempt_id === firstAttempt.client_attempt_id,
+      'F5 invented a result or lost submitted token')
+    await act(send)
+    check(JSON.stringify(body(requests[1])) === JSON.stringify(firstAttempt), 'replay became a new scored attempt')
+    await reply(requests[1], { attempt_id: '77', passed: true, xp_awarded: 5, mastery_level: 1, due_on: '2026-12-17',
+      corrections: [{ question_id: '1', correct_option_no: 2, explanation: null }] })
+    check(model.result.attempt_id === '77', 'saved result did not come from server')
+    sessionStorage.removeItem(storageKey)
+  })
+  await test('Pronunciation: catalogue error/retry, dynamic detail audio and pagination', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'pronunciation', href }))
+    check(requests.length === 1 && requests[0].url.includes('kind=WORD'), 'pronunciation did not query catalogue')
+    await reply(requests[0], { message: 'Fixture unavailable' }, 503)
+    await act(() => click('Thử lại'))
+    await reply(requests[1], { items: [{ id: '99', kind: 'WORD', text: '学校', reading: 'がっこう', meaning_vi: 'Trường từ API' }], has_more: true })
+    check(document.getElementById('fixture').textContent.includes('Trường từ API'), 'catalogue data was replaced by fixed examples')
+    await act(() => click('Luyện phát âm từ này'))
+    const detailRequest = requests.find((r) => r.url.endsWith('/dictionary/items/99'))
+    check(detailRequest, 'selection did not load audio metadata')
+    await reply(detailRequest, { item: { id: '99', kind: 'WORD', text: '学校', reading: 'がっこう' }, audio_key: null })
+    check(document.querySelector('#fixture audio'), 'sample did not use available bundled audio')
+    check(document.activeElement.textContent === '学校', 'selected audio remained below the list without focus')
+    await act(() => click('Trang sau'))
+    const page = requests.at(-1)
+    check(page.url.includes('offset=12'), 'next page did not use catalogue pagination')
+    await reply(page, { items: [], has_more: false })
+    check(document.getElementById('fixture').textContent.includes('Không có từ phù hợp'), 'empty catalogue missing')
+  })
+  await test('Flashcards: flip, next, shuffle, change script; never posts scores', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'game', href }))
+    await reply(requests[0], { items: [
+      { id: '1', glyph: 'あ', romaji: 'a', row_no: 1, col_no: 1 },
+      { id: '2', glyph: 'い', romaji: 'i', row_no: 1, col_no: 2 },
+    ] })
+    const card = () => document.querySelector('#fixture button[aria-label="Lật thẻ xem cách đọc"], #fixture button[aria-label="Ẩn cách đọc"]')
+    check(card().textContent === 'あ', 'reading exposed before flip')
+    await act(() => card().click())
+    check(card().textContent.includes('a') && document.querySelector('#fixture audio'), 'flip lacks reading/audio')
+    await act(() => click('Thẻ tiếp'))
+    check(card().textContent === 'い', 'next retained old answer')
+    await act(() => click('Trộn thẻ'))
+    check(card().getAttribute('aria-pressed') === 'false', 'shuffle retained revealed answer')
+    const script = document.querySelector('#fixture select')
+    await act(() => { script.value = 'KATAKANA'; script.dispatchEvent(new Event('change', { bubbles: true })) })
+    await reply(requests.at(-1), { items: [{ id: '73', glyph: 'イ', romaji: 'i', row_no: 1, col_no: 2 }] })
+    check(card().textContent === 'イ', 'script change retained old deck')
+    check(!requests.some((r) => r.options.method === 'POST'), 'self-assessed flashcards awarded progress')
+  })
+  await test('Pronunciation: API audio_key is primary; MP3 and device voice fallbacks; retry restores API', async () => {
+    await mount(() => React.createElement(PracticeFlowPage, { role: 'guest', screen: 'pronunciation', href }))
+    const item = { id: '99', kind: 'WORD', text: '人', reading: 'ひと', meaning_vi: 'người' }
+    await reply(requests[0], { items: [item], has_more: false })
+    await act(() => click('Luyện phát âm từ này'))
+    await reply(requests.find((request) => request.url.endsWith('/dictionary/items/99')), {
+      item, audio_key: 'word-04eba.mp3', kanji_parts: [],
+    })
+    const audio = () => document.querySelector('#fixture audio')
+    const primary = audio().src
+    check(primary === 'http://127.0.0.1:5175/src/features/practice/assets/audio/word-04eba.mp3', 'API audio_key was ignored')
+    const primaryResponse = await originalFetch(primary)
+    check(primaryResponse.ok, 'resolved API audio URL could not be fetched')
+    const decodedPrimary = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await primaryResponse.arrayBuffer())
+    check(decodedPrimary.duration > .2, 'API media URL did not return playable audio')
+    await act(() => audio().dispatchEvent(new Event('error')))
+    check(audio() && audio().src !== primary && audio().src.includes('word-04eba'), 'API failure did not switch to bundled MP3')
+    check(document.getElementById('fixture').textContent.includes('Đã chuyển sang MP3 dự phòng'), 'backup source was not explained')
+    await act(() => click('Thử lại âm thanh từ kho'))
+    check(audio().src === primary, 'retry did not return to API source')
+    await act(() => audio().dispatchEvent(new Event('error')))
+    await act(() => audio().dispatchEvent(new Event('error')))
+    check(!audio() && [...document.querySelectorAll('#fixture button')].some((button) => button.textContent === 'Nghe phát âm'),
+      'all file errors did not expose device voice')
+    await act(() => click('Thử lại tệp âm thanh'))
+    check(audio()?.src === primary, 'file retry remained stuck on device voice')
+  })
+  await test('Audio: native controls keep usable width inside a flex row and narrow cards', async () => {
+    for (const width of [200, 320]) {
+      await mount(() => React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', width } },
+        React.createElement(AudioCue, { item: { kind: 'kana', glyph: 'か' } })))
+      const bounds = document.querySelector('#fixture audio').getBoundingClientRect()
+      check(bounds.width >= 180 && bounds.width <= width && bounds.height >= 40, 'audio controls collapsed: ' + bounds.width)
+    }
+  })
+  await test('Audio: all current catalogue words decode as non-silent Japanese samples without device voices', async () => {
+    const decoder = new OfflineAudioContext(1, 1, 48000)
+    for (const item of pronunciationCatalogue) {
+      await mount(() => React.createElement(AudioCue, { item: { ...item, kind: 'word', speechText: item.reading } }))
+      const audio = document.querySelector('#fixture audio')
+      check(audio, 'missing bundled audio for ' + item.glyph)
+      const response = await originalFetch(audio.src)
+      check(response.ok, 'missing asset response for ' + item.glyph)
+      const decoded = await decoder.decodeAudioData(await response.arrayBuffer())
+      check(decoded.duration > .2 && decoded.getChannelData(0).some((value) => Math.abs(value) > .01), 'silent/invalid MP3 for ' + item.glyph)
+    }
   })
   if (root) await act(() => root.unmount())
   globalThis.fetch = originalFetch

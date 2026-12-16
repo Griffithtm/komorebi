@@ -1,0 +1,17 @@
+# Phản hồi học tập ngày 16/12/2026
+
+Người dùng duyệt kế hoạch trong chat, bổ sung bỏ công tắc âm thanh và bỏ danh sách học liệu phát âm hardcode.
+
+- Luôn cho phép chủ động nghe; không tự phát. Giữ trường sound_enabled của hợp đồng cũ để tương thích, gửi true khi lưu hồ sơ.
+- Phát âm dùng API Kana và từ điển hiện có, lọc cấp/từ khóa và phân trang; dùng audio_key của mục từ, audio đóng gói hoặc giọng Nhật đã sẵn sàng. Không tạo CMS hay endpoint mới.
+- Quiz có lựa chọn Kana/Kanji/Từ vựng, giữ API quiz hiện tại và preset từ hàng ôn.
+- Minh họa nét chạy theo đường bút, số thứ tự và điều khiển bước, hỗ trợ reduced motion.
+- URL giữ bài ngữ pháp/cấp/bộ lọc qua F5. Bản nháp và token lượt nộp lưu trong sessionStorage theo tài khoản, bài và phiên bản; kết quả và tiến độ chính thức luôn lấy từ server.
+- Hạn ôn hiển thị ngày và khoảng ngày theo Việt Nam; giải thích mục tiêu, mức thuộc và chủ đề trên UI.
+- Trò chơi thêm flashcard từ API Kana, không cộng XP/mastery khi tự lật thẻ.
+- Báo lỗi và sửa/gỡ ngữ pháp đã được người dùng loại khỏi phạm vi ở lượt tiếp theo; các thay đổi riêng về báo lỗi của task này đã gỡ.
+- Người dùng hủy phần nhắc ôn notification; đã hoàn tác toàn bộ worker, migration và kiểm thử liên quan. Không thay schema.
+
+Phạm vi: frontend account/practice/dictionary, test và fixture tương ứng, tài liệu quyết định. Không đổi schema/API/dependency.
+
+Kiểm: npm test, npm run lint, npm run check:architecture, npm run build; browser fixture cho lifecycle/audio/nét/flashcard. Không tuyên bố đã kiểm PostgreSQL khi chỉ sửa giao diện.
