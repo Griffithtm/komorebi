@@ -209,6 +209,26 @@ dialog:has(> .reviewDrawer) {
   align-content: start;
 }
 
+.authoring .noticeSuccess,
+.authoring .noticeError {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid;
+  border-radius: var(--radius-control);
+}
+
+.authoring .noticeSuccess {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  border-color: var(--color-success);
+}
+
+.authoring .noticeError {
+  color: var(--color-danger);
+  background: var(--color-surface);
+  border-color: var(--color-danger);
+}
+
 .authoring .choices {
   display: grid;
   gap: var(--space-3);
@@ -219,6 +239,23 @@ dialog:has(> .reviewDrawer) {
 
 .authoring .choices legend {
   padding-inline: var(--space-2);
+}
+
+.authoring .optionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.authoring .optionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.authoring .optionRow .field {
+  min-width: 0;
 }
 
 .authoring .choices label {
@@ -242,6 +279,10 @@ dialog:has(> .reviewDrawer) {
 @media (max-width: 767px) {
   .authoring > .panel, .authoring .choices {
     padding: var(--space-3);
+  }
+
+  .authoring .optionGrid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

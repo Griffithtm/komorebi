@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
+import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { useAuthoring } from '../model/useAuthoring.js'
 import styles from './ExamsFlowPage.module.css'
 
@@ -19,8 +20,14 @@ const sources = [
 
 export function AuthoringPages({ screen, href }) {
   const model = useAuthoring(screen)
+  const notice = useRef(null)
   const title = screen === 'grammar-editor' ? 'Soạn ngữ pháp'
     : screen === 'question-bank' ? 'Ngân hàng câu hỏi' : 'Soạn đề JLPT'
+  useEffect(() => {
+    if (!model.message || !notice.current) return
+    notice.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    notice.current.focus({ preventScroll: true })
+  }, [model.message])
   if (!model.data) {
     if (model.loadError) return <AsyncState state={model.loadError.status === 401 || model.loadError.status === 403 ? 'forbidden' : 'error'}
       title={model.loadError.status === 401 ? 'Đăng nhập để soạn nội dung' : model.loadError.status === 403 ? 'Chỉ Content Manager được soạn nội dung' : 'Không thể tải dữ liệu soạn nội dung'}
@@ -35,7 +42,10 @@ export function AuthoringPages({ screen, href }) {
     : screen === 'question-bank' ? QuestionBank : ExamEditor
   return <div className={styles.shell + ' ' + styles.authoring}>
     <header className={styles.heading}><h1>{title}</h1></header>
-    {model.message && <p role={model.message.success ? 'status' : 'alert'}>{model.message.text}</p>}
+    {model.message && <p ref={notice} tabIndex={-1} className={model.message.success ? styles.noticeSuccess : styles.noticeError}
+      role={model.message.success ? 'status' : 'alert'}>
+      <strong>{model.message.success ? 'Thành công' : 'Chưa hoàn tất'}</strong> · {model.message.text}
+    </p>}
     <Page model={model} href={href} />
   </div>
 }
@@ -69,6 +79,26 @@ function GrammarEditor({ model, href }) {
         <p>{point.point_code} · {point.title} · {point.level} · Bài {point.lesson_no}</p>
         {versions.map((version) => <article className={styles.entry} key={version.version_no}>
           <div className={styles.row}><Badge>{statuses[version.status]}</Badge><span>Phiên bản {version.version_no}</span></div>
+          <details>
+            <summary>Xem nội dung phiên bản {version.version_no}</summary>
+            <p><strong>Cấu trúc</strong><br />{version.structure}</p>
+            <p><strong>Giải thích</strong><br />{version.explanation}</p>
+            {version.source_note && <p><strong>Ghi chú nguồn</strong><br />{version.source_note}</p>}
+            <h4>Ví dụ</h4>
+            {version.examples.map((example) => <div key={example.id}>
+              <p><Furigana text={example.sentence_ja} /></p>
+              {example.meaning_vi && <p>{example.meaning_vi}</p>}
+            </div>)}
+            <h4>Bài tập</h4>
+            {version.exercises.map((exercise, index) => <div key={exercise.id}>
+              <p><strong>{index + 1}. {exercise.type === 'STAR_ORDER' ? 'Sắp xếp thành phần' : 'Chọn đáp án'}</strong></p>
+              <p><Furigana text={exercise.prompt} /></p>
+              <ul>{exercise.options.map((option) => <li key={option.option_no}>
+                <Furigana text={option.content} />{option.is_correct && ' · Đáp án đúng'}
+              </li>)}</ul>
+              {exercise.explanation && <p>Giải thích: {exercise.explanation}</p>}
+            </div>)}
+          </details>
           {version.status === 'DRAFT' && <>
             <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-version', version })}>Xóa bản nháp</Button>
             <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-version', version })}>Đăng phiên bản</Button>
@@ -91,10 +121,10 @@ function GrammarEditor({ model, href }) {
     </section>
     <ConfirmAction action={action} busy={model.busy} cancel={() => setAction(null)} confirm={async () => {
       const { version, type } = action
-      const ok = type === 'delete-version' ? await model.deleteGrammarVersion(version.version_no)
-        : type === 'publish-version' ? await model.publishGrammarVersion(version.version_no)
-          : await model.archiveGrammarVersion(version.version_no)
-      if (ok) setAction(null)
+      await (type === 'delete-version' ? model.deleteGrammarVersion(version.version_no)
+        : type === 'publish-version' ? model.publishGrammarVersion(version.version_no)
+          : model.archiveGrammarVersion(version.version_no))
+      setAction(null)
     }} />
   </>
 }
@@ -159,7 +189,7 @@ function GrammarVersionForm({ point, version, busy, save }) {
     setExercises((current) => current.map((exercise, index) => {
       if (index !== exerciseIndex) return exercise
       return { ...exercise, options: exercise.options.map((option, position) => ({
-        ...option, [field]: field === 'is_correct' ? position === optionIndex : value,
+        ...option, [field]: field === 'is_correct' ? position === optionIndex : position === optionIndex ? value : option[field],
       })) }
     }))
   }
@@ -201,15 +231,17 @@ function GrammarVersionForm({ point, version, busy, save }) {
         <TextField label="Yêu cầu" lang="ja" value={exercise.prompt ?? ''} onChange={(event) => changeExercise(index, 'prompt', event.target.value)} required />
         <TextField label="Giải thích đáp án" value={exercise.explanation ?? ''} onChange={(event) => changeExercise(index, 'explanation', event.target.value)} />
         <p>Nhập đúng bốn lựa chọn và chọn một đáp án đúng.</p>
-        {Array.from({ length: 4 }, (_, optionIndex) => {
-          const option = exercise.options?.[optionIndex] ?? { content: '', is_correct: optionIndex === 0 }
-          return <div className={styles.row} key={optionIndex}>
-            <TextField label={'Lựa chọn ' + (optionIndex + 1)} lang="ja" value={option.content ?? ''}
-              onChange={(event) => changeOption(index, optionIndex, 'content', event.target.value)} required maxLength={500} />
-            <label className={styles.radio}><input type="radio" name={'correct-' + index} checked={Boolean(option.is_correct)}
-              onChange={() => changeOption(index, optionIndex, 'is_correct', true)} />Đáp án đúng</label>
-          </div>
-        })}
+        <div className={styles.optionGrid}>
+          {Array.from({ length: 4 }, (_, optionIndex) => {
+            const option = exercise.options?.[optionIndex] ?? { content: '', is_correct: optionIndex === 0 }
+            return <div className={styles.optionRow} key={optionIndex}>
+              <TextField label={'Lựa chọn ' + (optionIndex + 1)} lang="ja" value={option.content ?? ''}
+                onChange={(event) => changeOption(index, optionIndex, 'content', event.target.value)} required maxLength={500} />
+              <label className={styles.radio}><input type="radio" name={'correct-' + index} checked={Boolean(option.is_correct)}
+                onChange={() => changeOption(index, optionIndex, 'is_correct', true)} />Đáp án đúng</label>
+            </div>
+          })}
+        </div>
         <Button type="button" variant="text" onClick={() => setExercises((current) => current.filter((_, position) => position !== index))}>Bỏ bài tập</Button>
       </fieldset>)}
       <Button type="button" variant="secondary" onClick={() => setExercises((current) => [...current, {
@@ -412,9 +444,9 @@ function ExamEditor({ model }) {
     </section>
     <ConfirmAction action={action} busy={model.busy} cancel={() => setAction(null)} confirm={async () => {
       const { exam: target, type } = action
-      const ok = type === 'delete-exam' ? await model.deleteExamDraft(target.id)
-        : type === 'publish-exam' ? await model.publishExam(target.id) : await model.archiveExam(target.id)
-      if (ok) setAction(null)
+      await (type === 'delete-exam' ? model.deleteExamDraft(target.id)
+        : type === 'publish-exam' ? model.publishExam(target.id) : model.archiveExam(target.id))
+      setAction(null)
     }} />
   </>
 }
