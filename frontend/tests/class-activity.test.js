@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { gradebookHref } from '../src/features/classes/model/classView.js'
 import * as api from '../src/features/classes/api/classActivityApi.js'
 import { reportColumns, reportKeys, reportTitles, reportValue } from '../src/features/classes/model/useClassActivity.js'
 
@@ -50,4 +51,10 @@ test('Personal results use the current session and propagate cancellation', asyn
     return Response.json({ items: [] })
   })
   assert.deepEqual(await api.submissionReceipt('9', signal), { items: [] })
+})
+
+test('Teacher links open the gradebook for the selected class and assignment without rounding IDs', () => {
+  const href = (flow, screen) => '/teacher/' + flow + '/' + screen
+  const url = gradebookHref(href, { class_id: '9007199254740993', id: '9007199254740995' })
+  assert.equal(url, '/teacher/classes/gradebook?class=9007199254740993&assignment=9007199254740995')
 })

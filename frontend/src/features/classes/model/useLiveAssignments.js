@@ -82,7 +82,6 @@ export function useAssignmentContent() {
       if (filters.type === 'EXAM') return [item]
       return current.length < 100 ? [...current, item] : current
     }),
-    clear: () => setSelected([]),
   }
 }
 
@@ -142,7 +141,7 @@ export function useAssignmentMutations(onChange) {
   }
 
   return {
-    feedback, create, edit,
+    feedback, create, edit, clearFeedback: () => setFeedback(idle),
     close: (assignment, after) => run(() => closeAssignment(assignment.class_id, assignment.id), 'Đã đóng bài giao.', after),
   }
 }

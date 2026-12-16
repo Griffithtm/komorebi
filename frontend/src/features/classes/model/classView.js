@@ -43,3 +43,7 @@ export function assignmentStatusLabel(item, assignment, student) {
   if (assignment.status === 'CLOSED') return 'Bỏ lỡ'
   return result?.startedAt ? 'Đang làm' : 'Chưa làm'
 }
+
+export function gradebookHref(href, assignment) {
+  return href('classes', 'gradebook') + '?' + new URLSearchParams({ class: assignment.class_id, assignment: assignment.id })
+}

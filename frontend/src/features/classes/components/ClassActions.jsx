@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Dialog, TextField } from '../../../shared/ui/index.js'
 import { formatDeadline } from '../model/classView.js'
 import { useActivity, useClassChange } from '../model/useClassActivity.js'
+import { ClassIcon } from './ClassIcon.jsx'
 import { ReportBody } from './ClassReport.jsx'
 import styles from '../pages/ClassesFlowPage.module.css'
 
@@ -57,7 +58,7 @@ function ReminderPreview({ assignment, close }) {
 export function ReminderButton({ assignment }) {
   const [open, setOpen] = useState(false)
   return <>
-    <Button variant="secondary" onClick={() => setOpen(true)}>Xem và nhắc hạn</Button>
+    <Button variant="secondary" onClick={() => setOpen(true)}><ClassIcon name="bell" size={16} />Xem và nhắc hạn</Button>
     {open && <ReminderPreview assignment={assignment} close={() => setOpen(false)} />}
   </>
 }
@@ -76,9 +77,9 @@ export function GroupAction({ classroom, assignments, assignment, entries, refre
     setOpen(false)
     refresh(count)
   })
-  if (!choices.length) return extending ? null : <p className={styles.muted}>Chưa có bài đã nộp cần nhận xét nhóm.</p>
+  if (!choices.length) return null
   return <>
-    <Button variant="secondary" onClick={() => { action.clear(); setOpen(true) }}>{title}</Button>
+    <Button variant="secondary" onClick={() => { action.clear(); setOpen(true) }}><ClassIcon name={extending ? 'calendar' : 'edit'} size={16} />{title}</Button>
     {open && <Dialog open title={title} onClose={() => setOpen(false)}
       description={extending ? 'Hạn mới phải sau tất cả hạn cũ đã chọn. Nếu có bài không hợp lệ, cả nhóm giữ nguyên.'
         : 'Chỉ hiển thị học viên đã nộp và chưa có nhận xét. Mỗi người chỉ thấy nhận xét của mình.'}>
