@@ -12,6 +12,7 @@ import { PublishedGrammarPage } from './PublishedGrammarPage.jsx'
 import { StudyProgressPage } from './StudyProgressPage.jsx'
 import { KanaQuizPage } from './KanaQuizPage.jsx'
 import { PronunciationPage } from './PronunciationPage.jsx'
+import { KanaGamePage } from './KanaGamePage.jsx'
 import { MouseWritingPage } from './MouseWritingPage.jsx'
 import styles from '../Practice.module.css'
 
@@ -180,7 +181,7 @@ function ConfiguredPractice(props) {
 
 function PracticeContent(props) {
   if (props.screen === 'pronunciation') return <PronunciationPage href={props.href} />
-  if (props.screen === 'game' && !props.assignment) return <KanaQuizPage key="kana-game" href={props.href} settings={props.settings} game />
+  if (props.screen === 'game' && !props.assignment) return <KanaGamePage {...props} />
   if (props.screen === 'writing' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
     return <MouseWritingPage {...props} />
   }

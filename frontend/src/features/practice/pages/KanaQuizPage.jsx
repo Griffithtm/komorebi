@@ -18,7 +18,7 @@ function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, ga
         {vocabulary ? <Select name="level" label="Cấp JLPT" defaultValue={level}><option>N5</option><option>N4</option></Select>
           : <Select name="script" label="Bảng chữ" defaultValue={script ?? 'HIRAGANA'}><option value="HIRAGANA">Hiragana</option><option value="KATAKANA">Katakana</option></Select>}
         {game ? <input type="hidden" name="mode" value="READ" /> : <Select name="mode" label="Kiểu câu" defaultValue={mode}>{vocabulary
-          ? vocabularyModes.map(([id, label]) => <option value={id} key={id}>{label}</option>)
+          ? vocabularyModes.filter(([id]) => ['KANJI_MEANING', 'WORD_READING'].includes(mode) === ['KANJI_MEANING', 'WORD_READING'].includes(id)).map(([id, label]) => <option value={id} key={id}>{label}</option>)
           : <><option value="READ">Xem Kana, chọn romaji</option><option value="LISTEN">Nghe, chọn Kana</option></>}</Select>}
       </div>
       <fieldset className={styles.choiceGroup}>
@@ -29,7 +29,7 @@ function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, ga
       </fieldset>
       <div><Button disabled={model.pending} type="submit">{game ? 'Chơi 5 câu Kana' : 'Bắt đầu quiz'}</Button></div>
     </form>
-    <a className={styles.secondaryLink} href={vocabulary ? href('practice', 'game') : href('practice', 'quiz') + '?type=vocabulary'}>
+    <a className={styles.secondaryLink} href={vocabulary ? href('practice', 'quiz') + '?type=kana' : href('practice', 'quiz') + '?type=vocabulary'}>
       {vocabulary ? 'Mở quiz Kana' : 'Mở quiz kanji và từ vựng'}</a>
   </section>
 }
@@ -86,6 +86,11 @@ export function KanaQuizPage({ href, settings, game = false }) {
       <h1>{game ? 'Trò chơi Kana · 5 câu' : model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
       {!model.questions && <p className={styles.muted}>{game ? 'Vòng nhanh cố định 5 câu nhận diện Kana, dùng chung cách chấm và XP của quiz.' : 'Mỗi câu có một đáp án đúng. Chọn bảng chữ hoặc nội dung bạn muốn ôn.'}</p>}
     </header>
+    {!game && !model.questions && <nav className={styles.row} aria-label="Nội dung quiz">
+      <a href={href('practice', 'quiz') + '?type=kana'} aria-current={!vocabulary ? 'page' : undefined}>Kana · 2 kiểu câu</a>
+      <a href={href('practice', 'quiz') + '?type=vocabulary&mode=KANJI_MEANING'} aria-current={vocabulary && ['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Kanji · 2 kiểu câu</a>
+      <a href={href('practice', 'quiz') + '?type=vocabulary&mode=WORD_MEANING'} aria-current={vocabulary && !['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Từ vựng · 3 kiểu câu</a>
+    </nav>}
     <QuizError error={model.error} model={model} href={href} />
     {[401, 403].includes(model.error?.status) ? null : model.question && ![400, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} /> :
       model.questions && ![400, 401, 403, 409].includes(model.error?.status) ? <section className={styles.panel}>
