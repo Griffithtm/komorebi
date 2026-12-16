@@ -12,6 +12,7 @@ using Komorebi.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.FileProviders;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,12 +29,24 @@ builder.Services.AddPublicKana(connectionString);
 builder.Services.AddAccountSession(connectionString, builder.Environment.IsDevelopment());
 builder.Services.AddRateLimiter(options =>
 {
-    options.OnRejected = (context, _) => new ValueTask(ApiError.WriteAsync(context.HttpContext, 429,
-        "PASSWORD_RESET_RATE_LIMITED", "Đã gửi quá nhiều yêu cầu. Hãy thử lại sau một phút."));
+    options.OnRejected = (context, _) =>
+    {
+        var path = context.HttpContext.Request.Path;
+        var isLogin = path.StartsWithSegments("/api/v1/auth/session") || path.StartsWithSegments("/api/v1/auth/login");
+        return new ValueTask(ApiError.WriteAsync(context.HttpContext, 429,
+            isLogin ? "RATE_LIMITED" : "PASSWORD_RESET_RATE_LIMITED",
+            "Đã gửi quá nhiều yêu cầu. Hãy thử lại sau một phút."));
+    };
     options.AddPolicy("PasswordReset", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1),
+        }));
+    options.AddPolicy("Login", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
             Window = TimeSpan.FromMinutes(1),
         }));
 });
@@ -72,9 +85,18 @@ app.Use(async (context, next) =>
     }
     await next(context);
 });
+var avatarRoot = Path.GetFullPath(AccountSession.AvatarRoot(app.Configuration));
+Directory.CreateDirectory(avatarRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(avatarRoot),
+    RequestPath = "/avatars",
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;

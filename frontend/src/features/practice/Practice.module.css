@@ -109,3 +109,38 @@
   .dashboardGrid { grid-template-columns: minmax(0, 1fr); }
   .dashboardReview { padding: var(--space-6); }
 }
+.grammarPage .panel {
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.grammarPage .headerActions {
+  align-items: center;
+  padding-block-end: var(--space-3);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.grammarPage .panel h3 {
+  font: var(--text-section);
+  margin-block: 0 var(--space-2);
+}
+
+.grammarPage .answer {
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.grammarPage .answer label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-minimum);
+}
+
+@media (max-width: 767px) {
+  .grammarPage .panel, .grammarPage .answer {
+    padding: var(--space-3);
+  }
+}

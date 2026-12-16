@@ -1,34 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  decideTeacherApplication, getOwnTeacherApplication, getTeacherApplicationForReview,
-  listTeacherApplicationsForReview, submitTeacherApplication, withdrawTeacherApplication,
+  changeTeacherStatus, decideTeacherApplication, getOwnTeacherApplication, getTeacherApplicationForReview,
+  listManagedTeachers, listTeacherApplicationsForReview, submitTeacherApplication, withdrawTeacherApplication,
 } from '../api/teacherApplicationsApi.js'
 
 const idle = { busy: false, error: null, notice: '' }
 
-function useApplicationQuery(load, id) {
+function useApplicationQuery(load, argKey, argValue) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
   useEffect(() => {
-    if (id === '') return undefined
+    if (argKey === '') return undefined
     const controller = new AbortController()
-    load(id, controller.signal)
+    load(argValue, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setResult({ id, revision, data, error: null })
+        if (!controller.signal.aborted) setResult({ argKey, revision, data, error: null })
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setResult({ id, revision, data: null, error })
+        if (!controller.signal.aborted) setResult({ argKey, revision, data: null, error })
       })
     return () => controller.abort()
-  }, [load, id, revision])
+  }, [load, argKey, revision])
 
-  const available = result?.id === id && result?.revision === revision
+  const available = result?.argKey === argKey && result?.revision === revision
   return {
     loading: !available,
     data: available ? result.data : null,
     error: available ? result.error : null,
     refresh: () => setRevision((value) => value + 1),
-    replace: (data) => setResult({ id, revision, data, error: null }),
+    replace: (data) => setResult({ argKey, revision, data, error: null }),
   }
 }
 
@@ -50,11 +50,14 @@ function useApplicationMutation() {
     }
   }
 
-  return { mutation, run }
+  return {
+    mutation, run,
+    clear: () => { if (!pending.current) setMutation(idle) },
+  }
 }
 
 export function useOwnTeacherApplication() {
-  const own = useApplicationQuery(getOwnTeacherApplication, null)
+  const own = useApplicationQuery(getOwnTeacherApplication, 'own', null)
   const { mutation, run } = useApplicationMutation()
 
   function submit(event) {
@@ -78,8 +81,12 @@ export function useOwnTeacherApplication() {
 
 export function useTeacherApplicationReview() {
   const [id, select] = useState('')
-  const pending = useApplicationQuery(listTeacherApplicationsForReview, null)
-  const detail = useApplicationQuery(getTeacherApplicationForReview, id)
+  const [statusFilter, setStatusFilter] = useState('PENDING')
+  const [query, setQuery] = useState('')
+  const [decisionValue, setDecisionValue] = useState('')
+  const filterKey = `${statusFilter}::${query}`
+  const pending = useApplicationQuery(listTeacherApplicationsForReview, filterKey, { status: statusFilter, q: query })
+  const detail = useApplicationQuery(getTeacherApplicationForReview, id, id)
   const { mutation, run } = useApplicationMutation()
 
   function decide(event) {
@@ -87,11 +94,44 @@ export function useTeacherApplicationReview() {
     const fields = new FormData(event.currentTarget)
     const decision = String(fields.get('decision') ?? '')
     const reason = String(fields.get('reason') ?? '').trim() || null
+    if (decision === 'REJECTED' && !reason) return undefined
     return run(() => decideTeacherApplication(id, decision, reason), () => {
       select('')
+      setDecisionValue('')
       pending.refresh()
     }, decision === 'APPROVED' ? 'Đã duyệt đơn và cấp quyền giáo viên.' : 'Đã từ chối đơn.')
   }
 
-  return { id, select, pending, detail, mutation, decide }
+  return {
+    id, select, statusFilter, setStatusFilter, query, setQuery,
+    decisionValue, setDecisionValue, pending, detail, mutation, decide,
+  }
+}
+
+export function useTeacherManagement() {
+  const [selectedId, setSelectedId] = useState('')
+  const list = useApplicationQuery(listManagedTeachers, null)
+  const { mutation, run, clear } = useApplicationMutation()
+  const selected = list.data?.find((teacher) => teacher.id === selectedId)
+
+  function select(id) {
+    clear()
+    setSelectedId(id)
+  }
+
+  function change(event) {
+    event.preventDefault()
+    if (!selected) return
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim() || null
+    const suspend = selected.status === 'APPROVED'
+    return run(() => changeTeacherStatus(selected.id, suspend ? 'SUSPEND' : 'RESTORE', reason), (updated) => {
+      list.replace(list.data.map((teacher) => teacher.id !== selectedId ? teacher : {
+        ...teacher, status: updated.status, decided_at: updated.decided_at, decision_reason: updated.decision_reason,
+      }))
+      setSelectedId('')
+    }, suspend ? 'Đã tạm ngưng giáo viên và lưu trữ các lớp đang hoạt động.'
+      : 'Đã khôi phục quyền giáo viên. Các lớp vẫn ở trạng thái lưu trữ.')
+  }
+
+  return { list, mutation, selected, select, change }
 }

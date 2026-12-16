@@ -11,6 +11,8 @@ public static class CurriculumRegistration
         services.AddScoped<IExamAttempts>(_ => new PostgresExamAttempts(connectionString));
         services.AddScoped<IContentModeration>(_ => new PostgresContentModeration(connectionString));
         services.AddScoped<IGrammarExercises>(_ => new PostgresGrammarExercises(connectionString));
+        services.AddScoped<IGrammarAuthoring>(_ => new PostgresGrammarAuthoring(connectionString));
+        services.AddScoped<IBankAuthoring>(_ => new PostgresBankAuthoring(connectionString));
         return services;
     }
 }

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Dialog } from '../../../shared/ui/index.js'
 import { useClassMembers } from '../model/useClassMembers.js'
+import { ToggleReport } from '../components/ClassReport.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 export function ClassMembersPanel({ classId, href, onMemberCountChange }) {
@@ -29,6 +30,7 @@ export function ClassMembersPanel({ classId, href, onMemberCountChange }) {
       <AsyncState state="empty" title="Lớp chưa có học viên" description="Gửi mã tham gia cho học viên để họ vào lớp." />}
     {!denied && model.items.map((member) => <article className={styles.entry} key={member.learner_id}>
       <h3>{member.full_name}</h3>
+      <ToggleReport report="memberResults" firstId={classId} secondId={member.learner_id} />
       <div className={styles.actions}>
         <Badge>{member.status === 'ACTIVE' ? 'Đang học' : 'Đã rời lớp'}</Badge>
         {member.is_blocked && <Badge>Đang chặn</Badge>}

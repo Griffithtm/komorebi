@@ -1,7 +1,7 @@
 import { roles } from './roles.js'
 
 const accountGuest = [['Đăng nhập', 'account', 'login'], ['Đăng ký', 'account', 'register'], ['Quên mật khẩu', 'account', 'recover']]
-const accountUser = [['Hồ sơ', 'account', 'profile'], ['Đổi mật khẩu', 'account', 'change-password'], ['Thông báo', 'account', 'notifications'], ['Góp ý', 'account', 'feedback']]
+const accountUser = [['Hồ sơ', 'account', 'profile'], ['Đổi mật khẩu', 'account', 'change-password'], ['Thông báo', 'account', 'notifications']]
 const study = [
   ['Bảng kana', 'practice', 'kana'], ['Luyện viết', 'practice', 'writing'], ['Quiz', 'practice', 'quiz'],
   ['Ôn hôm nay', 'practice', 'review'], ['Ngữ pháp', 'practice', 'grammar'], ['Tiến độ', 'practice', 'progress'],
@@ -36,12 +36,12 @@ export const portalNavigation = {
     group('Tài khoản', accountUser),
   ],
   'content-manager': [
-    group('Biên tập', [['Mục từ', 'dictionary', 'editor'], ['Nhập dữ liệu', 'dictionary', 'import'], resources[1], ['Tài nguyên', 'dictionary', 'resources'], ['Báo lỗi từ điển', 'dictionary', 'reports']]),
+    group('Biên tập', [['Tổng quan', 'dictionary', 'dashboard'], ['Mục từ', 'dictionary', 'editor'], ['Nhập dữ liệu', 'dictionary', 'import'], resources[1], ['Tài nguyên', 'dictionary', 'resources'], ['Báo lỗi từ điển', 'dictionary', 'reports']]),
     group('Ngữ pháp và đề', [['Soạn ngữ pháp', 'exams', 'grammar-editor'], ['Ngân hàng câu hỏi', 'exams', 'question-bank'], ['Bộ đề', 'exams', 'exam-editor']]),
-    group('Tài khoản', [...accountUser, ['Hộp thư góp ý', 'account', 'feedback-inbox']]),
+    group('Tài khoản', accountUser),
   ],
   admin: [
-    group('Quản trị', [['Dashboard và tài khoản', 'account', 'admin'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
+    group('Quản trị', [['Dashboard quản trị', 'account', 'dashboard'], ['Quản lý tài khoản', 'account', 'admin'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
     group('Nội dung', [['Hậu kiểm', 'exams', 'moderation'], ['Báo lỗi nội dung', 'dictionary', 'reports']]),
     group('Tài khoản', accountUser),
   ],

@@ -43,3 +43,15 @@ export function assignmentStatusLabel(item, assignment, student) {
   if (assignment.status === 'CLOSED') return 'Bỏ lỡ'
   return result?.startedAt ? 'Đang làm' : 'Chưa làm'
 }
+
+export function assignmentItemHref(href, assignment, item) {
+  if (!href || assignment.status !== 'OPEN' ||
+    !['NOT_STARTED', 'IN_PROGRESS'].includes(assignment.submission_status)) return null
+  if (assignment.type === 'GRAMMAR_SET') {
+    return href('practice', 'grammar') + '?' + new URLSearchParams({ item: item.id, level: item.level })
+  }
+  if (['KANA_SET', 'KANJI_SET'].includes(assignment.type)) {
+    return href('practice', 'writing') + '?' + new URLSearchParams({ item_id: item.id })
+  }
+  return null
+}

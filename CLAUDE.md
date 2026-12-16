@@ -6,7 +6,7 @@
 ## Dự án
 
 Komorebi: ứng dụng web học tiếng Nhật JLPT N5 (Must) và N4 (Should) cho người Việt. Môn SWP391, nhóm G6, 5 người, mỗi người một luồng nghiệp vụ.
-Vai trò: Learner, Teacher, Content Manager, Admin; Guest chỉ xem. Không thanh toán. Không xác minh email. Nội dung duyệt theo hậu kiểm.
+Vai trò: Learner, Teacher, Content Manager, Admin; Guest chỉ xem. Không thanh toán. Xác minh email bằng OTP 6 số khi đăng ký (Google tự động xác minh). Nội dung duyệt theo hậu kiểm.
 Requirement: `docs/requirements/requirement-v1.3.md` (đã đóng băng; đổi phải tăng phiên bản).
 
 | Luồng | Nội dung | Người |
@@ -52,6 +52,10 @@ frontend/                         Khung React + Vite và trang mẫu UI
 
 ## Quyết định
 
+- 16/12/2026 · BF-02 và BF-05 dùng kết quả chấm Nhớ viết trên máy chủ để tự nộp bộ chữ theo BR-31. Bộ chữ và bộ ngữ pháp dùng chung bước xét trạng thái bài giao đang mở. Các script dựng database thủ công nằm ở tools/local-db, tách khỏi bộ migration PostgreSQL gốc.
+
+- 15/12/2026: BF-04 đăng đề FULL theo số câu cố định N5 21/22/24, N4 28/29/28 và thời gian Phụ lục A. Cấu trúc chi tiết ở `specs/010-bf04-curriculum/spec.md`.
+
 - 09/12/2026: PostgreSQL 16; cloud đề xuất Azure for Students.
 - 10/12/2026: Tên sản phẩm là **Komorebi**.
 - 10/12/2026: Bỏ Spring Boot, backend chuyển sang **C# ASP.NET Core**. Giữ nguyên CSDL. Migration giữ file SQL, đặt ở `db/migration/`; không dùng EF Core migrations.
@@ -65,6 +69,10 @@ frontend/                         Khung React + Vite và trang mẫu UI
 - 10/12/2026: Chạy migration bằng **Flyway CLI** (Docker image `flyway/flyway` hoặc gói zip cho Windows). Flyway giữ checksum, `flyway validate` báo lỗi khi ai sửa migration đã chạy (DATA-02).
 - 11/12/2026: Backend tách thành project Api, Application, Domain, Infrastructure và Tests trong `backend/Komorebi.sln`. React ở `frontend/` đảm nhiệm giao diện Web. Xem [trách nhiệm từng lớp](backend/README.md).
 - 11/12/2026: Các màn v1.3 đã nối dùng cookie phiên HttpOnly 15 phút. Backend đọc vai trò từ CSDL và yêu cầu header xác nhận nguồn cho thao tác ghi. Password dùng BCrypt.Net-Next. EF Core và Npgsql dùng schema hiện có.
+- 14/12/2026: Đề tự sinh của BF-05 chỉ thuộc bài giao đã tạo, dùng thời lượng đề rút gọn đã công bố cùng cấp. Khi gỡ một điểm ngữ pháp, BF-05 chốt bài đang mở nếu học viên đã đạt mọi điểm còn công bố và còn ít nhất một điểm như vậy.
+- 15/12/2026: BF-03 mở rộng lên 50 transaction, 9 màn, **không đổi CSDL** (spec `015-bf03-flow-extension`). Mỗi chức năng thêm nằm trên một bước của luồng; màn mới duy nhất là Tổng quan biên tập (FR-807). Codex viết code theo `codex-brief.md`, Claude Code kiểm lại sau mỗi task.
+
+- 15/12/2026 · BF-05 có [danh mục giao dịch](specs/010-bf05-classes/transactions.md) và [OpenAPI mở rộng](docs/api/bf05-class-activity.openapi.yaml) để nhóm review. Giáo viên nhắc trong ứng dụng bằng INotificationWriter, nhận xét và gia hạn theo nhóm trong giao dịch nguyên tử. Chỉ đọc schema hiện có để lập báo cáo. Requirement v1.3 và migration giữ nguyên.
 
 ## Việc còn treo
 

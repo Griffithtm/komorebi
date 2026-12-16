@@ -1,6 +1,7 @@
 import { AsyncState, Button } from '../../../shared/ui/index.js'
 import { useAssignmentList } from '../model/useLiveAssignments.js'
 import { useLiveClassrooms } from '../model/useLiveClassrooms.js'
+import { ToggleReport } from '../components/ClassReport.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 export function TeacherDashboardPage({ href }) {
@@ -14,8 +15,9 @@ export function TeacherDashboardPage({ href }) {
     action={<Button onClick={reload}>Thử lại</Button>} />
 
   const roster = href('classes', 'roster')
+  const profile = <a className={styles.link} href={href('classes', 'application', 'learner')}>Hồ sơ và quyền hiển thị</a>
   if (!items.length) return <AsyncState state="empty" title="Bạn chưa tạo lớp nào"
-    action={<a className={styles.link} href={roster}>Tạo lớp</a>} />
+    action={<div className={styles.actions}><a className={styles.link} href={roster}>Tạo lớp</a>{profile}</div>} />
 
   const openClasses = items.filter(({ status }) => status === 'ACTIVE')
   const openAssignments = assignments.items.filter(({ status }) => status === 'OPEN')
@@ -34,8 +36,10 @@ export function TeacherDashboardPage({ href }) {
     {assignments.error && <AsyncState state="error" title="Không tải được tổng quan bài giao"
       action={<Button variant="secondary" onClick={assignments.retry}>Thử lại</Button>} />}
     <div className={styles.actions}>
+      {profile}
       <a className={styles.link} href={roster}>Lớp và thành viên</a>
       <a className={styles.link} href={href('classes', 'assignments')}>Bài giao</a>
     </div>
+    <ToggleReport report="compareClasses" />
   </section>
 }

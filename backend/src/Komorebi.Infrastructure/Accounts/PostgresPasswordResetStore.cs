@@ -43,7 +43,7 @@ public sealed class PostgresPasswordResetStore(NpgsqlDataSource dataSource) : IP
         {
             await using var reset = new NpgsqlCommand("""
                 UPDATE public.user_account SET password_hash=@password, email_verified=true,
-                  must_change_password=false,
+                  must_change_password=false, failed_login_count=0, locked_until=NULL,
                   reset_otp_hash=NULL, reset_otp_expires_at=NULL, reset_otp_failed_count=0
                 WHERE user_id=@id
                 """, db, tx);

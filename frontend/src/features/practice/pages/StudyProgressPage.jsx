@@ -17,7 +17,7 @@ function quizHref(href, item) {
 }
 
 function Summary({ data, href }) {
-  const levelScopes = data.scopes.filter(({ scope_type }) => (scope_type === 'LEVEL' || scope_type === 'KANA_TABLE'))
+  const progressScopes = data.scopes.filter(({ scope_type }) => (scope_type === 'LEVEL' || scope_type === 'KANA_TABLE'))
   const context = useDashboardContext()
   return <div className={styles.grid}>
     <section className={styles.panel}>
@@ -37,8 +37,8 @@ function Summary({ data, href }) {
     <section className={styles.panel}>
       <h2>Mức thuộc theo bảng chữ và cấp</h2>
       <p className={styles.muted}>Đã thuộc là mức 4–5. Mức 1–3 và lượt Tô chưa tăng phần trăm; đạt trước hạn ôn giữ nguyên mức. Phần trăm = số mục mức 4–5 / tổng số mục, làm tròn xuống. Hiragana và Katakana tính riêng từng bảng (không tính COMBO). Cấp N5/N4 tính Kanji và từ vựng, không tính Kana/ngữ pháp.</p>
-      {levelScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu cấp học.</p>}
-      {levelScopes.map((scope) => {
+      {progressScopes.length === 0 && <p className={styles.muted}>Chưa có dữ liệu mức thuộc.</p>}
+      {progressScopes.map((scope) => {
         const label = scopeName[scope.scope_key] ?? scope.scope_key
         return <div className={styles.stackSmall} key={scope.scope_type + scope.scope_key}>
           <span>{label} · {scope.percent}% ({scope.mastered_count}/{scope.item_count})</span>
@@ -168,6 +168,7 @@ export function LearnerDashboardPage({ href }) {
             {levels.length === 0 && <p>Chưa có dữ liệu tiến độ cho cấp đang học.</p>}
             <a href={href('account', 'profile')}>Cài đặt cấp học</a>
           </>}
+          <ButtonLink href={href('practice', 'kana')}>Mở bảng Kana</ButtonLink>
         </section>
         <section className={styles.panel + ' ' + styles.dashboardCard}>
           <h2>Chủ đề đang học</h2>

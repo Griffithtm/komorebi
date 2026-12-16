@@ -8,6 +8,12 @@ import styles from './Dictionary.module.css'
 
 const sourceNames = { TATOEBA: 'Tatoeba', SELF: 'Tự soạn', AI_ASSISTED: 'AI hỗ trợ' }
 
+// Mức thuộc từ API: 1–5 (thuộc khi ≥ 4), 0 = chưa học, null = Guest hoặc nhân viên (không hiện).
+export function MasteryBadge({ level }) {
+  if (level === null || level === undefined) return null
+  return <Badge tone={level >= 4 ? 'success' : 'neutral'}>{level === 0 ? 'Chưa học' : `Mức thuộc ${level}/5`}</Badge>
+}
+
 function JapaneseText({ text }) {
   const parts = text.split(/\{([^{}|]+)\|([^{}|]+)\}/u)
   return (
@@ -96,6 +102,18 @@ function WordAudio({ entry }) {
   )
 }
 
+// FR-204: mở chi tiết từng chữ theo đúng thứ tự đầu tiên trong từ.
+function KanjiParts({ parts, selectEntry }) {
+  return <section>
+    <h3>Kanji trong từ này</h3>
+    {parts.length ? <ul className={styles.list}>{parts.map((part) => <li key={part.id}>
+      <button type="button" className={styles.linkButton} onClick={() => selectEntry(part.id)}>
+        <span lang="ja">{part.text}</span> · {part.level}{part.meaning_vi && ' · ' + part.meaning_vi}
+      </button>
+    </li>)}</ul> : <p>Chưa có kanji tương ứng trong từ điển.</p>}
+  </section>
+}
+
 function DictionaryDetail({ entry, role, href, selectEntry }) {
   const item = entry.item
   const isKanji = item.kind === 'KANJI'
@@ -107,6 +125,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
       <div className={styles.row}>
         <Badge>{item.level}</Badge><Badge>{isKanji ? 'Kanji' : 'Từ vựng'}</Badge>
         {entry.topic && <Badge>{entry.topic.name}</Badge>}
+        <MasteryBadge level={item.mastery_level} />
         {item.meaning_vi && !item.meaning_vi_verified && <Badge tone="warning">Nghĩa chưa kiểm</Badge>}
       </div>
       <h2><span className={styles.glyph} lang="ja">{item.text}</span></h2>
@@ -135,6 +154,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         </>
       ) : (
         <>
+          <KanjiParts parts={entry.kanji_parts} selectEntry={selectEntry} />
           {entry.furigana && <p><JapaneseText text={entry.furigana} /></p>}
           {item.reading && <p>Cách đọc <span lang="ja">{item.reading}</span></p>}
           {entry.part_of_speech && <p>Từ loại {entry.part_of_speech}</p>}
@@ -157,7 +177,7 @@ function DictionaryDetail({ entry, role, href, selectEntry }) {
         {canPractice && <a href={href('practice', 'writing') + '?' + new URLSearchParams(isKanji ? { item_id: item.id } : { kind, item: item.text, level: item.level, preview: '1' })}>Luyện viết</a>}
         {canPractice && <a href={href('practice', 'quiz') + '?' + new URLSearchParams({ type: 'vocabulary',
           mode: isKanji ? 'KANJI_MEANING' : 'WORD_MEANING', item_id: item.id, level: item.level })}>Làm quiz</a>}
-        {canPractice && <a href={reportHref((flow, screen) => href(flow, screen, 'learner'), kind, item.id, item.text)}>Báo lỗi nội dung</a>}
+        {canPractice && <a href={reportHref(href, kind, item.id, item.text)}>Báo lỗi nội dung</a>}
       </div>
     </>
   )
@@ -169,7 +189,9 @@ export function PublicDictionaryDetail({ id, role, href, selectEntry }) {
     <article className={styles.panel} aria-label="Chi tiết mục từ">
       {request.state === 'idle' && <AsyncState state="empty" title="Chọn một mục từ để xem chi tiết" />}
       {request.state === 'loading' && <AsyncState state="loading" title="Đang tải mục từ…" />}
-      {request.state === 'error' && <AsyncState state="error" title={request.error.message} action={request.error.status !== 404 && <Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
+      {/* Guest mở chi tiết từ vựng nhận 401 (BR-11): mời đăng nhập thay vì cho thử lại mãi */}
+      {request.state === 'error' && request.error.status === 401 && <AsyncState state="forbidden" title="Đăng nhập để xem chi tiết từ vựng" action={<a href={href('account', 'login', 'guest')}>Đăng nhập</a>} />}
+      {request.state === 'error' && request.error.status !== 401 && <AsyncState state="error" title={request.error.message} action={request.error.status !== 404 && <Button variant="secondary" onClick={request.retry}>Thử lại</Button>} />}
       {request.state === 'ready' && <DictionaryDetail key={id} entry={request.data} role={role} href={href} selectEntry={selectEntry} />}
     </article>
   )

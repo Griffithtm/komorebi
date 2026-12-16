@@ -1,6 +1,9 @@
-import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
+import { useState } from 'react'
+import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
 import { applicationStatus, formatDeadline } from '../model/classView.js'
-import { useOwnTeacherApplication, useTeacherApplicationReview } from '../model/useTeacherApplications.js'
+import { useOwnTeacherApplication, useTeacherApplicationReview, useTeacherManagement } from '../model/useTeacherApplications.js'
+import { ClassReport, ToggleReport } from '../components/ClassReport.jsx'
+import { ProfileVisibility } from '../components/ClassActions.jsx'
 import styles from './ClassesFlowPage.module.css'
 
 function RequestError({ error, retry, href }) {
@@ -62,7 +65,7 @@ function MutationFeedback({ mutation }) {
 }
 
 export function OwnTeacherApplicationPage({ href }) {
-  const { data: latest, loading, error, refresh, submit, withdraw, mutation } = useOwnTeacherApplication()
+  const { data: latest, loading, error, refresh, replace, submit, withdraw, mutation } = useOwnTeacherApplication()
   if (loading) return <AsyncState state="loading" title="Đang tải đơn giáo viên…" />
   if (error) return <RequestError error={error} retry={refresh} href={href} />
   const canSubmit = !latest || latest.status === 'REJECTED' || latest.status === 'WITHDRAWN'
@@ -77,27 +80,51 @@ export function OwnTeacherApplicationPage({ href }) {
       </div>}
       {latest.status === 'APPROVED' && <a className={styles.link} href={href('classes', 'dashboard', 'teacher')}>Đến trang giảng dạy</a>}
     </section>}
+    {latest?.status === 'APPROVED' && <ProfileVisibility application={latest} update={replace} />}
+    {latest && <ToggleReport key={latest.id + latest.status} report="applicationHistory" />}
     {canSubmit && <ApplicationForm key={latest?.id} previous={latest} submit={submit} busy={mutation.busy} />}
   </>
 }
 
 export function TeacherApplicationReviewPage({ href }) {
-  const { id, select, pending, detail, mutation, decide } = useTeacherApplicationReview()
+  const {
+    id, select, statusFilter, setStatusFilter, query, setQuery,
+    decisionValue, setDecisionValue, pending, detail, mutation, decide,
+  } = useTeacherApplicationReview()
   const selected = detail.data
 
   return <div className={styles.stack}>
     <header className={styles.header}><h1>Xét đơn giáo viên</h1></header>
     <MutationFeedback mutation={mutation} />
+    <section className={styles.panel} aria-label="Bộ lọc đơn giáo viên">
+      <div className={styles.actions}>
+        <Select label="Trạng thái đơn" value={statusFilter}
+          onChange={(event) => { setStatusFilter(event.currentTarget.value); select('') }}>
+          <option value="PENDING">Đang chờ (PENDING)</option>
+          <option value="APPROVED">Đã duyệt (APPROVED)</option>
+          <option value="REJECTED">Từ chối (REJECTED)</option>
+          <option value="SUSPENDED">Tạm ngưng (SUSPENDED)</option>
+          <option value="WITHDRAWN">Đã rút (WITHDRAWN)</option>
+          <option value="ALL">Tất cả trạng thái</option>
+        </Select>
+        <TextField label="Tìm theo tên, chuyên môn hoặc khu vực" value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)} maxLength={100} />
+      </div>
+    </section>
+
     {pending.loading && <AsyncState state="loading" title="Đang tải danh sách đơn…" />}
     {pending.error && <RequestError error={pending.error} retry={pending.refresh} href={href} />}
-    {pending.data?.length === 0 && <AsyncState state="empty" title="Không có đơn chờ xét" />}
+    {pending.data?.length === 0 && <AsyncState state="empty" title="Không có đơn giáo viên khớp bộ lọc." />}
     {pending.data?.length > 0 && <div className={styles.panels}>
       <section className={styles.panel}>
-        <h2>Đơn chờ xét</h2>
-        {pending.data.map(({ id: applicationId, full_name: name, submitted_at: submittedAt }) => (
+        <h2>Danh sách đơn ({pending.data.length})</h2>
+        {pending.data.map(({ id: applicationId, full_name: name, submitted_at: submittedAt, status }) => (
           <article key={applicationId} className={styles.entry}>
-            <Button variant="secondary" aria-pressed={id === applicationId} disabled={mutation.busy}
-              onClick={() => select(applicationId)}>{name}</Button>
+            <div className={styles.actions}>
+              <Button variant="secondary" aria-pressed={id === applicationId} disabled={mutation.busy}
+                onClick={() => { select(applicationId); setDecisionValue('') }}>{name}</Button>
+              <Badge>{applicationStatus[status] ?? status}</Badge>
+            </div>
             <p>{formatDeadline(submittedAt)}</p>
           </article>
         ))}
@@ -109,18 +136,79 @@ export function TeacherApplicationReviewPage({ href }) {
           <ApplicationDetails application={selected} />
           {selected.previous_rejection_reason && <p>Lý do từ chối lần trước: {selected.previous_rejection_reason}</p>}
           {selected.status === 'PENDING' && <form className={styles.form} onSubmit={decide} key={selected.id}>
-            <Select name="decision" label="Quyết định" defaultValue="" required>
+            <Select name="decision" label="Quyết định" value={decisionValue}
+              onChange={(event) => setDecisionValue(event.currentTarget.value)} required>
               <option value="" disabled>Chọn quyết định</option>
               <option value="APPROVED">Duyệt đơn</option>
               <option value="REJECTED">Từ chối</option>
             </Select>
-            <label className={styles.longField}>Lý do (bắt buộc khi từ chối)
-              <textarea name="reason" rows={4} maxLength={1000} />
+            <label className={styles.longField}>Lý do {decisionValue === 'REJECTED' ? '(bắt buộc khi từ chối)' : '(tùy chọn)'}
+              <textarea name="reason" rows={4} maxLength={1000} required={decisionValue === 'REJECTED'} />
             </label>
-            <Button type="submit" disabled={mutation.busy}>{mutation.busy ? 'Đang cập nhật…' : 'Xác nhận quyết định'}</Button>
+            <Button type="submit" variant={decisionValue === 'REJECTED' ? 'danger' : 'primary'} disabled={mutation.busy || !decisionValue}>
+              {mutation.busy ? 'Đang cập nhật…' : decisionValue === 'REJECTED' ? 'Từ chối đơn' : 'Duyệt đơn'}
+            </Button>
           </form>}
         </>}
       </section>}
     </div>}
   </div>
+}
+
+export function ManageTeachersPage({ href }) {
+  const { list, mutation, selected, select, change } = useTeacherManagement()
+  const [status, setStatus] = useState('')
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLocaleLowerCase('vi')
+
+  if (list.loading) return <AsyncState state="loading" title="Đang tải danh sách giáo viên…" />
+  if (list.error) return <RequestError error={list.error} retry={list.refresh} href={href} />
+  const teachers = list.data.filter((teacher) => (!status || teacher.status === status) &&
+    [teacher.full_name, teacher.region, teacher.specialty].some((value) => value.toLocaleLowerCase('vi').includes(needle)))
+  const suspend = selected?.status === 'APPROVED'
+  const action = suspend ? 'Tạm ngưng giáo viên' : 'Khôi phục giáo viên'
+
+  return <>
+    {!selected && <MutationFeedback mutation={mutation} />}
+    <div className={styles.filters}>
+      <TextField type="search" label="Tìm giáo viên" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <Select label="Trạng thái giáo viên" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <option value="">Tất cả</option>
+        <option value="APPROVED">Đang hoạt động</option>
+        <option value="SUSPENDED">Tạm ngưng</option>
+      </Select>
+    </div>
+    {teachers.length === 0 ? <AsyncState state="empty" title="Không có giáo viên phù hợp" /> : <div className={styles.browseGrid}>
+      {teachers.map((teacher) => <article key={teacher.id} className={styles.card}>
+        <Badge>{teacher.status === 'APPROVED' ? 'Đang hoạt động' : applicationStatus[teacher.status]}</Badge>
+        <h2>{teacher.full_name}</h2>
+        <p>{teacher.specialty} · {teacher.region}</p>
+        {teacher.decision_reason && <p>Lý do tạm ngưng: {teacher.decision_reason}</p>}
+        <Button type="button" variant="secondary" disabled={mutation.busy} onClick={() => select(teacher.id)}>
+          {teacher.status === 'APPROVED' ? 'Tạm ngưng giáo viên' : 'Khôi phục giáo viên'}
+        </Button>
+      </article>)}
+    </div>}
+    {selected && <Dialog open onClose={() => select('')} title={action}
+      description={suspend ? 'Hồ sơ công khai sẽ bị ẩn, lớp sẽ được lưu trữ và bài đang mở sẽ đóng.'
+        : 'Giáo viên sẽ lấy lại quyền giảng dạy. Giáo viên tự khôi phục từng lớp khi cần.'}>
+      <form className={styles.form} onSubmit={change}>
+        <p><strong>{selected.full_name}</strong></p>
+        {suspend && <ClassReport report="suspensionImpact" firstId={selected.id} />}
+        <MutationFeedback mutation={mutation} />
+        <label className={styles.longField}>{suspend ? 'Lý do tạm ngưng' : 'Lý do khôi phục (tùy chọn)'}
+          <textarea name="reason" rows={4} maxLength={1000} required={suspend} disabled={mutation.busy} />
+        </label>
+        <div className={styles.actions}>
+          <Button variant="secondary" disabled={mutation.busy} onClick={() => select('')}>Hủy</Button>
+          <Button type="submit" variant={suspend ? 'danger' : 'primary'} disabled={mutation.busy}>
+            {mutation.busy ? 'Đang cập nhật…' : action}
+          </Button>
+          {mutation.error?.status === 409 && <Button variant="text" onClick={() => { select(''); list.refresh() }}>
+            Tải lại danh sách
+          </Button>}
+        </div>
+      </form>
+    </Dialog>}
+  </>
 }

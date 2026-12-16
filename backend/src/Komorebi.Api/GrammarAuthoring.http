@@ -1,0 +1,176 @@
+@baseUrl = http://localhost:5182
+@session = replace-with-content-manager-session-cookie
+@grammarId = 1
+@versionNo = 1
+
+### List grammar points
+GET {{baseUrl}}/api/v1/content/grammar?level=N5&status=DRAFT
+Cookie: komorebi_session={{session}}
+
+### Create a grammar point and initial draft
+POST {{baseUrl}}/api/v1/content/grammar
+Content-Type: application/json
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+{
+  "point_code": "N5-GRAMMAR-EXAMPLE",
+  "title": "～は～です",
+  "level": "N5",
+  "lesson_no": 1,
+  "initial_version": {
+    "structure": "A は B です",
+    "explanation": "Dùng để giới thiệu hoặc khẳng định thông tin.",
+    "source": "SELF",
+    "source_note": null,
+    "examples": [
+      {
+        "sentence_ja": "私は学生です。",
+        "meaning_vi": "Tôi là học sinh.",
+        "source": "SELF",
+        "source_ref": null
+      }
+    ],
+    "exercises": [
+      {
+        "type": "SINGLE_CHOICE",
+        "prompt": "私は学生___。",
+        "explanation": null,
+        "options": [
+          { "content": "です", "is_correct": true },
+          { "content": "ます", "is_correct": false },
+          { "content": "でした", "is_correct": false },
+          { "content": "ません", "is_correct": false }
+        ]
+      },
+      {
+        "type": "SINGLE_CHOICE",
+        "prompt": "田中さん___先生です。",
+        "explanation": null,
+        "options": [
+          { "content": "は", "is_correct": true },
+          { "content": "を", "is_correct": false },
+          { "content": "に", "is_correct": false },
+          { "content": "で", "is_correct": false }
+        ]
+      }
+    ]
+  }
+}
+
+### Get a grammar point and all its versions
+GET {{baseUrl}}/api/v1/content/grammar/{{grammarId}}
+Cookie: komorebi_session={{session}}
+
+### Create the next draft version
+POST {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions
+Content-Type: application/json
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+{
+  "structure": "A は B です",
+  "explanation": "Dùng để giới thiệu hoặc khẳng định thông tin.",
+  "source": "SELF",
+  "source_note": null,
+  "examples": [
+    {
+      "sentence_ja": "私は学生です。",
+      "meaning_vi": "Tôi là học sinh.",
+      "source": "SELF",
+      "source_ref": null
+    }
+  ],
+  "exercises": [
+    {
+      "type": "SINGLE_CHOICE",
+      "prompt": "私は学生___。",
+      "explanation": null,
+      "options": [
+        { "content": "です", "is_correct": true },
+        { "content": "ます", "is_correct": false },
+        { "content": "でした", "is_correct": false },
+        { "content": "ません", "is_correct": false }
+      ]
+    },
+    {
+      "type": "SINGLE_CHOICE",
+      "prompt": "田中さん___先生です。",
+      "explanation": null,
+      "options": [
+        { "content": "は", "is_correct": true },
+        { "content": "を", "is_correct": false },
+        { "content": "に", "is_correct": false },
+        { "content": "で", "is_correct": false }
+      ]
+    }
+  ]
+}
+
+### Get one version
+GET {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions/{{versionNo}}
+Cookie: komorebi_session={{session}}
+
+### Update a draft version
+PUT {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions/{{versionNo}}
+Content-Type: application/json
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+{
+  "structure": "A は B です",
+  "explanation": "Dùng để giới thiệu hoặc khẳng định thông tin.",
+  "source": "SELF",
+  "source_note": null,
+  "examples": [
+    {
+      "sentence_ja": "私は学生です。",
+      "meaning_vi": "Tôi là học sinh.",
+      "source": "SELF",
+      "source_ref": null
+    }
+  ],
+  "exercises": [
+    {
+      "type": "SINGLE_CHOICE",
+      "prompt": "私は学生___。",
+      "explanation": null,
+      "options": [
+        { "content": "です", "is_correct": true },
+        { "content": "ます", "is_correct": false },
+        { "content": "でした", "is_correct": false },
+        { "content": "ません", "is_correct": false }
+      ]
+    },
+    {
+      "type": "SINGLE_CHOICE",
+      "prompt": "田中さん___先生です。",
+      "explanation": null,
+      "options": [
+        { "content": "は", "is_correct": true },
+        { "content": "を", "is_correct": false },
+        { "content": "に", "is_correct": false },
+        { "content": "で", "is_correct": false }
+      ]
+    }
+  ]
+}
+
+### Publish a complete draft version
+POST {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions/{{versionNo}}/publish
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+### Archive the published version
+POST {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions/{{versionNo}}/archive
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+### Delete a draft version
+DELETE {{baseUrl}}/api/v1/content/grammar/{{grammarId}}/versions/{{versionNo}}
+Cookie: komorebi_session={{session}}
+X-Komorebi-Request: 1
+
+### Missing grammar point returns 404
+GET {{baseUrl}}/api/v1/content/grammar/999999999999999999
+Cookie: komorebi_session={{session}}

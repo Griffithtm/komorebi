@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Komorebi.Application.Curriculum;
+using Komorebi.Infrastructure.Classes;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -66,6 +67,8 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
             if (change)
             {
                 await UpdateAsync(connection, transaction, target, id, action, actor, reason, cancellationToken);
+                if (kind == ModerationKind.Grammar && action == ModerationAction.Hide)
+                    await StudyAssignmentCompletion.ExcludeHiddenGrammarAsync(connection, transaction, id, cancellationToken);
                 await WriteAuditAsync(connection, transaction, target, id, action, actor, reason, cancellationToken);
                 if (action is ModerationAction.Hide or ModerationAction.Restore)
                     await WriteNotificationsAsync(connection, transaction, target, id, before.Author, action, cancellationToken);
@@ -109,6 +112,37 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
             return result;
         }, cancellationToken);
 
+    public Task<QuestionModerationDetail?> GetQuestionAsync(long id, CancellationToken cancellationToken) =>
+        UseConnectionAsync<QuestionModerationDetail?>(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+            var question = await ReadQuestionAsync(connection, transaction, id, cancellationToken);
+            if (question is null || question.Level is null) return null;
+            var exams = await AffectedExamsForQuestionAsync(connection, transaction, id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new QuestionModerationDetail(question, exams);
+        }, cancellationToken);
+
+    public Task<QuestionGroupModerationDetail?> GetQuestionGroupAsync(long id, CancellationToken cancellationToken) =>
+        UseConnectionAsync<QuestionGroupModerationDetail?>(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+            var group = await ReadQuestionGroupAsync(connection, transaction, id, cancellationToken);
+            if (group is null) return null;
+            var questions = await ReadQuestionsInGroupAsync(connection, transaction, id, cancellationToken);
+            var exams = await AffectedExamsForGroupAsync(connection, transaction, id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new QuestionGroupModerationDetail(group, questions, exams);
+        }, cancellationToken);
+
+    public Task<ModeratedItemResult?> ChangeQuestionAsync(
+        long id, bool hide, long actor, string? reason, CancellationToken cancellationToken) =>
+        ChangeTakeDownAsync("QUESTION", id, hide, actor, reason, false, cancellationToken);
+
+    public Task<ModeratedItemResult?> ChangeQuestionGroupAsync(
+        long id, bool hide, long actor, string? reason, CancellationToken cancellationToken) =>
+        ChangeTakeDownAsync("QUESTION_GROUP", id, hide, actor, reason, true, cancellationToken);
+
     private static async Task<IReadOnlyList<ModerationQuestion>> QuestionsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, ModerationKind kind, long id, CancellationToken cancellationToken)
     {
@@ -123,9 +157,11 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
                 """
             : "q.grammar_version_id = @id ORDER BY q.sort_order, o.option_no";
         await using var command = Command(connection, transaction, $"""
-            SELECT q.question_id, q.section_code, q.prompt, q.explanation, q.source, q.source_note, q.audio_key, q.image_key,
-                   g.question_group_id, g.passage, g.audio_key, g.image_key, g.source, g.source_note,
-                   o.option_no, o.content, o.is_correct
+            SELECT q.question_id, q.level_code, q.section_code, q.question_type, q.prompt, q.source, q.source_note,
+                   q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
+                   g.question_group_id, g.level_code, g.section_code, g.passage, g.audio_key, g.image_key,
+                   g.source, g.source_note, g.taken_down_at, g.take_down_reason,
+                   o.option_no, o.content, o.is_correct, q.explanation
             FROM {from}
             LEFT JOIN question_group g ON g.question_group_id = q.question_group_id
             LEFT JOIN question_option o ON o.question_id = q.question_id
@@ -143,15 +179,195 @@ internal sealed class PostgresContentModeration(string? connectionString) : ICon
             {
                 previous = current;
                 options = [];
-                questions.Add(new ModerationQuestion(ToId(current), ReadText(reader, 1), reader.GetString(2), ReadText(reader, 3),
-                    ReadText(reader, 4), ReadText(reader, 5), ReadText(reader, 6), ReadText(reader, 7), reader.IsDBNull(8) ? null :
-                        new ModerationGroup(ReadText(reader, 9), ReadText(reader, 10), ReadText(reader, 11),
-                            reader.GetString(12), ReadText(reader, 13)), options));
+                var group = reader.IsDBNull(11) ? null : ReadGroup(reader, 11);
+                questions.Add(new ModerationQuestion(ToId(current), ReadText(reader, 1), ReadText(reader, 2),
+                    reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
+                    ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                    ReadText(reader, 10), group, options, ReadText(reader, 24)));
             }
-            if (!reader.IsDBNull(14)) options.Add(new ModerationOption(reader.GetInt16(14), reader.GetString(15), reader.GetBoolean(16)));
+            if (!reader.IsDBNull(21)) options.Add(new ModerationOption(reader.GetInt16(21), reader.GetString(22), reader.GetBoolean(23)));
         }
         return questions;
     }
+
+    private static ModerationGroup ReadGroup(NpgsqlDataReader reader, int start)
+    {
+        var takenDownAt = reader.IsDBNull(start + 8) ? null : (DateTime?)reader.GetDateTime(start + 8);
+        return new ModerationGroup(ToId(reader.GetInt64(start)), reader.GetString(start + 1),
+            reader.GetString(start + 2), ReadText(reader, start + 3), ReadText(reader, start + 4),
+            ReadText(reader, start + 5), reader.GetString(start + 6), ReadText(reader, start + 7),
+            takenDownAt, ReadText(reader, start + 9));
+    }
+
+    private static async Task<ModerationQuestion?> ReadQuestionAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, long id, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, """
+            SELECT q.question_id, q.level_code, q.section_code, q.question_type, q.prompt, q.source, q.source_note,
+                   q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
+                   g.question_group_id, g.level_code, g.section_code, g.passage, g.audio_key, g.image_key,
+                   g.source, g.source_note, g.taken_down_at, g.take_down_reason,
+                   o.option_no, o.content, o.is_correct, q.explanation
+            FROM question q
+            LEFT JOIN question_group g ON g.question_group_id = q.question_group_id
+            LEFT JOIN question_option o ON o.question_id = q.question_id
+            WHERE q.question_id = @id
+            ORDER BY o.option_no
+            """);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var options = new List<ModerationOption>();
+        ModerationQuestion? question = null;
+        do
+        {
+            if (options.Count == 0)
+            {
+                var group = reader.IsDBNull(11) ? null : ReadGroup(reader, 11);
+                question = new ModerationQuestion(ToId(id), ReadText(reader, 1), ReadText(reader, 2),
+                    reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
+                    ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                    ReadText(reader, 10), group, options, ReadText(reader, 24));
+            }
+            if (!reader.IsDBNull(21)) options.Add(new ModerationOption(reader.GetInt16(21), reader.GetString(22), reader.GetBoolean(23)));
+        } while (await reader.ReadAsync(cancellationToken));
+        return question;
+    }
+
+    private static async Task<ModerationGroup?> ReadQuestionGroupAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, long id, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, """
+            SELECT question_group_id, level_code, section_code, passage, audio_key, image_key, source,
+                   source_note, taken_down_at, take_down_reason
+            FROM question_group WHERE question_group_id = @id
+            """);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        return new ModerationGroup(ToId(reader.GetInt64(0)), reader.GetString(1), reader.GetString(2),
+            ReadText(reader, 3), ReadText(reader, 4), ReadText(reader, 5), reader.GetString(6),
+            ReadText(reader, 7), reader.IsDBNull(8) ? null : reader.GetDateTime(8), ReadText(reader, 9));
+    }
+
+    private static async Task<IReadOnlyList<ModerationQuestion>> ReadQuestionsInGroupAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, long id, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, """
+            SELECT q.question_id, q.level_code, q.section_code, q.question_type, q.prompt, q.source, q.source_note,
+                   q.audio_key, q.image_key, q.taken_down_at, q.take_down_reason,
+                   o.option_no, o.content, o.is_correct, q.explanation
+            FROM question q
+            LEFT JOIN question_option o ON o.question_id = q.question_id
+            WHERE q.question_group_id = @id
+            ORDER BY q.sort_order, o.option_no
+            """);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var questions = new List<ModerationQuestion>();
+        var options = new List<ModerationOption>();
+        long? previous = null;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var current = reader.GetInt64(0);
+            if (previous != current)
+            {
+                options = [];
+                previous = current;
+                questions.Add(new ModerationQuestion(ToId(current), ReadText(reader, 1), ReadText(reader, 2),
+                    reader.GetString(3), reader.GetString(4), ReadText(reader, 5), ReadText(reader, 6),
+                    ReadText(reader, 7), ReadText(reader, 8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                    ReadText(reader, 10), null, options, ReadText(reader, 14)));
+            }
+            if (!reader.IsDBNull(11)) options.Add(new ModerationOption(reader.GetInt16(11), reader.GetString(12), reader.GetBoolean(13)));
+        }
+        return questions;
+    }
+
+    private static Task<IReadOnlyList<AffectedExam>> AffectedExamsForQuestionAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, long id, CancellationToken cancellationToken) =>
+        AffectedExamsAsync(connection, transaction, """
+            SELECT DISTINCT e.exam_id, e.title, e.level_code, e.exam_type, e.status
+            FROM exam_question eq JOIN exam e ON e.exam_id = eq.exam_id
+            WHERE eq.question_id = @id
+            ORDER BY e.exam_id
+            """, id, cancellationToken);
+
+    private static Task<IReadOnlyList<AffectedExam>> AffectedExamsForGroupAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, long id, CancellationToken cancellationToken) =>
+        AffectedExamsAsync(connection, transaction, """
+            SELECT DISTINCT e.exam_id, e.title, e.level_code, e.exam_type, e.status
+            FROM question q JOIN exam_question eq ON eq.question_id = q.question_id
+            JOIN exam e ON e.exam_id = eq.exam_id
+            WHERE q.question_group_id = @id
+            ORDER BY e.exam_id
+            """, id, cancellationToken);
+
+    private static async Task<IReadOnlyList<AffectedExam>> AffectedExamsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, long id, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, sql);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var exams = new List<AffectedExam>();
+        while (await reader.ReadAsync(cancellationToken))
+            exams.Add(new AffectedExam(ToId(reader.GetInt64(0)), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4)));
+        return exams;
+    }
+
+    private async Task<ModeratedItemResult?> ChangeTakeDownAsync(
+        string kind, long id, bool hide, long actor, string? reason, bool isGroup, CancellationToken cancellationToken) =>
+        await UseConnectionAsync<ModeratedItemResult?>(async connection =>
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var table = isGroup ? "question_group" : "question";
+            var primaryKey = isGroup ? "question_group_id" : "question_id";
+            await using var lockCommand = Command(connection, transaction, $"""
+                SELECT taken_down_by, taken_down_at, take_down_reason
+                {(isGroup ? "" : ", grammar_version_id")}
+                FROM {table} WHERE {primaryKey} = @id FOR UPDATE
+                """);
+            lockCommand.Parameters.AddWithValue("id", id);
+            await using var reader = await lockCommand.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) return null;
+            if (!isGroup && !reader.IsDBNull(3)) return null;
+
+            var hidden = !reader.IsDBNull(0) && !reader.IsDBNull(1) && !reader.IsDBNull(2);
+            var hiddenReason = ReadText(reader, 2);
+            if (!hidden && (!reader.IsDBNull(0) || !reader.IsDBNull(1) || !reader.IsDBNull(2)))
+                throw new ModerationConflictException();
+            await reader.DisposeAsync();
+            if (hidden != hide)
+            {
+                await using var update = Command(connection, transaction, hide
+                    ? $"UPDATE {table} SET taken_down_by = @actor, taken_down_at = now(), take_down_reason = @reason WHERE {primaryKey} = @id"
+                    : $"UPDATE {table} SET taken_down_by = NULL, taken_down_at = NULL, take_down_reason = NULL WHERE {primaryKey} = @id");
+                update.Parameters.AddWithValue("id", id);
+                if (hide)
+                {
+                    update.Parameters.AddWithValue("actor", actor);
+                    update.Parameters.AddWithValue("reason", reason!);
+                }
+                await update.ExecuteNonQueryAsync(cancellationToken);
+                if (hide) hiddenReason = reason;
+
+                await using var audit = Command(connection, transaction, isGroup
+                    ? "INSERT INTO audit_log (actor_id, action, target_question_group_id, reason) VALUES (@actor, @action, @id, @reason)"
+                    : "INSERT INTO audit_log (actor_id, action, target_question_id, reason) VALUES (@actor, @action, @id, @reason)");
+                audit.Parameters.AddWithValue("actor", actor);
+                audit.Parameters.AddWithValue("action", hide ? "TAKE_DOWN" : "RESTORE");
+                audit.Parameters.AddWithValue("id", id);
+                audit.Parameters.AddWithValue("reason", NpgsqlDbType.Varchar, (object?)reason ?? DBNull.Value);
+                await audit.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var exams = isGroup
+                ? await AffectedExamsForGroupAsync(connection, transaction, id, cancellationToken)
+                : await AffectedExamsForQuestionAsync(connection, transaction, id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new ModeratedItemResult(kind, ToId(id), hide, hide ? hiddenReason : null, exams);
+        }, cancellationToken);
 
     private static async Task<ModerationEntry?> FindAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Target target, long id, CancellationToken cancellationToken)

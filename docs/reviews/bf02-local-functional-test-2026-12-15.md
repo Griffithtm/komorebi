@@ -4,7 +4,7 @@
 
 Người dùng yêu cầu kiểm lỗi phiên quiz, bổ sung nội dung/database test, giải thích phần trăm/Writer/thoát quiz và sidebar. Không sửa file rules hoặc API contract. Chỉ chỉnh cách chọn quiz/thông báo và thêm fixture local theo yêu cầu; không đổi schema, thuật toán chấm, thời hạn phiên hoặc luật XP/mastery.
 
-Database được ghi đúng localhost:5432/komorebi bằng role jlpt_app. Script riêng `db/dev/seed-bf02-local.mjs` sinh `bf02-local-test-data.sql`, không đặt trong migration. Nội dung được gắn nhãn test local, không tuyên bố bộ học liệu JLPT đã được biên tập/kiểm duyệt đầy đủ. Giữ nguyên attempts/mastery cũ; chỉ thêm tiến độ mẫu nếu chưa có. Tài khoản A được đặt cấp N5 để xem phần trăm cấp; tài khoản B không được thêm tiến độ mẫu.
+Database được ghi đúng localhost:5432/komorebi bằng role jlpt_app. Script riêng `tools/local-db/seed-bf02-local.mjs` sinh `bf02-local-test-data.sql`, không đặt trong migration. Nội dung được gắn nhãn test local, không tuyên bố bộ học liệu JLPT đã được biên tập/kiểm duyệt đầy đủ. Giữ nguyên attempts/mastery cũ; chỉ thêm tiến độ mẫu nếu chưa có. Tài khoản A được đặt cấp N5 để xem phần trăm cấp; tài khoản B không được thêm tiến độ mẫu.
 
 | Dữ liệu | Đã có sau nạp |
 |---|---|

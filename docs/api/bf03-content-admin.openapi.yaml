@@ -1,0 +1,805 @@
+openapi: 3.0.3
+info:
+  title: Komorebi · Quản lý nội dung từ điển (Content Manager)
+  version: 0.2.2
+  description: >
+    Nhập kanji và từ từ file, sửa mục từ kèm lịch sử, quản lý chủ đề (FR-206, FR-207, FR-210;
+    BR-19, BR-20). Spec: specs/010-bf03-dictionary-content/spec.md. Mọi endpoint cần phiên đăng nhập
+    (cookie komorebi_session) của tài khoản CONTENT_MANAGER; thiếu phiên trả 401, sai vai trò trả 403.
+servers:
+  - url: http://localhost:5182
+tags:
+  - name: DictionaryManage
+paths:
+  /api/v1/dictionary/manage/imports:
+    post:
+      tags: [DictionaryManage]
+      operationId: importDictionaryFile
+      summary: Nhập kanji và từ từ file CSV hoặc JSON
+      description: >
+        Dòng hợp lệ được tạo mới hoặc cập nhật; dòng lỗi bị bỏ qua và liệt kê trong báo cáo (BR-19).
+        Mục đã có được khớp theo chữ (kanji) hoặc chữ và cách đọc (từ). Trường Content Manager đã sửa tay
+        và nghĩa đã xác nhận không bị ghi đè. Mục có ở cả N5 và N4 giữ N5. Mỗi trường đổi ghi item_change
+        nguồn IMPORT. Nghĩa nhập vào mang nhãn chưa kiểm. Không xóa tiến độ người học.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV UTF-8 có dòng tiêu đề, hoặc JSON là mảng object cùng tên cột. Tối đa 2 MB, 2.000 dòng.
+      parameters:
+        - in: query
+          name: dry_run
+          schema: { type: boolean, default: false }
+          description: Kiểm thử và rollback toàn bộ giao dịch, không ghi dữ liệu.
+      responses:
+        '200':
+          description: Báo cáo nhập
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportReport' }
+        '400': { $ref: '#/components/responses/InvalidImportFile' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+    get:
+      tags: [DictionaryManage]
+      operationId: listDictionaryImports
+      summary: Lịch sử 20 lần nhập gần nhất
+      responses:
+        '200':
+          description: Các lần nhập, mới nhất trước
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportSummaryList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/dictionary/manage/imports/changes:
+    get:
+      tags: [DictionaryManage]
+      operationId: listDictionaryImportChanges
+      summary: Chi tiết một lần nhập theo thời điểm chính xác
+      parameters:
+        - in: query
+          name: at
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Các trường đã đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportChangeList' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/dictionary/manage/exports:
+    get:
+      tags: [DictionaryManage]
+      operationId: exportDictionaryCsv
+      summary: Xuất CSV theo cấp và chủ đề
+      parameters:
+        - { in: query, name: level, required: true, schema: { type: string, enum: [N5, N4] } }
+        - { in: query, name: topic_id, schema: { type: string } }
+      responses:
+        '200':
+          description: CSV UTF-8 cùng định dạng nhập
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/dictionary/manage/items:
+    post:
+      tags: [DictionaryManage]
+      operationId: createDictionaryItem
+      summary: Tạo kanji hoặc từ bằng tay, ghi lịch sử MANUAL
+      description: Cùng cột và luật kiểm với tệp nhập. Kanji trùng chữ hoặc từ trùng chữ và cách đọc trả ITEM_EXISTS, không ghi dữ liệu. Mục mới chưa kiểm nghĩa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDictionaryItem' }
+      responses:
+        '201':
+          description: Mục đã tạo
+          content:
+            application/json:
+              schema: { $ref: './bf03-catalog.openapi.yaml#/components/schemas/ItemDetail' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409':
+          description: ITEM_EXISTS hoặc TOPIC_LEVEL_MISMATCH
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/items/verify:
+    post:
+      tags: [DictionaryManage]
+      operationId: verifyDictionaryItems
+      summary: Xác nhận nghĩa nhiều mục chưa kiểm
+      description: Chỉ đổi mục chưa kiểm và ghi MEANING_VI_VERIFIED nguồn MANUAL. Gọi lại trả updated bằng 0. Có mã không phải kanji hoặc từ thì trả 404 và không đổi mục nào.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_ids]
+              properties:
+                item_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Số mục thật sự được đổi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer, minimum: 0, maximum: 100 }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ItemNotFound' }
+        '409':
+          description: DICTIONARY_ITEM_CONFLICT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/items/{item_id}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    patch:
+      tags: [DictionaryManage]
+      operationId: updateDictionaryItem
+      summary: Sửa một kanji hoặc từ
+      description: >
+        Chỉ gửi trường cần đổi. Có hiệu lực ngay, không qua duyệt (BR-20). Mỗi trường đổi ghi một dòng
+        item_change nguồn MANUAL với giá trị trước và sau. meanings_vi thay toàn bộ danh sách nghĩa,
+        phần tử đầu là nghĩa chính. examples thay toàn bộ câu ví dụ của từ. Trường không thuộc loại mục
+        (ví dụ onyomi với WORD) trả 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemUpdate' }
+      responses:
+        '200':
+          description: Mục sau khi sửa, cùng dạng GET /api/v1/dictionary/items/{item_id} để màn biên tập và trang chi tiết dùng chung một kiểu.
+          content:
+            application/json:
+              schema: { $ref: './bf03-catalog.openapi.yaml#/components/schemas/ItemDetail' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND (không có mục) hoặc TOPIC_NOT_FOUND (topic_id không có).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: TOPIC_LEVEL_MISMATCH (chủ đề khác cấp, BR-19) hoặc DICTIONARY_ITEM_CONFLICT (đổi reading trùng một từ khác cùng chữ).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/items/{item_id}/changes:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [DictionaryManage]
+      operationId: listDictionaryItemChanges
+      summary: Lịch sử sửa một mục, mới nhất trước
+      parameters:
+        - in: query
+          name: source
+          schema: { type: string, enum: [IMPORT, MANUAL] }
+        - in: query
+          name: field
+          schema: { $ref: '#/components/schemas/ChangeField' }
+      description: Lọc nguồn và trường bằng AND trước khi lấy 200 thay đổi mới nhất. Giá trị lạ, rỗng hoặc lặp trả 400; mục có nhưng không khớp bộ lọc trả items rỗng.
+      responses:
+        '200':
+          description: Lịch sử
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ItemChange' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ItemNotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/items/{item_id}/changes/{change_id}/revert:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+      - in: path
+        name: change_id
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    post:
+      tags: [DictionaryManage]
+      operationId: revertDictionaryItemChange
+      summary: Hoàn tác một trường và ghi lịch sử MANUAL mới
+      description: >
+        So sánh new_value với giá trị hiện tại trong cùng giao dịch cập nhật. Khác nhau trả CHANGE_OUTDATED.
+        EXAMPLE và old_value rỗng của MEANING_VI, LEVEL, READING trả REVERT_NOT_SUPPORTED.
+        Nghĩa cũ tách bằng dấu ; theo đúng thứ tự. Dùng cùng validation với PATCH; đổi cấp bỏ chủ đề cũ khác cấp.
+        Hoàn tác TOPIC phải cùng cấp hiện tại. Không sửa hoặc xóa lịch sử cũ.
+      responses:
+        '200':
+          description: Mục sau khi hoàn tác
+          content:
+            application/json:
+              schema: { $ref: './bf03-catalog.openapi.yaml#/components/schemas/ItemDetail' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND hoặc TOPIC_NOT_FOUND; change_id không thuộc item_id cũng trả 404.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: CHANGE_OUTDATED, REVERT_NOT_SUPPORTED, TOPIC_LEVEL_MISMATCH hoặc DICTIONARY_ITEM_CONFLICT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics:
+    post:
+      tags: [DictionaryManage]
+      operationId: createTopic
+      summary: Tạo chủ đề ở cuối thứ tự của cấp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, level]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                level: { $ref: '#/components/schemas/Level' }
+      responses:
+        '201':
+          description: Chủ đề mới
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Topic' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/{topic_id}:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    delete:
+      tags: [DictionaryManage]
+      operationId: deleteTopic
+      summary: Xóa chủ đề rỗng và đánh lại thứ tự trong cấp
+      description: Khóa chủ đề, đếm mọi mục và xóa trong một giao dịch; thứ tự còn liền từ 1.
+      responses:
+        '204': { description: Đã xóa chủ đề }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409':
+          description: TOPIC_NOT_EMPTY. Chủ đề vẫn còn mục, không thay đổi dữ liệu.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [DictionaryManage]
+      operationId: renameTopic
+      summary: Đổi tên chủ đề
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Chủ đề sau khi sửa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Topic' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/order:
+    put:
+      tags: [DictionaryManage]
+      operationId: reorderTopics
+      summary: Lưu thứ tự chủ đề của một cấp
+      description: topic_ids phải chứa đúng và đủ các chủ đề của cấp, theo thứ tự mới. Lưu trong một giao dịch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level, topic_ids]
+              properties:
+                level: { $ref: '#/components/schemas/Level' }
+                topic_ids:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Danh sách chủ đề của cấp theo thứ tự mới
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Topic' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: TOPIC_ORDER_MISMATCH. Danh sách không khớp đúng các chủ đề của cấp.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/{topic_id}/items:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    post:
+      tags: [DictionaryManage]
+      operationId: assignItemsToTopic
+      summary: Gán kanji hoặc từ vào chủ đề
+      description: >
+        Mọi mục phải cùng cấp với chủ đề (BR-19); có một mục sai thì không gán mục nào. Mỗi mục đổi chủ đề
+        ghi item_change trường TOPIC nguồn MANUAL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_ids]
+              properties:
+                item_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Chủ đề sau khi gán
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Topic' }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: TOPIC_NOT_FOUND (không có chủ đề) hoặc DICTIONARY_ITEM_NOT_FOUND (một mã không phải kanji hoặc từ).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409': { $ref: '#/components/responses/TopicLevelMismatch' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/{topic_id}/items/{item_id}:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+      - $ref: '#/components/parameters/ItemId'
+    delete:
+      tags: [DictionaryManage]
+      operationId: removeTopicItem
+      summary: Gỡ mục khỏi chủ đề, ghi lịch sử TOPIC nguồn MANUAL
+      responses:
+        '204': { description: Đã gỡ mục }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: DICTIONARY_ITEM_NOT_FOUND. Không có mục hoặc mục không thuộc chủ đề này.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/topics/stats:
+    get:
+      tags: [DictionaryManage]
+      operationId: topicStats
+      summary: Số kanji, từ và mục chưa kiểm của từng chủ đề trong cấp
+      parameters:
+        - in: query
+          name: level
+          required: true
+          schema: { $ref: '#/components/schemas/Level' }
+      responses:
+        '200':
+          description: Bao gồm chủ đề rỗng, theo sort_order; chỉ thống kê KANJI và WORD.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, level, sort_order, item_count, kanji_count, word_count, unverified_count]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        name: { type: string }
+                        level: { $ref: '#/components/schemas/Level' }
+                        sort_order: { type: integer }
+                        item_count: { type: integer }
+                        kanji_count: { type: integer }
+                        word_count: { type: integer }
+                        unverified_count: { type: integer }
+        '400': { $ref: '#/components/responses/InvalidEdit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/dashboard:
+    get:
+      tags: [DictionaryManage]
+      operationId: dictionaryDashboard
+      summary: Tổng quan biên tập, một truy vấn nhóm cho toàn bộ số liệu
+      responses:
+        '200':
+          description: Luôn đủ N5/N4, hai loại báo lỗi KANJI/WORD và sáu nhóm cấp/phần câu hỏi; nhóm rỗng có số 0.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [levels, reports, questions]
+                properties:
+                  levels:
+                    type: array
+                    items:
+                      type: object
+                      required: [level, unverified_count, without_topic_count]
+                      properties:
+                        level: { $ref: '#/components/schemas/Level' }
+                        unverified_count: { type: integer }
+                        without_topic_count: { type: integer }
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, open_count]
+                      properties:
+                        kind: { $ref: '#/components/schemas/ItemKind' }
+                        open_count: { type: integer }
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [level, section, item_count]
+                      properties:
+                        level: { $ref: '#/components/schemas/Level' }
+                        section: { type: string, enum: [VOCABULARY, GRAMMAR_READING, LISTENING] }
+                        item_count: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/changes/mine:
+    get:
+      tags: [DictionaryManage]
+      operationId: myDictionaryChanges
+      summary: Hai mươi dòng thay đổi gần đây của chính người biên tập, cả IMPORT và MANUAL
+      description: Chỉ KANJI/WORD; mới nhất theo changed_at rồi id giảm dần. item_id mở đúng mục biên tập.
+      responses:
+        '200':
+          description: Danh sách thay đổi, rỗng khi chưa có.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, item_id, item_text, field_name, old_value, new_value, source, changed_at]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        item_id: { $ref: '#/components/schemas/Id' }
+                        item_text: { type: string }
+                        field_name: { $ref: '#/components/schemas/ChangeField' }
+                        old_value: { type: string, nullable: true }
+                        new_value: { type: string, nullable: true }
+                        source: { type: string, enum: [MANUAL, IMPORT] }
+                        changed_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/dictionary/manage/taken-down:
+    get:
+      tags: [DictionaryManage]
+      operationId: myTakenDownContent
+      summary: Hai mươi thông báo CONTENT_TAKEN_DOWN mới nhất của chính người biên tập
+      description: Chỉ đọc, không đổi read_at. Sắp created_at rồi id giảm dần.
+      responses:
+        '200':
+          description: Thông báo nội dung bị gỡ.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, message, created_at]
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        message: { type: string }
+                        created_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  parameters:
+    ItemId:
+      in: path
+      name: item_id
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    TopicId:
+      in: path
+      name: topic_id
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  schemas:
+    Id: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '209' }
+    Level: { type: string, enum: [N5, N4] }
+    ItemKind: { type: string, enum: [KANJI, WORD] }
+    ImportReport:
+      type: object
+      required: [total_rows, created, updated, protected_fields, without_topic, new_kanji, failed]
+      properties:
+        total_rows: { type: integer, minimum: 0, example: 6 }
+        created: { type: integer, minimum: 0, example: 4 }
+        updated: { type: integer, minimum: 0, example: 0 }
+        protected_fields:
+          type: integer
+          minimum: 0
+          description: Số trường bỏ qua vì đã sửa tay hoặc đã xác nhận
+        without_topic:
+          type: integer
+          minimum: 0
+          description: Số mục trong tệp vẫn chưa có chủ đề sau khi nhập (BR-19)
+        new_kanji:
+          type: array
+          items: { type: string }
+          description: Kanji vừa tạo; cần file nét kanjivg/<mã Unicode>.svg trên máy chứa media
+          example: [学, 山]
+        failed:
+          type: array
+          items: { $ref: '#/components/schemas/ImportRowError' }
+    ImportSummaryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [imported_at, imported_by, item_count, field_count]
+            properties:
+              imported_at: { type: string, format: date-time }
+              imported_by: { type: string }
+              item_count: { type: integer }
+              field_count: { type: integer }
+    ImportChangeList:
+      type: object
+      required: [imported_at, items]
+      properties:
+        imported_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, item_text, field_name]
+            properties:
+              item_id: { $ref: '#/components/schemas/Id' }
+              item_text: { type: string }
+              field_name: { type: string }
+              old_value: { type: string, nullable: true }
+              new_value: { type: string, nullable: true }
+    ImportRowError:
+      type: object
+      required: [row, error_code, message]
+      properties:
+        row: { type: integer, minimum: 1, description: "Số dòng dữ liệu, không tính dòng tiêu đề", example: 3 }
+        error_code:
+          type: string
+          enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TEXT_TOO_LONG, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED]
+        message: { type: string, example: Cấp chỉ nhận N5 hoặc N4. }
+    Example:
+      type: object
+      required: [sentence_ja, source]
+      properties:
+        sentence_ja: { type: string, maxLength: 500, example: '{学|がっ}{校|こう}へ行きます。' }
+        meaning_vi: { type: string, maxLength: 500, nullable: true }
+        source: { type: string, enum: [TATOEBA, SELF, AI_ASSISTED] }
+        source_ref: { type: string, maxLength: 50, nullable: true, description: Bắt buộc khi source là TATOEBA }
+    CreateDictionaryItem:
+      type: object
+      additionalProperties: false
+      required: [kind, text, level, meaning_vi]
+      description: KANJI cần stroke_count, WORD cần reading; chỉ dùng trường đúng loại và chủ đề cùng cấp.
+      properties:
+        kind: { type: string, enum: [KANJI, WORD] }
+        text: { type: string, minLength: 1, maxLength: 100 }
+        level: { $ref: '#/components/schemas/Level' }
+        meaning_vi: { type: string, minLength: 1, description: 'Nhiều nghĩa cách nhau bằng dấu ;, mỗi nghĩa tối đa 200 ký tự.' }
+        reading: { type: string, minLength: 1, maxLength: 40 }
+        stroke_count: { type: integer, minimum: 1, maximum: 30 }
+        topic_id: { $ref: '#/components/schemas/Id' }
+        onyomi: { type: string, maxLength: 100 }
+        kunyomi: { type: string, maxLength: 100 }
+        han_viet: { type: string, maxLength: 100 }
+        radical: { type: string, maxLength: 10 }
+        furigana: { type: string, maxLength: 200 }
+        part_of_speech: { type: string, maxLength: 50 }
+        meaning_en: { type: string, maxLength: 300 }
+    ItemUpdate:
+      type: object
+      minProperties: 1
+      description: Đổi cấp bỏ chủ đề cũ khác cấp nếu không gửi chủ đề mới; chủ đề gửi rõ phải cùng cấp mới. Ghi LEVEL và TOPIC khi thay đổi.
+      properties:
+        level: { $ref: '#/components/schemas/Level' }
+        meanings_vi:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 200 }
+        meaning_vi_verified: { type: boolean }
+        meaning_en: { type: string, maxLength: 300, nullable: true }
+        han_viet: { type: string, maxLength: 100, nullable: true }
+        onyomi: { type: string, maxLength: 100, nullable: true }
+        kunyomi: { type: string, maxLength: 100, nullable: true }
+        radical: { type: string, maxLength: 10, nullable: true }
+        stroke_count: { type: integer, minimum: 1, maximum: 30 }
+        reading: { type: string, minLength: 1, maxLength: 40 }
+        furigana: { type: string, maxLength: 200, nullable: true }
+        part_of_speech: { type: string, maxLength: 50, nullable: true }
+        topic_id:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Id'
+        examples:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/Example' }
+    ChangeField:
+      type: string
+      enum: [MEANING_VI, MEANING_EN, MEANING_VI_VERIFIED, ONYOMI, KUNYOMI, HAN_VIET, READING, FURIGANA, LEVEL, TOPIC, STROKE_COUNT, RADICAL, PART_OF_SPEECH, EXAMPLE]
+    ItemChange:
+      type: object
+      required: [id, field_name, old_value, new_value, source, changed_by, changed_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        field_name:
+          type: string
+          enum: [MEANING_VI, MEANING_EN, MEANING_VI_VERIFIED, ONYOMI, KUNYOMI, HAN_VIET, READING, FURIGANA, LEVEL, TOPIC, STROKE_COUNT, RADICAL, PART_OF_SPEECH, EXAMPLE]
+        old_value: { type: string, nullable: true }
+        new_value: { type: string, nullable: true }
+        source: { type: string, enum: [MANUAL, IMPORT] }
+        changed_by: { type: string, description: Họ tên người sửa }
+        changed_at: { type: string, format: date-time }
+    Topic:
+      type: object
+      required: [id, name, level, sort_order, item_count]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        level: { $ref: '#/components/schemas/Level' }
+        sort_order: { type: integer, minimum: 1 }
+        item_count: { type: integer, minimum: 0 }
+        mastered_percent: { type: integer, nullable: true, description: 'Luôn null ở API quản lý (chỉ người học mới có % thuộc)' }
+    Error:
+      type: object
+      required: [error_code, message, request_id]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+  responses:
+    Unauthenticated:
+      description: AUTHENTICATION_REQUIRED. Chưa đăng nhập hoặc phiên hết hạn.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: FORBIDDEN. Tài khoản không phải Content Manager.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidImportFile:
+      description: INVALID_IMPORT_FILE. File sai loại, rỗng, quá 2 MB, quá 2.000 dòng hoặc thiếu cột bắt buộc.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidEdit:
+      description: INVALID_DICTIONARY_EDIT. Dữ liệu không hợp lệ hoặc trường không thuộc loại mục.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ItemNotFound:
+      description: DICTIONARY_ITEM_NOT_FOUND.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TopicNotFound:
+      description: TOPIC_NOT_FOUND.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TopicLevelMismatch:
+      description: TOPIC_LEVEL_MISMATCH. Chủ đề khác cấp với mục (BR-19).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: DICTIONARY_UNAVAILABLE. Không đọc hoặc ghi được CSDL; không có gì bị lưu dở.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

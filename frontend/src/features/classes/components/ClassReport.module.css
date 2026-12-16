@@ -1,0 +1,31 @@
+.picker, .body, .toggle {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.picker {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.picker > :first-child, .toggle > button { justify-self: start; }
+.toggle { inline-size: 100%; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+.facts dt, .hint { color: var(--color-text-muted); font: var(--text-small); }
+.facts dd { margin: 0; white-space: pre-wrap; }
+.body td { overflow-wrap: anywhere; white-space: normal; }
+.body th { white-space: nowrap; }
+@media (max-width: 767px) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+}

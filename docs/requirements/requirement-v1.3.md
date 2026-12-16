@@ -176,8 +176,8 @@ Tổng: 73 FR (49 Must); khoảng 152 transaction (120 Must). Mỗi FR thuộc �
 ### BF-01 Tài khoản và quản trị
 
 1. Guest đăng ký bằng email và mật khẩu, hoặc bằng Google. Tài khoản mới là Learner.
-   - Đăng ký bằng email không bắt xác minh (D-06), nên tài khoản mới mang cờ "email chưa xác minh".
-   - Cờ chuyển thành "đã xác minh" khi người dùng đặt lại mật khẩu bằng OTP thành công hoặc đăng nhập Google (BR-08).
+   - Đăng ký bằng email gửi mã OTP 6 số (hiệu lực 10 phút) để xác minh email (`email_verified = true`) trước khi đăng nhập (khi hệ thống bật cấu hình SMTP; cập nhật D-06).
+   - Đăng ký bằng Google mặc định có cờ "đã xác minh" (`BR-08`). Đặt lại mật khẩu bằng OTP thành công cũng đồng thời xác minh email.
 2. Lần đầu vào, Learner chọn cấp đang học (Nhập môn, N5 hoặc N4), đặt mục tiêu ngày và chọn bật hay tắt furigana. Sau đó sửa được ở hồ sơ và cài đặt (FR-107).
 3. Người dùng đăng nhập bằng email và mật khẩu (hoặc Google).
    - Sai mật khẩu 5 lần liên tiếp thì bị khóa tạm 15 phút (BR-04). Thông báo lỗi không cho biết email có tồn tại hay không (BR-05).
@@ -883,7 +883,7 @@ Mỗi quy tắc có ít nhất một ca kiểm thử. Các con số lấy từ �
 | D-03 | Có 4 role nghiệp vụ (Learner, Teacher, Content Manager, Admin) và khách xem thử | Mục 4; BF-03, BF-04, BF-05 |
 | D-04 | Ngôn ngữ tiếng Nhật, mục tiêu JLPT. N5 làm đầy đủ (Must); N4 có đủ dữ liệu, ngữ pháp cơ bản, 1 đề (Should). Thay cho phạm vi HSK 1–6 đã chốt trước đó | Mục 2.2; BR-19, BR-25 |
 | D-05 | Bắt đăng nhập để học; khách chỉ xem thử | BR-11 |
-| D-06 | Không bắt xác minh email khi đăng ký; chống chiếm tài khoản bằng BR-08 | BF-01, BR-07, BR-08 |
+| D-06 | (Cập nhật 15/12/2026) Bắt buộc xác minh email bằng mã OTP 6 số (10 phút, tối đa 5 lần sai) khi đăng ký bằng email (tự bật khi có cấu hình SMTP; tắt trong test tự động qua `Accounts:RequireEmailVerification=false`). Google OAuth mặc định đã xác minh email; vẫn giữ BR-08 chống chiếm tài khoản | BF-01, BR-07, BR-08 |
 | D-07 | Giữ nguyên toàn bộ scope, kể cả luồng lớp học | Mục 2.1, F7 |
 | D-08 | Được dùng AI tạo nháp nội dung. Nội dung AI tạo phải ghi nguồn "AI hỗ trợ" và được ưu tiên hậu kiểm; không dùng AI chép đề thật | BF-03, BF-04, BR-20, BR-22, BR-24, BR-27 |
 | D-09 | Đổi kiểm duyệt trước sang hậu kiểm: Content Manager đăng ngay; Admin hậu kiểm và xử lý báo lỗi nội dung. Thay cho P-06 (v1.1) | BF-04, 6.3, BR-21, BR-24, FR-208, FR-610 |

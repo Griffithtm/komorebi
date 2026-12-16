@@ -251,7 +251,7 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await reply(requests[1], questions)
   })
   const entry = { item: { id: '9007199254740993', kind: 'WORD', text: '学校', reading: 'がっこう', level: 'N5' },
-    meanings_vi: [], examples: [], audio_key: null }
+    meanings_vi: [], examples: [], audio_key: null, kanji_parts: [] }
   await test('FR-404: dictionary uses personal mastery, retries failure and keeps string target ID', async () => {
     await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'learner', href, selectEntry() {} }))
     await reply(requests[0], entry)
@@ -269,9 +269,10 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
   })
   await test('FR-404/BR-11: guest dictionary reads no private mastery', async () => {
     await mount(() => React.createElement(PublicDictionaryDetail, { id: entry.item.id, role: 'guest', href, selectEntry() {} }))
-    await reply(requests[0], entry)
+    await reply(requests[0], { message: 'Fixture login required' }, 401)
     check(requests.length === 1, 'guest queried private mastery')
     check(!document.getElementById('fixture').textContent.includes('Mức thuộc'), 'guest saw private mastery')
+    check(document.getElementById('fixture').textContent.includes('Đăng nhập để xem chi tiết từ vựng'), 'missing guest login prompt')
   })
   await test('FR-107: settings failure offers retry; preview initializes actual account grid and sound', async () => {
     history.replaceState(null, '', '?preview=1')

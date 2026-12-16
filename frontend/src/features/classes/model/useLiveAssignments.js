@@ -4,6 +4,7 @@ import { vietnamLocalToIso } from './classView.js'
 
 export const liveAssignmentTypes = {
   KANA_SET: 'Bộ kana', KANJI_SET: 'Bộ kanji', GRAMMAR_SET: 'Bộ ngữ pháp', EXAM: 'Đề JLPT trong kho',
+  GENERATED_EXAM: 'Đề sinh tự động cho lớp',
 }
 
 export const submissionStatusLabels = {
@@ -46,6 +47,7 @@ export function useAssignmentContent() {
   const [selected, setSelected] = useState([])
   const [state, setState] = useState(loading)
   useEffect(() => {
+    if (filters.type === 'GENERATED_EXAM') return
     const controller = new AbortController()
     listAssignmentContent(filters.type, filters.query, controller.signal)
       .then(({ items }) => {
@@ -114,13 +116,22 @@ export function useAssignmentMutations(onChange) {
     const form = event.currentTarget
     const fields = new FormData(form)
     return run(() => {
-      if (!selected.length) throw new Error('Chọn nội dung trước khi giao bài.')
       const title = String(fields.get('title') ?? '').trim()
       if (!title) throw new Error('Nhập tên bài giao.')
-      return createAssignment(classId, {
-        title, type, due_at: deadline(fields),
-        ...(type === 'EXAM' ? { exam_id: selected[0].id } : { item_ids: selected.map(({ id }) => id) }),
-      })
+      const payload = { title, type, due_at: deadline(fields) }
+      if (type === 'GENERATED_EXAM') {
+        payload.generated_exam = {
+          level: fields.get('level'),
+          vocabulary_count: Number(fields.get('vocabulary_count')),
+          grammar_reading_count: Number(fields.get('grammar_reading_count')),
+          listening_count: Number(fields.get('listening_count')),
+        }
+      } else {
+        if (!selected.length) throw new Error('Chọn nội dung trước khi giao bài.')
+        if (type === 'EXAM') payload.exam_id = selected[0].id
+        else payload.item_ids = selected.map(({ id }) => id)
+      }
+      return createAssignment(classId, payload)
     }, 'Đã giao bài cho lớp.', () => { form.reset(); clear() })
   }
 

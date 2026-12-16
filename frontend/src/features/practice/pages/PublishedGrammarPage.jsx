@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AsyncState, Badge, Button, Select } from '../../../shared/ui/index.js'
+import { reportHref } from '../../dictionary/index.js'
 import { LearningText } from '../components/LearningText.jsx'
 import { usePublishedGrammar } from '../model/usePublishedGrammar.js'
 import { useItemMastery } from '../model/useItemMastery.js'
@@ -25,7 +26,7 @@ export function PublishedGrammarPage({ href, settings }) {
   }, [selected?.id])
 
   return (
-    <div className={styles.flow}>
+    <div className={styles.flow + ' ' + styles.grammarPage}>
       <header className={styles.heading}>
         <h1>Gỡ từng nút ngữ pháp</h1>
         <p className={styles.muted}>Xem bài học, làm bài tập và theo dõi hạn ôn.</p>
@@ -62,6 +63,7 @@ export function PublishedGrammarPage({ href, settings }) {
         {detail.data && <>
           <GrammarMastery mastery={mastery} href={href} />
           <GrammarDetail detail={detail.data} showFurigana={settings?.show_furigana} />
+          <p><a href={reportHref(href, 'grammar', selected.id, selected.title)}>Báo lỗi điểm ngữ pháp</a></p>
         </>}
       </section>}
       {detail.data && <GrammarExercises key={detail.data.id + ':' + detail.data.version_no}
