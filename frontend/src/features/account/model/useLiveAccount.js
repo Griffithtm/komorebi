@@ -108,13 +108,16 @@ export function useLiveAccount(screen, href) {
           throw error
         }
       } else if (screen === 'change-password') {
+        const wasForced = Boolean(result?.must_change_password)
         const payload = result?.has_password === false
           ? { new_password: fields.new_password }
           : { current_password: fields.current_password, new_password: fields.new_password }
         const account = await changePassword(payload)
         form.reset()
         setResult(account)
+        globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
         setSuccess(result?.has_password === false ? 'Đã thiết lập mật khẩu cho tài khoản.' : 'Đã đổi mật khẩu.')
+        if (wasForced && !account.must_change_password) navigate(account)
       } else {
         const hasStudyFields = 'daily_goal' in fields
         const payload = hasStudyFields ? {

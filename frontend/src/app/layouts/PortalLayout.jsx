@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAccount } from '../../features/account/index.js'
-import { Button, ButtonLink } from '../../shared/ui/index.js'
+import { AsyncState, Button, ButtonLink } from '../../shared/ui/index.js'
 import { roles } from '../roles.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
 import { portalHref, portalNavigation, isPortalItemCurrent } from '../portalRoutes.js'
@@ -144,11 +144,17 @@ function WorkspaceLayout({ role, flow, screen, children }) {
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [accountRev, setAccountRev] = useState(0)
   const roleId = role.theme
-  const groups = portalNavigation[roleId]
+  const mustChangePassword = Boolean(account?.must_change_password)
+  const onChangePassword = flow === 'account' && screen === 'change-password'
+  const groups = mustChangePassword
+    ? [{ label: 'Bắt buộc', items: [{ name: 'Đổi mật khẩu', flow: 'account', screen: 'change-password' }] }]
+    : portalNavigation[roleId]
   const isCurrent = (item) => isPortalItemCurrent(item, flow, screen)
   const selectedGroup = groups.find(({ items }) => items.some(isCurrent))
   const selected = selectedGroup?.items.find(isCurrent)
-  const shortcuts = groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
+  const shortcuts = mustChangePassword
+    ? []
+    : groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
   const pageLabel = selected?.name ?? (screen === 'onboarding' ? 'Thiết lập mục tiêu' : screen === 'attempt' ? 'Làm bài thi' : 'Nội dung')
 
   useEffect(() => {
@@ -167,6 +173,12 @@ function WorkspaceLayout({ role, flow, screen, children }) {
       globalThis.removeEventListener?.('pageshow', onPageShow)
     }
   }, [accountRev])
+
+  useEffect(() => {
+    if (mustChangePassword && !onChangePassword) {
+      globalThis.location.replace(portalHref(roleId, 'account', 'change-password'))
+    }
+  }, [mustChangePassword, onChangePassword, roleId])
 
   return (
     <div className={styles.layout} data-theme={roleId} data-sidebar-hidden={menu.sidebarHidden} data-menu-open={menu.open}>
@@ -194,8 +206,8 @@ function WorkspaceLayout({ role, flow, screen, children }) {
               </a>
             ))}
           </nav>
-          <a className={styles.account} href={portalHref(roleId, 'account', 'profile')}>
-            <span><strong>{account?.full_name || role.name}</strong><small>Hồ sơ tài khoản</small></span>
+          <a className={styles.account} href={portalHref(roleId, 'account', mustChangePassword ? 'change-password' : 'profile')}>
+            <span><strong>{account?.full_name || role.name}</strong><small>{mustChangePassword ? 'Bắt buộc đổi mật khẩu' : 'Hồ sơ tài khoản'}</small></span>
             <span className={styles.avatar}>
               {account?.avatar_url && !avatarFailed ? (
                 <img className={styles.avatarImage} src={account.avatar_url} alt="" onError={() => setAvatarFailed(true)} />
@@ -236,14 +248,22 @@ function WorkspaceLayout({ role, flow, screen, children }) {
               </section>
             ))}
           </nav>
-          <div className={styles.rolePicker}>
-            <label htmlFor="portal-role">Vai trò xem trước</label>
-            <select id="portal-role" value={roleId} onChange={menu.switchRole}>
-              {roles.map(({ name, theme }) => <option value={theme} key={theme}>{name}</option>)}
-            </select>
-          </div>
+          {!mustChangePassword && (
+            <div className={styles.rolePicker}>
+              <label htmlFor="portal-role">Vai trò xem trước</label>
+              <select id="portal-role" value={roleId} onChange={menu.switchRole}>
+                {roles.map(({ name, theme }) => <option value={theme} key={theme}>{name}</option>)}
+              </select>
+            </div>
+          )}
         </aside>
-        <main className={styles.content} id="main-content" tabIndex={-1}>{children}</main>
+        <main className={styles.content} id="main-content" tabIndex={-1}>
+          {mustChangePassword && !onChangePassword ? (
+            <AsyncState state="forbidden" title="Bắt buộc đổi mật khẩu lần đầu"
+              description="Tài khoản do quản trị viên tạo đang bị khóa mọi chức năng cho tới khi bạn đổi mật khẩu."
+              action={<ButtonLink href={portalHref(roleId, 'account', 'change-password')}>Đổi mật khẩu ngay</ButtonLink>} />
+          ) : children}
+        </main>
       </div>
     </div>
   )
