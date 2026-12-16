@@ -290,13 +290,77 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(!model.detail.data && !model.selection, 'back to list retained old exercise')
   })
   const preferences = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
-    sound_enabled: false, writing_grid: 'PLAIN' }
+    sound_enabled: false, writing_grid: 'PLAIN', current_level: 'N5' }
   const href = (flow, screen) => '/' + (flow ?? 'learner') + '/' + (screen ?? '')
   const click = (label) => {
     const button = [...document.querySelectorAll('#fixture button')].find((item) => item.textContent === label)
     check(button, 'missing button: ' + label)
     button.click()
   }
+  await test('Profile level: Quiz, Grammar and Pronunciation honor URL, profile and INTRO; manual choice stays local', async () => {
+    const originalSearch = location.search
+    try {
+      for (const screen of ['quiz', 'grammar', 'pronunciation']) {
+        for (const [query, profile, expected] of [
+          ['', 'N4', 'N4'], ['', 'N5', 'N5'], ['', 'INTRO', 'N5'], ['', null, 'N5'],
+          ['level=N5', 'N4', 'N5'], ['level=N4', 'N5', 'N4'],
+        ]) {
+          history.replaceState(null, '', '?' + (screen === 'quiz' ? 'type=vocabulary&' : '') + query)
+          await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen, href }))
+          check(requests.length === 1 && requests[0].url === '/api/v1/account/me', 'content loaded before settings')
+          await reply(requests[0], { ...preferences, user_id: '42', current_level: profile })
+          const select = [...document.querySelectorAll('#fixture select')].find((entry) =>
+            [...entry.options].some((option) => option.value === 'N4'))
+          check(select?.value === expected, screen + ' default differs from requested/profile level')
+          if (screen !== 'quiz') {
+            check(new URL(requests[1].url, location.origin).searchParams.get('level') === expected,
+              screen + ' first request differs from selected level')
+            await reply(requests[1], screen === 'grammar' ? { items: [] } : { items: [], has_more: false })
+          }
+          const other = expected === 'N4' ? 'N5' : 'N4'
+          await act(() => { select.value = other; select.dispatchEvent(new Event('change', { bubbles: true })) })
+          if (screen !== 'grammar') {
+            await act(() => select.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+          }
+          const sent = requests.at(-1)
+          check((screen === 'quiz' ? body(sent).level : new URL(sent.url, location.origin).searchParams.get('level')) === other,
+            screen + ' ignored manual level')
+          check(requests.every((request) => !['PATCH', 'PUT'].includes(request.options.method)), 'selection changed account')
+        }
+      }
+    } finally { history.replaceState(null, '', originalSearch) }
+  })
+  await test('Profile level: malformed profile blocks content; retry starts with the recovered N4 profile', async () => {
+    for (const screen of ['quiz', 'grammar', 'pronunciation']) {
+      history.replaceState(null, '', '?')
+      await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen, href }))
+      await reply(requests[0], { ...preferences, current_level: 'N3' })
+      check(document.getElementById('fixture').textContent.includes('Không thể tải cài đặt học') && requests.length === 1,
+        screen + ' silently used a default after invalid profile')
+      await act(() => click('Thử lại cài đặt học'))
+      await reply(requests[1], { ...preferences, current_level: 'N4' })
+      const select = [...document.querySelectorAll('#fixture select')].find((entry) =>
+        [...entry.options].some((option) => option.value === 'N4'))
+      check(select?.value === 'N4', screen + ' did not use retried profile')
+    }
+  })
+  await test('Profile level: restored vocabulary tickets survive a profile change without creating a new quiz', async () => {
+    const originalSearch = location.search
+    history.replaceState(null, '', '?type=vocabulary')
+    const key = 'komorebi:quiz:42:vocabulary:quiz:' + location.search
+    const saved = { questions: questions.questions.map((question) => ({ ...question, audio_reading: null })),
+      mode: 'KANJI_MEANING', index: 0, answers: questions.questions.map(() => null) }
+    sessionStorage.setItem(key, JSON.stringify(saved))
+    try {
+      for (const currentLevel of ['N5', 'N4']) {
+        await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'quiz', href }))
+        await reply(requests[0], { ...preferences, user_id: '42', current_level: currentLevel })
+        check(document.getElementById('fixture').textContent.includes('Câu 1/5') && requests.length === 1,
+          'profile change reset a saved quiz or fetched new tickets')
+        check(sessionStorage.getItem(key) === JSON.stringify(saved), 'saved tickets changed')
+      }
+    } finally { sessionStorage.removeItem(key); history.replaceState(null, '', originalSearch) }
+  })
   await test('Review: overdue/today counts, combined filters, empty state and pagination keep due items intact', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh',
       year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
