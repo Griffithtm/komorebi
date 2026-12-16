@@ -43,7 +43,7 @@ test('FR-401: Kana table link opens the full Kana quiz instead of the default vo
 })
 after(async () => { await server?.close() })
 
-test('sidebar Quiz opens vocabulary by default; its Kana link returns to the game', () => {
+test('sidebar Quiz separates Kana, Kanji and vocabulary; Kana link opens its own quiz', () => {
   const previous = globalThis.location
   globalThis.location = { search: '' }
   try {
@@ -52,7 +52,7 @@ test('sidebar Quiz opens vocabulary by default; its Kana link returns to the gam
     }))
     assert.match(html, /Cấp JLPT/)
     assert.match(html, /Xem kanji, chọn nghĩa/)
-    assert.match(html, /href="\/learner\/practice\/game">Mở quiz Kana/)
+    assert.match(html, /href="\/learner\/practice\/quiz\?type=kana">Mở quiz Kana/)
     assert.doesNotMatch(html, /Mở quiz kanji và từ vựng/)
     const game = renderToStaticMarkup(createElement(KanaQuizPage, {
       game: true, href: (flow, screen) => '/learner/' + flow + '/' + screen,

@@ -15,14 +15,36 @@ export function sampleAudio(item) {
   return code ? assets['../assets/audio/' + type + '-' + code + '.mp3'] : undefined
 }
 
-export function speakSample(text) {
-  if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) return false
-  const voice = speechSynthesis.getVoices().find(({ lang }) => /^ja(?:-|$)/i.test(lang))
-  if (!voice) return false
-  speechSynthesis.cancel()
+export async function speakSample(text, { signal } = {}) {
+  const synth = globalThis.speechSynthesis
+  if (typeof text !== 'string' || !text.trim() || !synth || !globalThis.SpeechSynthesisUtterance || signal?.aborted) return false
+  const japaneseVoice = () => synth.getVoices().find(({ lang }) => /^ja(?:-|$)/i.test(lang))
+  let voice = japaneseVoice()
+  if (!voice) voice = await new Promise((resolve) => {
+    const finish = (value) => {
+      clearTimeout(timer)
+      synth.removeEventListener('voiceschanged', changed)
+      signal?.removeEventListener('abort', aborted)
+      resolve(value)
+    }
+    const changed = () => { const found = japaneseVoice(); if (found) finish(found) }
+    const aborted = () => finish(null)
+    const timer = setTimeout(() => finish(japaneseVoice()), 3000)
+    synth.addEventListener('voiceschanged', changed)
+    signal?.addEventListener('abort', aborted, { once: true })
+    changed()
+  })
+  if (!voice || signal?.aborted) return false
+  synth.cancel()
   const utterance = new SpeechSynthesisUtterance(text)
   utterance.voice = voice
   utterance.lang = 'ja-JP'
-  speechSynthesis.speak(utterance)
-  return true
+  return new Promise((resolve) => {
+    const finish = (played) => { signal?.removeEventListener('abort', abort); resolve(played) }
+    const abort = () => { synth.cancel(); finish(false) }
+    utterance.onend = () => finish(true)
+    utterance.onerror = () => finish(false)
+    signal?.addEventListener('abort', abort, { once: true })
+    try { synth.speak(utterance) } catch { finish(false) }
+  })
 }

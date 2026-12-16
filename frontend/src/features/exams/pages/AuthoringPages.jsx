@@ -41,7 +41,11 @@ export function AuthoringPages({ screen, href }) {
   const Page = screen === 'grammar-editor' ? GrammarEditor
     : screen === 'question-bank' ? QuestionBank : ExamEditor
   return <div className={styles.shell + ' ' + styles.authoring}>
-    <header className={styles.heading}><h1>{title}</h1></header>
+    <header className={styles.heading}>
+      <h1>{title}</h1>
+      <p>{screen === 'grammar-editor' ? 'Quản lý điểm ngữ pháp và lịch sử phiên bản.'
+        : screen === 'question-bank' ? 'Soạn câu hỏi và nhóm nội dung dùng chung.' : 'Tạo và quản lý đề từ ngân hàng câu hỏi.'}</p>
+    </header>
     {model.message && <p ref={notice} tabIndex={-1} className={model.message.success ? styles.noticeSuccess : styles.noticeError}
       role={model.message.success ? 'status' : 'alert'}>
       <strong>{model.message.success ? 'Thành công' : 'Chưa hoàn tất'}</strong> · {model.message.text}
@@ -99,12 +103,14 @@ function GrammarEditor({ model, href }) {
               {exercise.explanation && <p>Giải thích: {exercise.explanation}</p>}
             </div>)}
           </details>
-          {version.status === 'DRAFT' && <>
-            <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-version', version })}>Xóa bản nháp</Button>
-            <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-version', version })}>Đăng phiên bản</Button>
-          </>}
-          {version.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
-            onClick={() => setAction({ type: 'archive-version', version })}>Lưu trữ phiên bản</Button>}
+          {version.status !== 'ARCHIVED' && <div className={styles.row}>
+            {version.status === 'DRAFT' && <>
+              <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-version', version })}>Đăng phiên bản</Button>
+              <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-version', version })}>Xóa bản nháp</Button>
+            </>}
+            {version.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
+              onClick={() => setAction({ type: 'archive-version', version })}>Lưu trữ phiên bản</Button>}
+          </div>}
         </article>)}
       </div>}
     </section>
@@ -419,17 +425,19 @@ function ExamEditor({ model }) {
       </Select>
       {model.data.exams.map((item) => <article className={styles.entry} key={item.id}>
         <h3>{item.title}</h3><div className={styles.row}><Badge>{statuses[item.status]}</Badge><Badge>{item.level} · {item.exam_type}</Badge></div>
-        {item.status === 'DRAFT' && <div className={styles.row}>
-          <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-exam', exam: item })}>Xóa nháp</Button>
-          <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-exam', exam: item })}>Đăng đề</Button>
-        </div>}
-        {item.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
-          onClick={() => setAction({ type: 'archive-exam', exam: item })}>Lưu trữ đề</Button>}
-        <Button variant="secondary" disabled={model.busy}
-          onClick={() => model.cloneExam({ id: item.id }, (result) => {
-            setExamId(result.exam.id)
-            setExcluded(result.excluded_items)
-          })}>Nhân bản thành đề nháp</Button>
+        <div className={styles.row}>
+          {item.status === 'DRAFT' && <>
+            <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-exam', exam: item })}>Đăng đề</Button>
+            <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-exam', exam: item })}>Xóa nháp</Button>
+          </>}
+          {item.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
+            onClick={() => setAction({ type: 'archive-exam', exam: item })}>Lưu trữ đề</Button>}
+          <Button variant="secondary" disabled={model.busy}
+            onClick={() => model.cloneExam({ id: item.id }, (result) => {
+              setExamId(result.exam.id)
+              setExcluded(result.excluded_items)
+            })}>Nhân bản thành đề nháp</Button>
+        </div>
       </article>)}
       {model.data.exams.length === 0 && <AsyncState state="empty" title="Chưa có đề JLPT" description="Tạo đề nháp để bắt đầu soạn." />}
     </section>
@@ -505,7 +513,7 @@ function ExamDraftForm({ exam, data, busy, save }) {
         {type === 'FULL' && <p>Mục tiêu {fullStructure[level][code][0]} câu · {fullStructure[level][code][1]} phút</p>}
         <TextField key={type + level} name={'minutes_' + code} type="number" label="Số phút" readOnly={type === 'FULL'}
           defaultValue={type === 'FULL' ? fullStructure[level][code][1] : exam?.sections.find((item) => item.code === code)?.minutes ?? minutes} min="1" max="32767" required />
-        <div className={styles.form}>
+        <div className={styles.questionPicker} role="group" aria-label={'Chọn câu cho phần ' + name} tabIndex={0}>
           {standalone.map((question) => <label className={styles.radio} key={question.id}>
             <input type="checkbox" name={'items_' + code} value={'Q:' + question.id}
               defaultChecked={selectedItems.has('Q:' + question.id)} />

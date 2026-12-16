@@ -12,7 +12,6 @@ export const toggleSettings = [
   ['show_furigana', 'Hiện furigana'],
   ['show_han_viet', 'Hiện âm Hán-Việt'],
   ['show_stroke_hint', 'Bật gợi ý nét'],
-  ['sound_enabled', 'Bật âm thanh'],
 ]
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -123,6 +122,7 @@ export function useLiveAccount(screen, href) {
           current_level: fields.current_level || null,
           daily_goal: Number(fields.daily_goal),
           writing_grid: fields.writing_grid,
+          sound_enabled: true,
           ...Object.fromEntries(toggleSettings.map(([key]) => [key, data.has(key)])),
         } : { full_name: fields.full_name }
         const account = await updateAccount(payload)

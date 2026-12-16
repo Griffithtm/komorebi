@@ -68,10 +68,10 @@ export function useClassGame() {
         const nextTeam = last.index % last.scores.length
         return { ...last,
           scores: last.scores.map((score, index) => index === nextTeam && correct ? score + 1 : score),
-          feedback: correct ? 'Đúng.' : 'Sai. Đáp án: ' + current.answer,
+          choice: value, feedback: correct ? 'Đúng.' : 'Sai. Đáp án: ' + current.answer,
         }
       })
     },
-    advance: () => setSession((last) => last?.feedback ? { ...last, index: last.index + 1, feedback: '' } : last),
+    advance: () => setSession((last) => last?.feedback ? { ...last, index: last.index + 1, choice: null, feedback: '' } : last),
   }
 }

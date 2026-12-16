@@ -44,6 +44,10 @@ export function assignmentStatusLabel(item, assignment, student) {
   return result?.startedAt ? 'Đang làm' : 'Chưa làm'
 }
 
+export function gradebookHref(href, assignment) {
+  return href('classes', 'gradebook') + '?' + new URLSearchParams({ class: assignment.class_id, assignment: assignment.id })
+}
+
 export function assignmentItemHref(href, assignment, item) {
   if (!href || assignment.status !== 'OPEN' ||
     !['NOT_STARTED', 'IN_PROGRESS'].includes(assignment.submission_status)) return null

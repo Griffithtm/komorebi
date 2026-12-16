@@ -286,16 +286,6 @@ dialog:has(> .reviewDrawer) {
   }
 }
 
-.catalogPage .browseGrid > .panel {
-  align-content: start;
-  grid-template-rows: auto auto 1fr auto auto;
-  gap: var(--space-3);
-}
-
-.catalogPage .filters {
-  align-items: end;
-}
-
 .attemptPage .overview {
   align-items: start;
 }
@@ -316,13 +306,171 @@ dialog:has(> .reviewDrawer) {
   gap: var(--space-4);
 }
 
+.moderationPage .queuePanel {
+  justify-items: stretch;
+}
+
+.queuePanel table {
+  inline-size: 100%;
+}
+
+.queuePanel th:first-child { inline-size: 40%; }
+.queuePanel th:nth-child(2) { inline-size: 22%; }
+.queuePanel th:nth-child(3) { inline-size: 20%; }
+.queuePanel td { vertical-align: middle; }
+.queuePanel time { white-space: nowrap; }
+
+.queueTitle, .queueStatus {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.queueTitle .row { gap: var(--space-1); }
+
 .moderationPage .reviewDrawer > .row {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
 
 @media (max-width: 767px) {
-  .catalogPage .browseGrid > .panel, .attemptPage .overview > .panel {
+  .catalogPage .examCard, .attemptPage .overview > .panel {
     padding: var(--space-4);
   }
+
+  .moderationPage .queuePanel { padding: var(--space-3); }
+  .queuePanel table { min-inline-size: 38rem; }
+}
+
+/* Layout for the live BF-04 screens. */
+.authoring, .catalogPage, .attemptPage, .historyPage, .moderationPage {
+  gap: var(--space-6);
+}
+
+.authoring .heading h1, .catalogPage .heading h1, .historyPage .heading h1,
+.moderationPage .heading h1, .attemptPage h1 {
+  margin-block: 0;
+}
+
+.authoring .panel, .catalogPage .panel, .attemptPage .panel,
+.historyPage .panel, .moderationPage .panel {
+  box-shadow: none;
+}
+
+.authoring > .panel {
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.authoring .form > button[type="submit"] {
+  justify-self: start;
+}
+
+.authoring .entry > .row {
+  gap: var(--space-2);
+}
+
+.authoring .entry > details {
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.authoring .entry summary {
+  min-block-size: var(--control-minimum);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.authoring .questionPicker {
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: min(24rem, 50vh);
+  overflow: auto;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.authoring .questionPicker label, .attemptPage .choices label, .catalogPage .modeChoices label {
+  cursor: pointer;
+}
+
+.authoring .questionPicker label:has(:checked), .attemptPage .choices label:has(:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.catalogFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.catalogPage .examCard {
+  align-content: start;
+  justify-items: stretch;
+  grid-template-rows: auto 1fr auto auto;
+  gap: var(--space-3);
+}
+
+.catalogPage .examCard > button, .catalogPage .overview .panel > button {
+  justify-self: start;
+}
+
+.catalogPage .sectionList > .entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.historyPage .panel { justify-items: stretch; }
+.historyTitle { display: grid; gap: var(--space-1); }
+.historyPage time { white-space: nowrap; }
+
+.attemptPage .questionPanel, .attemptPage .attemptSidebar {
+  justify-items: stretch;
+  align-content: start;
+}
+
+.attemptPage .choices { gap: var(--space-3); }
+.attemptPage .choices label { padding: var(--space-3); }
+.attemptPage .questionActions, .attemptPage .attemptActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.attemptPage .questionActions {
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.attemptPage .attemptActions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.attemptPage .questionNumbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--control-minimum), 1fr));
+  gap: var(--space-2);
+}
+
+.moderationPage .filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 767px) {
+  .authoring, .catalogPage, .attemptPage, .historyPage, .moderationPage { gap: var(--space-4); }
+  .authoring > .panel, .catalogPage .panel, .attemptPage .panel, .historyPage .panel {
+    padding: var(--space-4);
+  }
+  .catalogFilters, .moderationPage .filters, .authoring .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .authoring .questionPicker { max-block-size: 40vh; }
 }
