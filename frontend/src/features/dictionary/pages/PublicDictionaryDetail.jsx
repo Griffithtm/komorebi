@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { speakSample, strokeReference, useItemMastery, ItemMastery } from '../../practice/index.js'
 import { AsyncState, Badge, Button } from '../../../shared/ui/index.js'
 import { dictionaryDetailPath, dictionaryMedia, loadDictionaryStrokes } from '../api/catalogApi.js'
@@ -19,22 +19,33 @@ function JapaneseText({ text }) {
   )
 }
 
-function StrokeAnimation({ strokes, viewBox, label = 'Thứ tự nét Kanji' }) {
+function StrokeAnimation({ strokes, viewBox, strokeNumbers, label = 'Thứ tự nét Kanji' }) {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [run, setRun] = useState(0)
+  const [numbers, setNumbers] = useState([])
+  const panel = useRef(null)
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  useEffect(() => {
+    setNumbers(strokeNumbers ?? [...panel.current.querySelectorAll('[data-stroke]')].map((path) => {
+      const point = path.getPointAtLength(0)
+      return { x: point.x, y: Math.max(8, point.y - 4) }
+    }))
+  }, [strokes, strokeNumbers])
 
   useEffect(() => {
-    if (!playing) return
+    if (!playing || reduced) return
     const timer = setTimeout(() => {
-      setStep(step + 1)
-      if (step + 1 === strokes.length) setPlaying(false)
-    }, 380)
+      if (step >= strokes.length) setPlaying(false)
+      else setStep(step + 1)
+    }, 750)
     return () => clearTimeout(timer)
-  }, [playing, step, strokes.length])
+  }, [playing, step, strokes.length, reduced])
 
   function play() {
+    setRun((value) => value + 1)
     if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setStep(strokes.length)
+      setStep(1)
       setPlaying(false)
       return
     }
@@ -43,14 +54,23 @@ function StrokeAnimation({ strokes, viewBox, label = 'Thứ tự nét Kanji' }) 
   }
 
   return (
-    <div className={styles.row}>
-      <svg className={styles.strokePanel} width="120" height="120" viewBox={viewBox} aria-label={label} role="img">
+    <div className={styles.form}>
+      <svg ref={panel} className={styles.strokePanel} width="180" height="180" viewBox={viewBox} aria-label={label} role="img">
         <g fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          {strokes.map((path, index) => <path key={index} d={path} className={index < step ? undefined : styles.strokeBase} />)}
+          {strokes.map((path, index) => <path key={'base:' + index} data-stroke={index} d={path} className={styles.strokeBase} />)}
+          {strokes.slice(0, step).map((path, index) => <path key={run + ':' + index} d={path} pathLength="1"
+            className={index === step - 1 && playing ? styles.strokeDrawing : undefined} />)}
+        </g>
+        <g className={styles.strokeNumbers} aria-label="Số thứ tự nét">
+          {numbers.map((point, index) => <text key={index} x={point.x} y={point.y}>{index + 1}</text>)}
         </g>
       </svg>
       <Button variant="secondary" onClick={play}>Xem thứ tự nét</Button>
-      <p className={styles.hint}>{step > 0 ? `Nét ${step}/${strokes.length}` : 'Nét theo KanjiVG'}</p>
+      {playing && <Button variant="secondary" onClick={() => setPlaying(false)}>Dừng</Button>}
+      <Button variant="secondary" disabled={step === 0} onClick={() => { setPlaying(false); setStep(step - 1) }}>Nét trước</Button>
+      <Button variant="secondary" disabled={step === strokes.length} onClick={() => { setPlaying(false); setStep(step + 1) }}>Nét tiếp</Button>
+      <Button variant="text" onClick={() => { setPlaying(false); setStep(0) }}>Xem lại từ đầu</Button>
+      <p className={styles.hint} role="status">{step > 0 ? `Nét ${step}/${strokes.length}` : 'Nét theo KanjiVG'}{reduced && ' · Dùng Nét tiếp để xem từng bước.'}</p>
     </div>
   )
 }

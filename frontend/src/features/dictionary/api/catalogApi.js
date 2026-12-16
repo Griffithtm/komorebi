@@ -64,5 +64,11 @@ export async function loadDictionaryStrokes(url, signal) {
   const strokes = [...(group?.querySelectorAll('path[d]') ?? [])].map((path) => path.getAttribute('d'))
   if (!strokes.length) throw new Error('Tệp nét chưa có dữ liệu để minh họa thứ tự.')
   const viewBox = svg.documentElement.getAttribute('viewBox') || '0 0 109 109'
-  return { strokes, viewBox }
+  const labels = [...(svg.querySelector('g[id^="kvg:StrokeNumbers_"]')?.querySelectorAll('text') ?? [])]
+  const strokeNumbers = labels.map((label, index) => {
+    const matrix = /^matrix\(([^)]+)\)$/.exec(label.getAttribute('transform') ?? '')?.[1].trim().split(/[\s,]+/).map(Number)
+    return label.textContent.trim() === String(index + 1) && matrix?.length === 6 && matrix.every(Number.isFinite) &&
+      matrix.slice(0, 4).join(',') === '1,0,0,1' ? { x: matrix[4], y: matrix[5] } : null
+  })
+  return { strokes, viewBox, strokeNumbers: strokeNumbers.length === strokes.length && strokeNumbers.every(Boolean) ? strokeNumbers : null }
 }
