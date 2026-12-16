@@ -14,3 +14,4 @@ Bằng chứng: docs/reviews/learning-feedback-validation-2026-12-16.md.
 - [x] Hoàn tác toàn bộ nhắc ôn notification theo chỉ đạo mới, giữ schema và luồng thông báo ban đầu. Không triển khai báo lỗi/sửa/gỡ ngữ pháp.
 - [x] Thêm số lượng quá hạn/đến hạn hôm nay và bộ lọc hạn kết hợp loại mục; kiểm ngày Việt Nam, phân trang/lỗi và trạng thái rỗng; commit local, không push. Bằng chứng: docs/reviews/bf02-overdue-review-2026-12-16.md.
 - [x] Thêm ghép cặp Kana–romaji, tối đa 6 cặp, audio, lượt sai/thời gian, reset/đổi bảng; kiểm thử và commit local, không push. Bằng chứng: docs/reviews/bf02-kana-matching-2026-12-16.md.
+- [x] Giữ lượt quiz qua F5 theo tài khoản/phạm vi/tab; khôi phục lựa chọn và xác nhận kết quả bằng token cũ, kiểm retry/hết hạn/thoát/storage lỗi; không đổi schema/API. Bằng chứng: docs/reviews/bf02-quiz-refresh-2026-12-16.md.

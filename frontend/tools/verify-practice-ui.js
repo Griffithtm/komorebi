@@ -110,6 +110,67 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await reply(requests[1], { items: [], next_cursor: null })
     check(model.result.items.length === 0, 'new due list not applied')
   })
+  await test('Quiz: remount restores questions, pending choice and server grades without starting or counting twice', async () => {
+    for (const kind of ['kana', 'vocabulary']) {
+      const key = 'komorebi:quiz:fixture:' + kind
+      sessionStorage.removeItem(key)
+      const settings = document.createElement('form')
+      settings.innerHTML = '<input name="count" value="5"><input name="mode" value="' +
+        (kind === 'kana' ? 'READ' : 'WORD_MEANING') + '"><input name="script" value="HIRAGANA"><input name="level" value="N5">'
+      const open = () => mount(() => { model = useKanaQuiz(kind, key); return null })
+      const started = { questions: questions.questions.map((question) => ({ ...question, audio_reading: null })) }
+      const wrong = { passed: false, correct_index: 0, xp_awarded: 0 }
+      const right = { passed: true, correct_index: 1, xp_awarded: 10 }
+      try {
+        await open()
+        await act(() => model.start({ preventDefault() {}, currentTarget: settings }))
+        await reply(requests[0], started)
+        await act(() => model.answer(2))
+        const lost = requests[1]
+        check(JSON.parse(sessionStorage.getItem(key)).answers[0] === 2, 'pending choice was not stored before sending')
+        await open()
+        check(model.restoring && model.pending && body(requests[0]).option_index === 2 &&
+          body(requests[0]).token === 'ticket-0', 'F5 replaced pending choice or ticket')
+        await reply(requests[0], wrong)
+        await reply(lost, right)
+        check(model.grade.passed === false && model.score === 0 && model.xp === 0 && model.selectedOption === 2,
+          'late response altered restored grade or lost selected option')
+        await act(() => model.next())
+        await open()
+        await reply(requests[0], wrong)
+        check(model.index === 1 && model.questions.length === 5 && !model.grade && !model.restoring,
+          'F5 lost current question or showed previous feedback')
+        await act(() => model.answer(1))
+        await reply(requests[1], right)
+        await open()
+        await reply(requests[0], { message: 'Fixture restore failure' }, 503)
+        check(model.error.status === 503 && model.restoring, 'restore failure silently displayed cached scores')
+        await act(() => model.retry())
+        await reply(requests[1], wrong)
+        await reply(requests[2], right)
+        check(model.index === 1 && model.grade.passed && model.score === 1 && model.xp === 10,
+          'retry/F5 lost or double counted server grades')
+        check(requests.every((request) => request.url.endsWith('/answer')), 'restoration started a new quiz')
+        for (let i = 2; i < 5; i++) {
+          await act(() => model.next())
+          await act(() => model.answer(1))
+          await reply(requests.at(-1), right)
+        }
+        await act(() => model.next())
+        await open()
+        for (let i = 0; i < 5; i++) await reply(requests[i], i === 0 ? wrong : right)
+        check(!model.question && model.questions.length === 5 && model.score === 4 && model.xp === 40 && !model.restoring,
+          'completed quiz did not restore server totals')
+        await open()
+        await reply(requests[0], { error_code: 'INVALID_KANA_QUIZ', message: 'Ticket expired' }, 400)
+        check(model.error.status === 400 && model.restoring, 'expired ticket trusted cached grades')
+        await act(() => model.reset())
+        check(!sessionStorage.getItem(key) && !model.questions && !model.restoring, 'reset retained draft')
+        await open()
+        check(!model.questions && requests.length === 0, 'exited quiz reappeared after F5')
+      } finally { sessionStorage.removeItem(key) }
+    }
+  })
   await test('Quiz: old response cannot release new request lock; network retry keeps answer', async () => {
     await mount(() => { model = useKanaQuiz('kana'); return null })
     await act(submit)
@@ -259,6 +320,35 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     await filter('ALL')
     check(rows().length === 4, 'date reset lost overdue items')
     check(requests.length === 3 && requests.every((request) => !request.options.method), 'filters wrote progress or fetched separately')
+  })
+  await test('Quiz page and five-question game keep the current question and feedback after remount', async () => {
+    const search = '?type=kana&script=KATAKANA'
+    for (const game of [false, true]) {
+      const key = `komorebi:quiz:987654321:kana:${game ? 'game' : 'quiz'}:${search}`
+      sessionStorage.removeItem(key)
+      history.replaceState(null, '', search)
+      const open = () => mount(() => React.createElement(KanaQuizPage, { href, game, settings: { user_id: '987654321' } }))
+      try {
+        await open()
+        await act(() => document.querySelector('#fixture form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+        await reply(requests[0], questions)
+        await open()
+        const text = () => document.getElementById('fixture').textContent
+        check(text().includes('Câu 1/5') && !document.querySelector('#fixture form') && requests.length === 0,
+          'unanswered quiz returned to setup or fetched new tickets')
+        await act(() => click('i'))
+        await reply(requests[0], { passed: true, correct_index: 1, xp_awarded: 10 })
+        await open()
+        check(text().includes('Đang khôi phục lượt quiz'), 'restoration loading state missing')
+        await reply(requests[0], { passed: true, correct_index: 1, xp_awarded: 10 })
+        check(text().includes('Bạn đã chọn: i') && text().includes('Đúng'), 'submitted feedback or selected answer missing')
+        await act(() => click('Câu tiếp theo'))
+        check(text().includes('Câu 2/5'), 'restored quiz cannot continue')
+        await act(() => click('Thoát lượt quiz'))
+        check(document.querySelector('#fixture form') && !sessionStorage.getItem(key), 'exit did not clear saved round')
+      } finally { sessionStorage.removeItem(key) }
+    }
+    history.replaceState(null, '', '')
   })
   await test('FR-107: guest reads no account; learner settings refresh and retry without defaults', async () => {
     await mount(() => { model = useLearningSettings(false); return null })

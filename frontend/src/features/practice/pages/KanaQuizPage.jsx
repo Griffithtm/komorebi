@@ -3,6 +3,7 @@ import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/u
 import { AudioCue } from '../components/AudioCue.jsx'
 import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
 import { resolveQuizSettings } from '../model/quizSettings.js'
+import { quizDraftKey } from '../model/quizDraft.js'
 import styles from '../Practice.module.css'
 
 function QuizSettings({ model, href, vocabulary, level, mode, script, itemId, game }) {
@@ -48,6 +49,7 @@ function Question({ model, vocabulary }) {
         onClick={() => model.answer(i)}>{option}</Button>
     ))}</div>
     {grade && <>
+      {model.selectedOption !== null && <p>Bạn đã chọn: {question.options[model.selectedOption]}</p>}
       <p role="status">{grade.passed ? 'Đúng' : 'Sai'}. Đáp án <strong>{question.options[grade.correct_index]}</strong>.</p>
       <div><Button onClick={model.next}>{index + 1 === questions.length ? 'Xem kết quả' : 'Câu tiếp theo'}</Button></div>
     </>}
@@ -80,7 +82,8 @@ function QuizError({ error, model, href }) {
 export function KanaQuizPage({ href, settings, game = false }) {
   const [quizSettings] = useState(() => resolveQuizSettings(game ? '?type=kana&mode=READ' : globalThis.location.search || '?type=vocabulary'))
   const vocabulary = quizSettings.kind === 'vocabulary'
-  const model = useKanaQuiz(quizSettings.kind)
+  const model = useKanaQuiz(quizSettings.kind,
+    quizDraftKey(settings?.user_id, quizSettings.kind, game, globalThis.location.search))
   return <div className={styles.flow}>
     <header className={styles.heading}>
       <h1>{game ? 'Trò chơi Kana · 5 câu' : model.question ? (vocabulary ? 'Quiz Kanji và từ vựng' : 'Quiz Kana') : 'Một lượt Quiz nhỏ'}</h1>
@@ -97,7 +100,12 @@ export function KanaQuizPage({ href, settings, game = false }) {
         aria-current={vocabulary && !['KANJI_MEANING', 'WORD_READING'].includes(quizSettings.mode) ? 'page' : undefined}>Từ vựng · 3 kiểu câu</ButtonLink>
     </nav>}
     <QuizError error={model.error} model={model} href={href} />
-    {[401, 403].includes(model.error?.status) ? null : model.question && ![400, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} /> :
+    {model.storageFailed && <p role="alert">Không thể lưu lượt quiz trong trình duyệt. Tải lại trang có thể làm mất lượt đang chơi.</p>}
+    {model.questions && !model.restoring && <p className={styles.muted}>Lượt quiz được giữ khi tải lại trong tab này. Mã câu hỏi có hiệu lực 20 phút; điểm và XP do máy chủ xác nhận.</p>}
+    {[401, 403].includes(model.error?.status) ? null : model.restoring ? <section className={styles.panel}>
+      <p role="status">{model.pending ? 'Đang khôi phục lượt quiz…' : 'Lượt quiz đã lưu đang chờ khôi phục.'}</p>
+      <Button variant="secondary" disabled={model.pending} onClick={model.reset}>Thoát lượt quiz đã lưu</Button>
+    </section> : model.question && ![400, 409].includes(model.error?.status) ? <Question model={model} vocabulary={vocabulary} /> :
       model.questions && ![400, 401, 403, 409].includes(model.error?.status) ? <section className={styles.panel}>
       <h2>Kết quả</h2><p>Đúng {model.score}/{model.questions.length} câu · +{model.xp} XP</p>
       <div className={styles.row}>
