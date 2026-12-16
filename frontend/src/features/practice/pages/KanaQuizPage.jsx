@@ -80,7 +80,8 @@ function QuizError({ error, model, href }) {
 }
 
 export function KanaQuizPage({ href, settings, game = false }) {
-  const [quizSettings] = useState(() => resolveQuizSettings(game ? '?type=kana&mode=READ' : globalThis.location.search || '?type=vocabulary'))
+  const [quizSettings] = useState(() => resolveQuizSettings(
+    game ? '?type=kana&mode=READ' : globalThis.location.search || '?type=vocabulary', settings?.current_level))
   const vocabulary = quizSettings.kind === 'vocabulary'
   const model = useKanaQuiz(quizSettings.kind,
     quizDraftKey(settings?.user_id, quizSettings.kind, game, globalThis.location.search))

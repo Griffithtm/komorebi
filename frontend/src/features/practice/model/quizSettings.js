@@ -1,3 +1,5 @@
+import { resolveStudyLevel } from './studyLevel.js'
+
 export const vocabularyModes = [
   ['KANJI_MEANING', 'Xem kanji, chọn nghĩa'],
   ['WORD_READING', 'Xem từ có kanji, chọn cách đọc'],
@@ -6,7 +8,7 @@ export const vocabularyModes = [
   ['LISTEN_WORD', 'Nghe, chọn từ'],
 ]
 
-export function resolveQuizSettings(search) {
+export function resolveQuizSettings(search, currentLevel) {
   const query = new URLSearchParams(search)
   const type = query.get('type')
   const requestedMode = query.get('mode')
@@ -20,7 +22,7 @@ export function resolveQuizSettings(search) {
     mode: vocabulary
       ? vocabularyModes.some(([id]) => id === mode) ? mode : 'KANJI_MEANING'
       : requestedMode === 'LISTEN' ? 'LISTEN' : 'READ',
-    level: query.get('level') === 'N4' ? 'N4' : 'N5',
+    level: resolveStudyLevel(query.get('level'), currentLevel),
     ...(['HIRAGANA', 'KATAKANA'].includes(query.get('script')) ? { script: query.get('script') } : {}),
     ...(/^[1-9][0-9]*$/.test(query.get('item_id') ?? '') ? { itemId: query.get('item_id') } : {}),
   }
