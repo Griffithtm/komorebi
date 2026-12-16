@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { dictionaryItemsPath, dictionaryDetailPath, loadDictionary } from '../../dictionary/index.js'
+import { resolveStudyLevel } from './studyLevel.js'
 
-export function usePronunciation() {
-  const [filters, setFilters] = useState({ level: 'N5', q: '', offset: 0 })
+export function usePronunciation(currentLevel) {
+  const [filters, setFilters] = useState(() => ({
+    level: resolveStudyLevel(new URLSearchParams(globalThis.location?.search ?? '').get('level'), currentLevel),
+    q: '', offset: 0,
+  }))
   const [selected, setSelected] = useState('')
   const [revision, setRevision] = useState(0)
   const [outcome, setOutcome] = useState(null)
