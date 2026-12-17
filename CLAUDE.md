@@ -52,6 +52,8 @@ frontend/                         Khung React + Vite và trang mẫu UI
 
 ## Quyết định
 
+- BF-04 nhập Excel tại trình duyệt bằng mẫu `.xlsx`; chỉ điền form, người dùng tự lưu qua API hiện có. Nhóm cần lưu trước khi dùng mã nhóm cho câu hỏi.
+
 - 16/12/2026 · BF-02 và BF-05 dùng kết quả chấm Nhớ viết trên máy chủ để tự nộp bộ chữ theo BR-31. Bộ chữ và bộ ngữ pháp dùng chung bước xét trạng thái bài giao đang mở. Các script dựng database thủ công nằm ở tools/local-db, tách khỏi bộ migration PostgreSQL gốc.
 
 - 15/12/2026: BF-04 đăng đề FULL theo số câu cố định N5 21/22/24, N4 28/29/28 và thời gian Phụ lục A. Cấu trúc chi tiết ở `specs/010-bf04-curriculum/spec.md`.

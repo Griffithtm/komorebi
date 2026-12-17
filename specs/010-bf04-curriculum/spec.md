@@ -68,3 +68,12 @@ Nguồn tham khảo [thông báo JLPT](https://www.jlpt.jp/sp/e/topics/202009091
 - Frontend, chạy tại `frontend/`: `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run check:architecture`, `npm.cmd run build`.
 - Backend, chạy tại `backend/`: `dotnet build Komorebi.sln`, `dotnet test Komorebi.sln --no-build`.
 - Hành vi PostgreSQL kiểm trên database cục bộ; không kết nối database cloud. Không thêm dependency mới.
+# Nhập Excel vào form soạn nội dung
+
+Content Manager tải mẫu `.xlsx` trong màn soạn ngữ pháp hoặc ngân hàng câu hỏi.
+Hệ thống đọc và kiểm tra tại trình duyệt. Người dùng chọn mục và xác nhận điền form,
+kiểm tra rồi lưu bằng API hiện có. Import không tự lưu hoặc đăng.
+
+- Ngữ pháp dùng các sheet `Grammar`, `Examples`, `Exercises`.
+- Ngân hàng dùng `Groups`, `Questions`. Tạo và lưu nhóm trước, sau đó điền mã nhóm đã có vào `group_id` của câu cùng cấp và phần.
+- Mỗi lần điền một mục. Tệp tối đa 10 MB, không hỗ trợ công thức hoặc tệp có mật khẩu.
