@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
-import { downloadCsv } from '../model/csvExport.js'
+import { listAuditLogs } from '../api/adminApi.js'
+import { collectAllPages, downloadCsv } from '../model/csvExport.js'
 import { auditActionLabels, useAuditLogs } from '../model/useAuditLogs.js'
 import styles from './AccountFlow.module.css'
 
@@ -13,9 +15,20 @@ const columns = [
   { key: 'detail', label: 'Chi tiết' },
 ]
 
+const targetTypeLabels = {
+  USER: 'Tài khoản (USER)',
+  TEACHER_APPLICATION: 'Đơn giáo viên',
+  EXAM: 'Đề thi',
+  GRAMMAR_VERSION: 'Ngữ pháp',
+  QUESTION: 'Câu hỏi',
+  QUESTION_GROUP: 'Nhóm câu hỏi',
+}
+
 export function AuditLogPage({ href }) {
   const model = useAuditLogs()
-  const hasFilters = Boolean(model.actor || model.action || model.from || model.to)
+  const [targetType, setTargetType] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const hasFilters = Boolean(model.actor || model.action || model.targetUserId || model.from || model.to || targetType)
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
     return (
@@ -26,22 +39,44 @@ export function AuditLogPage({ href }) {
     )
   }
 
-  const items = model.state?.items ?? []
+  const rawItems = model.state?.items ?? []
+  const items = targetType ? rawItems.filter((e) => e.target_type === targetType) : rawItems
+  const actionCounts = Object.entries(
+    items.reduce((acc, item) => {
+      acc[item.action] = (acc[item.action] ?? 0) + 1
+      return acc
+    }, {}),
+  )
 
-  function exportAuditCsv() {
-    downloadCsv(
-      'komorebi-audit-logs.csv',
-      ['Mã log', 'Thời gian (UTC)', 'Người thao tác', 'Email', 'Hành động', 'Loại đối tượng', 'Đối tượng', 'Lý do'],
-      items.map((e) => [
-        e.audit_log_id, e.created_at, e.actor_name, e.actor_email ?? '',
-        e.action, e.target_type, e.target_label, e.reason ?? '',
-      ]),
-    )
+  async function exportAllAuditCsv() {
+    setExporting(true)
+    try {
+      const all = await collectAllPages((p, size) => listAuditLogs({
+        actor: model.actor || undefined,
+        action: model.action || undefined,
+        target_user_id: model.targetUserId || undefined,
+        from: model.from || undefined,
+        to: model.to || undefined,
+        page: p,
+        page_size: size,
+      }))
+      const filtered = targetType ? all.filter((e) => e.target_type === targetType) : all
+      downloadCsv(
+        'komorebi-audit-logs.csv',
+        ['Mã log', 'Thời gian (UTC)', 'Người thao tác', 'Email', 'Hành động', 'Loại đối tượng', 'Đối tượng', 'Lý do'],
+        filtered.map((e) => [
+          e.audit_log_id, e.created_at, e.actor_name, e.actor_email ?? '',
+          e.action, e.target_type, e.target_label, e.reason ?? '',
+        ]),
+      )
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
     <section className={styles.panel} aria-label="Nhật ký thao tác quản trị">
-      <div className={styles.filterGrid}>
+      <div className={styles.auditFilterRow}>
         <TextField label="Người thực hiện" value={model.actor}
           onChange={(event) => model.setActor(event.currentTarget.value)} maxLength={100} />
         <Select label="Loại thao tác" value={model.action}
@@ -51,6 +86,13 @@ export function AuditLogPage({ href }) {
             <option key={code} value={code}>{label} ({code})</option>
           ))}
         </Select>
+        <Select label="Loại đối tượng" value={targetType}
+          onChange={(event) => setTargetType(event.currentTarget.value)}>
+          <option value="">Tất cả đối tượng</option>
+          {Object.entries(targetTypeLabels).map(([code, label]) => (
+            <option key={code} value={code}>{label}</option>
+          ))}
+        </Select>
         <TextField label="Từ ngày" type="date" value={model.from}
           onChange={(event) => model.setFrom(event.currentTarget.value)} />
         <TextField label="Đến ngày" type="date" value={model.to}
@@ -58,9 +100,24 @@ export function AuditLogPage({ href }) {
       </div>
 
       {model.invalidRange && <p role="alert" className={styles.error}>Ngày bắt đầu không được lớn hơn ngày kết thúc.</p>}
-      <div className={styles.controls}>
-        {hasFilters && <Button type="button" variant="text" onClick={model.clearFilters}>Xóa bộ lọc</Button>}
-        <Button type="button" variant="secondary" onClick={exportAuditCsv} disabled={!items.length}>Xuất CSV</Button>
+      <div className={styles.toolbar}>
+        <div className={styles.controls}>
+          {model.targetUserId && (
+            <Badge>Đang lọc theo tài khoản #{model.targetUserId}</Badge>
+          )}
+          {hasFilters && (
+            <Button type="button" variant="text" onClick={() => { setTargetType(''); model.clearFilters() }}>
+              Xóa bộ lọc
+            </Button>
+          )}
+          {actionCounts.map(([act, cnt]) => (
+            <Badge key={act} tone="neutral">{auditActionLabels[act] ?? act}: {cnt}</Badge>
+          ))}
+        </div>
+        <Button type="button" variant="secondary" onClick={exportAllAuditCsv}
+          disabled={exporting || !(model.state?.total > 0)}>
+          {exporting ? 'Đang xuất CSV…' : 'Xuất CSV (toàn bộ lọc)'}
+        </Button>
       </div>
 
       {model.failure && <AsyncState state="error" description={model.failure.message}
@@ -68,7 +125,7 @@ export function AuditLogPage({ href }) {
       {!model.failure && !model.state && !model.invalidRange && <AsyncState state="loading" />}
       {!model.failure && model.state && items.length === 0 && (
         <AsyncState state="empty" title="Chưa có nhật ký thao tác khớp bộ lọc."
-          action={hasFilters ? <Button variant="secondary" onClick={model.clearFilters}>Xóa bộ lọc</Button> : undefined} />
+          action={hasFilters ? <Button variant="secondary" onClick={() => { setTargetType(''); model.clearFilters() }}>Xóa bộ lọc</Button> : undefined} />
       )}
       {!model.failure && items.length > 0 && (
         <>

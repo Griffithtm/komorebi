@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
+import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
 import { toggleSettings, useLiveAccount } from '../model/useLiveAccount.js'
 import { OtpCountdown, PasswordChecklist } from './AccountHelpers.jsx'
@@ -10,6 +10,7 @@ function AccessPage({ screen, model, href }) {
   const query = new URLSearchParams(globalThis.location.search)
   const registered = !creating && query.has('registered')
   const verified = !creating && query.has('verified')
+  const expired = !creating && query.has('expired')
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
   const googleButtonRef = useRef(null)
   const [regPassword, setRegPassword] = useState('')
@@ -56,6 +57,7 @@ function AccessPage({ screen, model, href }) {
         </header>
         {registered && <p role="status" className={styles.success}>Tạo tài khoản thành công. Hãy đăng nhập để bắt đầu.</p>}
         {verified && <p role="status" className={styles.success}>Xác nhận email thành công. Hãy đăng nhập để bắt đầu.</p>}
+        {expired && <p role="alert" className={styles.error}>Phiên đăng nhập đã hết hạn hoặc tài khoản đã bị vô hiệu hóa. Vui lòng đăng nhập lại.</p>}
         {model.verificationEmail ? (
           <form className={styles.form} onSubmit={model.submitEmailOtp}>
             {model.success && <p role="status" className={styles.success}>{model.success}</p>}
@@ -66,8 +68,10 @@ function AccessPage({ screen, model, href }) {
               hint="Kiểm tra cả thư mục Spam nếu chưa thấy." required />
             <Button className={styles.accessSubmit} type="submit" disabled={model.pending}>Xác nhận tài khoản</Button>
             <div className={styles.controls}>
-              <Button type="button" variant="secondary" disabled={model.pending}
-                onClick={() => { setOtpResendTick((n) => n + 1); model.resendEmailOtp() }}>Gửi lại mã OTP</Button>
+              <Button type="button" variant="secondary" disabled={model.pending || model.otpCooldown > 0}
+                onClick={() => { setOtpResendTick((n) => n + 1); model.resendEmailOtp() }}>
+                {model.otpCooldown > 0 ? `Gửi lại mã sau ${model.otpCooldown}s` : 'Gửi lại mã OTP'}
+              </Button>
               <Button type="button" variant="text" disabled={model.pending} onClick={model.dismissVerification}>Quay lại</Button>
             </div>
           </form>
@@ -166,8 +170,6 @@ function ChangePassword({ account, model }) {
 }
 
 function Settings({ account, model, href, screen, role }) {
-  if (account.must_change_password) return <AsyncState state="forbidden" title="Bạn cần đổi mật khẩu"
-    action={<a href={href('account', 'change-password')}>Đổi mật khẩu</a>} />
   const onboarding = screen === 'onboarding'
   const canStudy = role === 'learner' || role === 'teacher'
   const initials = (account.full_name ?? 'K').trim().slice(0, 1).toUpperCase()
@@ -178,6 +180,9 @@ function Settings({ account, model, href, screen, role }) {
     setDailyGoal(account.daily_goal ?? 5)
     setWritingGrid(account.writing_grid ?? 'CROSS')
   }, [account.daily_goal, account.writing_grid])
+
+  if (account.must_change_password) return <AsyncState state="forbidden" title="Bạn cần đổi mật khẩu"
+    action={<a href={href('account', 'change-password')}>Đổi mật khẩu</a>} />
 
   const authMethod = account.has_password && account.has_google ? 'Mật khẩu & Google'
     : account.has_google ? 'Google OAuth'
@@ -213,6 +218,7 @@ function Settings({ account, model, href, screen, role }) {
       <div className={styles.controls}>
         <TextField type="file" label="Ảnh đại diện" accept=".png,.jpg,.jpeg" onChange={model.selectAvatar}
           hint="Định dạng JPG hoặc PNG, tối đa 2 MB." disabled={model.pending} />
+        <ButtonLink variant="secondary" href={href('account', 'change-password', role)}>Đổi mật khẩu</ButtonLink>
         {account.avatar_url && (
           <Button type="button" variant="secondary" onClick={model.removeAvatar} disabled={model.pending}>Xóa ảnh</Button>
         )}
@@ -261,33 +267,12 @@ function Settings({ account, model, href, screen, role }) {
       </form>
     </section>
 
-    {!onboarding && canStudy && <section className={styles.panel} aria-label="Dữ liệu cá nhân">
-      <h2>Dữ liệu cá nhân</h2>
-      <p className={styles.meta}>Xem trước hoặc tải tiến độ học dưới dạng JSON (5 bảng), hoặc gửi yêu cầu xóa tài khoản (có 30 ngày để hủy).</p>
+    {!onboarding && canStudy && <section className={styles.panel} aria-label="Dữ liệu và quyền riêng tư">
+      <h2>Dữ liệu &amp; Quyền riêng tư</h2>
+      <p className={styles.meta}>Xem thống kê dữ liệu học (5 bảng), xuất bản sao lưu JSON/CSV hoặc gửi yêu cầu xóa tài khoản 30 ngày.</p>
       <div className={styles.controls}>
-        <Button type="button" variant="secondary" onClick={model.openJsonPreview} disabled={model.pending}>Xem trước JSON</Button>
-        <Button type="button" variant="secondary" onClick={model.exportJson} disabled={model.pending}>Tải dữ liệu học (JSON)</Button>
-        <Button type="button" variant="danger" onClick={model.openDeleteDialog} disabled={model.pending}>Yêu cầu xóa tài khoản</Button>
+        <ButtonLink variant="secondary" href={href('account', 'privacy', role)}>Mở Dữ liệu &amp; Quyền riêng tư</ButtonLink>
       </div>
-      <Dialog open={Boolean(model.jsonPreview)} onClose={model.closeJsonPreview}
-        title="Xem trước dữ liệu cá nhân (JSON)"
-        description="Bản chụp nhất quán 5 bảng (user_account, mastery, practice_attempt, exam_attempt, submission) trong transaction RepeatableRead.">
-        {model.jsonPreview && (
-          <pre className={styles.jsonPreview}>{JSON.stringify(model.jsonPreview, null, 2)}</pre>
-        )}
-        <div className={styles.controls}>
-          <Button type="button" variant="secondary" onClick={model.closeJsonPreview}>Đóng</Button>
-          <Button type="button" onClick={model.exportJson} disabled={model.pending}>Tải tệp JSON</Button>
-        </div>
-      </Dialog>
-      <Dialog open={model.confirmDeleteOpen} onClose={model.closeDeleteDialog}
-        title="Yêu cầu xóa tài khoản"
-        description="Tài khoản sẽ chuyển sang chờ xóa và tự động xóa hẳn sau 30 ngày. Bạn có thể đăng nhập lại trong 30 ngày để hủy.">
-        <div className={styles.controls}>
-          <Button type="button" variant="secondary" onClick={model.closeDeleteDialog} disabled={model.pending}>Giữ tài khoản</Button>
-          <Button type="button" variant="danger" onClick={model.confirmDeletion} disabled={model.pending}>Gửi yêu cầu xóa</Button>
-        </div>
-      </Dialog>
     </section>}
   </>
 }

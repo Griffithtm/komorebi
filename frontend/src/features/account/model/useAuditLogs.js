@@ -16,11 +16,24 @@ export const auditActionLabels = {
   ARCHIVE: 'Lưu trữ nội dung',
 }
 
+function readInitialAuditFilters() {
+  const qs = new URLSearchParams(globalThis.location?.search ?? '')
+  return {
+    actor: qs.get('actor') ?? '',
+    action: qs.get('action') ?? '',
+    targetUserId: qs.get('target_user_id') ?? '',
+    from: qs.get('from') ?? '',
+    to: qs.get('to') ?? '',
+  }
+}
+
 export function useAuditLogs() {
-  const [actor, setActor] = useState('')
-  const [action, setAction] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [initial] = useState(readInitialAuditFilters)
+  const [actor, setActor] = useState(initial.actor)
+  const [action, setAction] = useState(initial.action)
+  const [targetUserId, setTargetUserId] = useState(initial.targetUserId)
+  const [from, setFrom] = useState(initial.from)
+  const [to, setTo] = useState(initial.to)
   const [page, setPage] = useState(1)
   const [state, setState] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -36,6 +49,7 @@ export function useAuditLogs() {
     listAuditLogs({
       actor: actor || undefined,
       action: action || undefined,
+      target_user_id: targetUserId || undefined,
       from: from || undefined,
       to: to || undefined,
       page,
@@ -48,7 +62,7 @@ export function useAuditLogs() {
         if (!controller.signal.aborted) setFailure(error)
       })
     return () => controller.abort()
-  }, [actor, action, from, to, page, reload, invalidRange])
+  }, [actor, action, targetUserId, from, to, page, reload, invalidRange])
 
   function update(setter) {
     return (value) => {
@@ -68,9 +82,10 @@ export function useAuditLogs() {
   const totalPages = Math.max(1, Math.ceil((state?.total ?? 0) / (state?.page_size ?? 10)))
 
   return {
-    actor, action, from, to, page, totalPages, state, failure, selected, invalidRange,
+    actor, action, targetUserId, from, to, page, totalPages, state, failure, selected, invalidRange,
     setActor: update(setActor),
     setAction: update(setAction),
+    setTargetUserId: update(setTargetUserId),
     setFrom: update(setFrom),
     setTo: update(setTo),
     setPage, openDetail,
@@ -78,6 +93,7 @@ export function useAuditLogs() {
     clearFilters: () => {
       setActor('')
       setAction('')
+      setTargetUserId('')
       setFrom('')
       setTo('')
       setPage(1)

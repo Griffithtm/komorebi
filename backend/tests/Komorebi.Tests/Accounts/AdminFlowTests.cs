@@ -591,6 +591,35 @@ public sealed class AdminFlowTests
         }
     }
 
+    [Fact]
+    public async Task OtpIssueEnforcesSixtySecondCooldownForResetAndVerification()
+    {
+        var (appCs, adminCs) = GetConnectionStrings();
+        await using var appDs = NpgsqlDataSource.Create(appCs);
+        await using var adminDs = NpgsqlDataSource.Create(adminCs);
+        var accountStore = new PostgresAccountStore(appDs);
+        var resetStore = new PostgresPasswordResetStore(appDs);
+
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var verifyEmail = $"otp-ver-{tag}@example.test";
+        var resetEmail = $"otp-rst-{tag}@example.test";
+
+        try
+        {
+            Assert.True(await accountStore.RegisterAsync(verifyEmail, "Verify Cooldown", "Secret123!", CancellationToken.None));
+            Assert.Equal(verifyEmail, await accountStore.IssueEmailVerificationOtpAsync(verifyEmail, new string('1', 64), CancellationToken.None));
+            Assert.Null(await accountStore.IssueEmailVerificationOtpAsync(verifyEmail, new string('2', 64), CancellationToken.None));
+
+            Assert.True(await accountStore.RegisterAsync(resetEmail, "Reset Cooldown", "Secret123!", CancellationToken.None));
+            Assert.Equal(resetEmail, await resetStore.IssueCodeAsync(resetEmail, new string('A', 64), CancellationToken.None));
+            Assert.Null(await resetStore.IssueCodeAsync(resetEmail, new string('B', 64), CancellationToken.None));
+        }
+        finally
+        {
+            await CleanupAsync(adminDs, verifyEmail, resetEmail);
+        }
+    }
+
     private sealed class FailingAuditLogWriter : IAuditLogWriter
     {
         public Task WriteAsync(AuditLogEntry entry, CancellationToken ct) => throw new InvalidOperationException("Simulated audit failure");

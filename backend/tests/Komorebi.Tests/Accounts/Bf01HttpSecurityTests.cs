@@ -471,4 +471,38 @@ public sealed class Bf01HttpSecurityTests
             if (Directory.Exists(avatarRoot)) Directory.Delete(avatarRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task PublicAccountExposesAuthMethodAndActivityTimestamps()
+    {
+        var avatarRoot = Path.Combine(Path.GetTempPath(), "komorebi-avatars-" + Guid.NewGuid().ToString("N"));
+        var email = UniqueEmail("meta");
+        using var factory = CreateFactory(avatarRoot);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+        try
+        {
+            using (var reg = await client.SendAsync(Req(HttpMethod.Post, "/api/v1/accounts",
+                new { full_name = "Meta Learner", email, password = "Password123" })))
+                Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+
+            using (var login = await client.SendAsync(Req(HttpMethod.Post, "/api/v1/auth/session",
+                new { email, password = "Password123" })))
+                Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+            using var me = await client.SendAsync(Req(HttpMethod.Get, "/api/v1/account/me"));
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+            using var doc = JsonDocument.Parse(await me.Content.ReadAsStringAsync());
+            var root = doc.RootElement;
+            Assert.True(root.GetProperty("has_password").GetBoolean());
+            Assert.False(root.GetProperty("has_google").GetBoolean());
+            Assert.Equal(JsonValueKind.String, root.GetProperty("last_login_at").ValueKind);
+            Assert.Equal(JsonValueKind.String, root.GetProperty("created_at").ValueKind);
+        }
+        finally
+        {
+            await CleanupAsync(email);
+            if (Directory.Exists(avatarRoot)) Directory.Delete(avatarRoot, recursive: true);
+        }
+    }
 }

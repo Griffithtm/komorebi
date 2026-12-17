@@ -8,11 +8,12 @@ const routes = [
   { id: 'recover', label: 'Quên mật khẩu', roles: ['guest'] },
   { id: 'onboarding', label: 'Thiết lập học tập', roles: ['learner'], hidden: true },
   { id: 'profile', label: 'Hồ sơ và cài đặt', roles: members },
+  { id: 'privacy', label: 'Dữ liệu & Quyền riêng tư', roles: ['learner', 'teacher'] },
   { id: 'change-password', label: 'Đổi mật khẩu', roles: members },
   { id: 'notifications', label: 'Thông báo', roles: members },
   { id: 'dashboard', label: 'Dashboard Admin', roles: ['admin'] },
   { id: 'admin', label: 'Quản lý tài khoản', roles: ['admin'] },
-  { id: 'security', label: 'Kiểm tra bảo mật', roles: ['admin'] },
+  { id: 'import', label: 'Nhập Biên tập viên (.csv)', roles: ['admin'] },
   { id: 'teacher-requests', label: 'Đơn giáo viên', roles: ['admin'] },
   { id: 'audit', label: 'Nhật ký thao tác', roles: ['admin'] },
 ]

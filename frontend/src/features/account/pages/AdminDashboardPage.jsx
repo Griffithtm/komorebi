@@ -1,13 +1,22 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Select, Table } from '../../../shared/ui/index.js'
-import { formatVietnamDate } from '../../../shared/lib/formatDate.js'
+import { formatVietnamDate, formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
 import { downloadCsv } from '../model/csvExport.js'
-import { useAdminDashboard } from '../model/useAdminDashboard.js'
+import { buildAdminDeepLink, useAdminDashboard } from '../model/useAdminDashboard.js'
+import { auditActionLabels } from '../model/useAuditLogs.js'
 import styles from './AccountFlow.module.css'
 
 const dauColumns = [
   { key: 'date', label: 'Ngày (giờ Việt Nam)' },
   { key: 'active_learners', label: 'Người học hoạt động', align: 'right' },
+]
+
+const recentLogColumns = [
+  { key: 'created_at', label: 'Thời gian' },
+  { key: 'actor', label: 'Người thao tác' },
+  { key: 'action', label: 'Hành động' },
+  { key: 'target', label: 'Đối tượng' },
+  { key: 'reason', label: 'Lý do' },
 ]
 
 function DauBarChart({ dau }) {
@@ -77,10 +86,10 @@ export function AdminDashboardPage({ href }) {
   const unreviewedTotal = (unreviewed?.exams ?? 0) + (unreviewed?.grammar_versions ?? 0)
   const totalRoleCount = Math.max(1, accounts.total)
   const roleSegments = [
-    { key: 'LEARNER', label: 'Học viên', count: accounts.by_role.LEARNER, cls: styles.segLearner },
-    { key: 'TEACHER', label: 'Giáo viên', count: accounts.by_role.TEACHER, cls: styles.segTeacher },
-    { key: 'CONTENT_MANAGER', label: 'Biên tập', count: accounts.by_role.CONTENT_MANAGER, cls: styles.segCm },
-    { key: 'ADMIN', label: 'Admin', count: accounts.by_role.ADMIN, cls: styles.segAdmin },
+    { key: 'LEARNER', label: 'Học viên', count: accounts.by_role.LEARNER ?? 0, cls: styles.segLearner },
+    { key: 'TEACHER', label: 'Giáo viên', count: accounts.by_role.TEACHER ?? 0, cls: styles.segTeacher },
+    { key: 'CONTENT_MANAGER', label: 'Biên tập', count: accounts.by_role.CONTENT_MANAGER ?? 0, cls: styles.segCm },
+    { key: 'ADMIN', label: 'Admin', count: accounts.by_role.ADMIN ?? 0, cls: styles.segAdmin },
   ]
 
   function exportDashboardCsv() {
@@ -96,7 +105,7 @@ export function AdminDashboardPage({ href }) {
       <header className={styles.headingRow}>
         <div>
           <h1>Dashboard Quản trị</h1>
-          <p className={styles.meta}>Theo dõi tài khoản, đơn giáo viên, nội dung chưa hậu kiểm, báo lỗi và người học hoạt động.</p>
+          <p className={styles.meta}>Trạm điều phối: bấm từng chỉ số để mở thẳng danh sách đã lọc sẵn.</p>
         </div>
         <div className={styles.controls}>
           <Button type="button" variant="secondary" onClick={exportDashboardCsv} disabled={!dau?.length}>Xuất báo cáo (.csv)</Button>
@@ -115,23 +124,36 @@ export function AdminDashboardPage({ href }) {
             ))}
           </div>
           <div className={styles.metricMetaList}>
-            <span>Học viên: <strong>{accounts.by_role.LEARNER}</strong></span>
-            <span>Giáo viên: <strong>{accounts.by_role.TEACHER}</strong></span>
-            <span>Biên tập: <strong>{accounts.by_role.CONTENT_MANAGER}</strong></span>
-            <span>Admin: <strong>{accounts.by_role.ADMIN}</strong></span>
+            <span>Học viên: <strong>{accounts.by_role.LEARNER ?? 0}</strong></span>
+            <span>Biên tập: <strong>{accounts.by_role.CONTENT_MANAGER ?? 0}</strong></span>
+            <span>Admin: <strong>{accounts.by_role.ADMIN ?? 0}</strong></span>
           </div>
           <div className={styles.controls}>
-            <Badge tone="success">Hoạt động: {accounts.by_status.ACTIVE}</Badge>
-            <Badge tone="warning">Khóa tạm: {accounts.by_status.LOCKED}</Badge>
+            <a className={styles.chipLink} href={buildAdminDeepLink(href, 'admin', { status: 'ACTIVE' })}>
+              <Badge tone="success">Hoạt động: {accounts.by_status.ACTIVE ?? 0}</Badge>
+            </a>
+            <a className={styles.chipLink} href={buildAdminDeepLink(href, 'admin', { tab: 'locked' })}>
+              <Badge tone="warning">Tạm khóa 15p: {model.lockedCount}</Badge>
+            </a>
+            <a className={styles.chipLink} href={buildAdminDeepLink(href, 'admin', { tab: 'inactive' })}>
+              <Badge tone="danger">Bị khóa (INACTIVE): {accounts.by_status.INACTIVE ?? 0}</Badge>
+            </a>
+            <a className={styles.chipLink} href={buildAdminDeepLink(href, 'admin', { tab: 'pending-deletion' })}>
+              <Badge tone="neutral">Chờ xóa 30 ngày: {accounts.by_status.PENDING_DELETION ?? 0}</Badge>
+            </a>
           </div>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('account', 'admin', 'admin')}>Quản lý tài khoản</ButtonLink>
+          <div className={styles.controls + ' ' + styles.metricAction}>
+            <ButtonLink variant="secondary" href={href('account', 'admin', 'admin')}>Quản lý tài khoản</ButtonLink>
+            <ButtonLink variant="text" href={buildAdminDeepLink(href, 'admin', { tab: 'first-login' })}>Chưa đổi MK lần đầu</ButtonLink>
+          </div>
         </article>
 
         <article className={styles.metricCard}>
           <p className={styles.meta}>Đơn giáo viên chờ duyệt</p>
           <p className={styles.metricValue}>{pendingApps}</p>
           <p className={styles.meta}>Đơn ở trạng thái PENDING cần xem xét và ghi nhận kết quả.</p>
-          <ButtonLink variant="secondary" className={styles.metricAction} href={href('account', 'teacher-requests', 'admin')}>Xét đơn giáo viên</ButtonLink>
+          <ButtonLink variant="secondary" className={styles.metricAction}
+            href={buildAdminDeepLink(href, 'teacher-requests', { status: 'PENDING' })}>Xét đơn giáo viên</ButtonLink>
         </article>
 
         <article className={styles.metricCard}>
@@ -179,6 +201,29 @@ export function AdminDashboardPage({ href }) {
               id: entry.date,
               date: formatVietnamDate(entry.date + 'T00:00:00+07:00'),
               active_learners: entry.active_learners,
+            }))} />
+        )}
+      </section>
+
+      <section className={styles.panel} aria-label="Thao tác quản trị gần đây">
+        <div className={styles.toolbar}>
+          <div>
+            <h2>5 thao tác quản trị gần đây</h2>
+            <p className={styles.meta}>Theo dõi nhanh thay đổi mới nhất từ audit_log trước khi sang nhật ký đầy đủ.</p>
+          </div>
+          <ButtonLink variant="secondary" href={href('account', 'audit', 'admin')}>Xem toàn bộ nhật ký</ButtonLink>
+        </div>
+        {!model.recentLogs.length ? (
+          <AsyncState state="empty" title="Chưa có nhật ký quản trị gần đây." />
+        ) : (
+          <Table caption="5 thao tác quản trị mới nhất" columns={recentLogColumns}
+            rows={model.recentLogs.map((entry) => ({
+              id: entry.audit_log_id,
+              created_at: formatVietnamDateTime(entry.created_at),
+              actor: entry.actor_name,
+              action: <Badge>{auditActionLabels[entry.action] ?? entry.action}</Badge>,
+              target: entry.target_label,
+              reason: entry.reason ?? '—',
             }))} />
         )}
       </section>

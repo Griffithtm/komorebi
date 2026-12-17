@@ -1,8 +1,9 @@
 import { AsyncState } from '../../../shared/ui/index.js'
 import { findAccountRoute } from '../model/routes.js'
+import { AccountPrivacyPage } from './AccountPrivacyPage.jsx'
 import { AdminAccountsPage } from './AdminAccountsPage.jsx'
+import { AdminCsvImportPage } from './AdminCsvImportPage.jsx'
 import { AdminDashboardPage } from './AdminDashboardPage.jsx'
-import { AdminSecurityPage } from './AdminSecurityPage.jsx'
 import { AuditLogPage } from './AuditLogPage.jsx'
 import { LiveAccountPage } from './LiveAccountPage.jsx'
 import { NotificationsPage } from './NotificationsPage.jsx'
@@ -13,10 +14,11 @@ import styles from './AccountFlow.module.css'
 const accountHeadings = {
   onboarding: ['Chọn nhịp học của bạn', 'Bắt đầu từ nơi bạn thấy thoải mái. Bạn có thể đổi các lựa chọn sau.'],
   profile: ['Hồ sơ & cài đặt', 'Quản lý thông tin, ảnh đại diện, cài đặt học và dữ liệu cá nhân.'],
+  privacy: ['Dữ liệu & Quyền riêng tư', 'Xem thống kê dữ liệu học tập, sao lưu JSON/CSV và quản lý yêu cầu xóa tài khoản 30 ngày.'],
   'change-password': ['Đổi mật khẩu', 'Cập nhật hoặc thiết lập mật khẩu cho tài khoản Komorebi.'],
-  notifications: ['Thông báo', 'Theo dõi thông báo hệ thống, lọc theo sự kiện và đánh dấu đã đọc.'],
-  admin: ['Quản lý tài khoản', 'Tìm kiếm, lọc, nhập biên tập viên từ CSV và quản lý trạng thái tài khoản.'],
-  security: ['Kiểm tra bảo mật', 'Theo dõi tài khoản khóa tạm 15 phút, nhân sự chưa đổi mật khẩu lần đầu và hàng đợi xóa 30 ngày.'],
+  notifications: ['Thông báo', 'Theo dõi thông báo hệ thống, lọc theo sự kiện của vai trò và đánh dấu đã đọc.'],
+  admin: ['Quản lý tài khoản', 'Tìm kiếm, lọc 5 nhóm bảo mật, thao tác hàng loạt và quản lý trạng thái tài khoản.'],
+  import: ['Nhập Biên tập viên từ Excel/CSV', 'Tải tệp .csv, chỉnh sửa trực tiếp từng dòng, kiểm tra trùng email rồi xác nhận tạo hàng loạt.'],
   audit: ['Nhật ký thao tác', 'Tra cứu lịch sử thao tác quản trị chỉ đọc theo BR-34 (lưu 180 ngày).'],
 }
 
@@ -29,10 +31,11 @@ export function AccountFlowPage(props) {
   if (screen === 'dashboard') return <AdminDashboardPage href={href} />
 
   const Page = liveScreens.includes(screen) ? LiveAccountPage
-    : screen === 'notifications' ? NotificationsPage
-      : screen === 'admin' ? AdminAccountsPage
-        : screen === 'security' ? AdminSecurityPage
-          : AuditLogPage
+    : screen === 'privacy' ? AccountPrivacyPage
+      : screen === 'notifications' ? NotificationsPage
+        : screen === 'admin' ? AdminAccountsPage
+          : screen === 'import' ? AdminCsvImportPage
+            : AuditLogPage
 
   const [title, description] = accountHeadings[screen] ?? [route.label, 'Quản lý thông tin tài khoản.']
   return <div className={styles.flow}>

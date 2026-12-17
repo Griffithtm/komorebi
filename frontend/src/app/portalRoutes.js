@@ -2,6 +2,7 @@ import { roles } from './roles.js'
 
 const accountGuest = [['Đăng nhập', 'account', 'login'], ['Đăng ký', 'account', 'register'], ['Quên mật khẩu', 'account', 'recover']]
 const accountUser = [['Hồ sơ', 'account', 'profile'], ['Đổi mật khẩu', 'account', 'change-password'], ['Thông báo', 'account', 'notifications']]
+const accountLearnerTeacher = [...accountUser, ['Dữ liệu & Quyền riêng tư', 'account', 'privacy']]
 const study = [
   ['Bảng kana', 'practice', 'kana'], ['Luyện viết', 'practice', 'writing'], ['Quiz', 'practice', 'quiz'],
   ['Ôn hôm nay', 'practice', 'review'], ['Ngữ pháp', 'practice', 'grammar'], ['Tiến độ', 'practice', 'progress'],
@@ -27,13 +28,13 @@ export const portalNavigation = {
     group('Học tập', study),
     group('Tra cứu', resources),
     group('Thi và lớp học', [...exams, ['Lớp của tôi', 'classes', 'roster'], ['Bài được giao', 'classes', 'assignments'], ['Đơn giáo viên', 'classes', 'application']]),
-    group('Tài khoản', accountUser),
+    group('Tài khoản', accountLearnerTeacher),
   ],
   teacher: [
     group('Giảng dạy', [['Tổng quan lớp', 'classes', 'dashboard'], ['Lớp và thành viên', 'classes', 'roster'], ['Giao bài', 'classes', 'assignments'], ['Bảng điểm', 'classes', 'gradebook'], ['Đấu nhóm', 'classes', 'game']]),
     group('Học tập', [...study, ...exams]),
     group('Tra cứu', resources),
-    group('Tài khoản', accountUser),
+    group('Tài khoản', accountLearnerTeacher),
   ],
   'content-manager': [
     group('Biên tập', [['Tổng quan', 'dictionary', 'dashboard'], ['Mục từ', 'dictionary', 'editor'], ['Nhập dữ liệu', 'dictionary', 'import'], resources[1], ['Tài nguyên', 'dictionary', 'resources'], ['Báo lỗi từ điển', 'dictionary', 'reports']]),
@@ -41,7 +42,7 @@ export const portalNavigation = {
     group('Tài khoản', accountUser),
   ],
   admin: [
-    group('Quản trị', [['Dashboard quản trị', 'account', 'dashboard'], ['Quản lý tài khoản', 'account', 'admin'], ['Kiểm tra bảo mật', 'account', 'security'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
+    group('Quản trị', [['Dashboard quản trị', 'account', 'dashboard'], ['Quản lý tài khoản', 'account', 'admin'], ['Nhập Biên tập viên', 'account', 'import'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
     group('Nội dung', [['Hậu kiểm', 'exams', 'moderation'], ['Báo lỗi nội dung', 'dictionary', 'reports']]),
     group('Tài khoản', accountUser),
   ],
