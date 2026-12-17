@@ -53,8 +53,8 @@ function WordSounds({ currentLevel }) {
       {!detail ? <AsyncState state="loading" /> : detail.error ? <AsyncState state="error" description={detail.error.message}
         action={<Button onClick={model.retry}>Thử lại</Button>} /> : <>
         <h2 ref={sampleHeading} tabIndex={-1} lang="ja">{detail.data.item.text}</h2><p lang="ja">{detail.data.item.reading}</p>
-        <AudioCue key={model.selected} item={{ kind: 'word', glyph: detail.data.item.text, speechText: detail.data.item.reading }} audioUrl={dictionaryMedia(detail.data.audio_key)} />
-        <p className={styles.muted}>Nghe mẫu, đọc lại và chú ý trường âm, âm ngắt っ, âm mũi ん. Nếu chưa có tệp mẫu, dùng giọng Nhật của thiết bị.</p>
+        <AudioCue key={model.selected} remoteOnly item={{ kind: 'word', glyph: detail.data.item.text }} audioUrl={dictionaryMedia(detail.data.audio_key)} />
+        <p className={styles.muted}>Nghe mẫu, đọc lại và chú ý trường âm, âm ngắt っ, âm mũi ん.</p>
       </>}
     </section>}
   </>

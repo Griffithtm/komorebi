@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { dictionaryMedia } from '../../dictionary/index.js'
 import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { AudioCue } from '../components/AudioCue.jsx'
 import { useKanaQuiz, vocabularyModes } from '../model/useKanaQuiz.js'
@@ -41,7 +42,8 @@ function Question({ model, vocabulary }) {
     <Badge>Câu {index + 1}/{questions.length}</Badge>
     {question.prompt ? <h2 lang={model.mode === 'MEANING_WORD' ? 'vi' : 'ja'}>{question.prompt}</h2>
       : <AudioCue key={index} item={{ kind: vocabulary ? 'word' : 'kana', glyph: question.audio_glyph,
-        speechText: question.audio_reading }} />}
+        speechText: question.audio_reading }} remoteOnly={vocabulary}
+        audioUrl={vocabulary ? dictionaryMedia(question.audio_key) : undefined} />}
     <div className={styles.answer}>{question.options.map((option, i) => (
       <Button key={option} variant="secondary" lang={question.audio_glyph || ['WORD_READING', 'MEANING_WORD'].includes(model.mode) ? 'ja' : undefined}
         className={grade?.correct_index === i ? styles.correctAnswer : undefined}

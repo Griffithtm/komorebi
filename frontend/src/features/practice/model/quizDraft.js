@@ -21,6 +21,7 @@ export function readQuizDraft(key, kind) {
       !(question.audio_glyph === null || typeof question.audio_glyph === 'string') ||
       !(question.prompt?.trim() || question.audio_glyph?.trim()) ||
       (kind === 'vocabulary' && !(question.audio_reading === null || typeof question.audio_reading === 'string')) ||
+      (kind === 'vocabulary' && !(question.audio_key === null || typeof question.audio_key === 'string')) ||
       !Array.isArray(question.options) || question.options.length !== 4 ||
       question.options.some((option) => typeof option !== 'string')) ||
       new Set(questions.map(({ token }) => token)).size !== questions.length ||
