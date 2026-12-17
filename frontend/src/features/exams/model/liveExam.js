@@ -19,7 +19,7 @@ export function formatTimer(seconds) {
 }
 
 export function examMediaUrl(key) {
-  const base = import.meta.env?.VITE_EXAM_MEDIA_BASE_URL
+  const base = import.meta.env?.VITE_EXAM_MEDIA_BASE_URL || '/bf04-audio'
   if (!key || !base) return null
   const segments = key.split('/')
   if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return null
