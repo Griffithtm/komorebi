@@ -176,6 +176,63 @@ public sealed class PostgresAdminStore(NpgsqlDataSource? dataSource, IAuditLogWr
         return created;
     }
 
+    public async Task<BulkImportResult> BulkCreateContentManagersAsync(long actorId,
+        IReadOnlyList<BulkContentManagerInput> items, CancellationToken ct)
+    {
+        var hashed = items
+            .Select(i => (i.FullName, i.Email, Hash: Password.HashPassword(i.TemporaryPassword, 11)))
+            .ToArray();
+        var loweredEmails = hashed.Select(i => i.Email.ToLowerInvariant()).ToArray();
+
+        await using var db = await ConnectAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+
+        var duplicates = new List<string>();
+        await using (var dupCmd = new NpgsqlCommand("""
+            SELECT lower(email) FROM public.user_account WHERE lower(email) = ANY(@emails)
+            """, db, tx))
+        {
+            dupCmd.Parameters.AddWithValue("emails", loweredEmails);
+            await using var reader = await dupCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                duplicates.Add(reader.GetString(0));
+        }
+
+        if (duplicates.Count > 0)
+            return new BulkImportResult([], duplicates);
+
+        var created = new List<AdminAccountItem>(hashed.Length);
+        foreach (var item in hashed)
+        {
+            long? userId;
+            await using (var cmd = new NpgsqlCommand("""
+                INSERT INTO public.user_account(account_type, email, full_name, password_hash, email_verified, must_change_password)
+                VALUES ('CONTENT_MANAGER', @email, @name, @hash, true, true)
+                ON CONFLICT (lower(email)) DO NOTHING
+                RETURNING user_id
+                """, db, tx))
+            {
+                cmd.Parameters.AddWithValue("email", item.Email);
+                cmd.Parameters.AddWithValue("name", item.FullName);
+                cmd.Parameters.AddWithValue("hash", item.Hash);
+                userId = await cmd.ExecuteScalarAsync(ct) as long?;
+            }
+
+            if (userId is null)
+                return new BulkImportResult([], [item.Email.ToLowerInvariant()]);
+
+            await auditLogWriter.WriteAsync(db, tx,
+                new AuditLogEntry(actorId, "CREATE_ACCOUNT", AuditTargetKind.User, userId.Value,
+                    "Tạo tài khoản biên tập viên từ tệp CSV"), ct);
+            var account = await FindByIdAsync(userId.Value, db, tx, ct);
+            if (account is not null)
+                created.Add(account);
+        }
+
+        await tx.CommitAsync(ct);
+        return new BulkImportResult(created, []);
+    }
+
     public async Task<AdminPatchResult> UpdateAccountAsync(long actorId, long targetId, string? status, bool unlock,
         string? reason, CancellationToken ct)
     {

@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
+import { downloadCsv } from '../model/csvExport.js'
 import {
   accountStatusLabels, accountTypeLabels, isTemporarilyLocked, useAdminAccounts,
 } from '../model/useAdminAccounts.js'
@@ -28,6 +30,7 @@ const actionCopy = {
 
 export function AdminAccountsPage({ href }) {
   const model = useAdminAccounts()
+  const csvInputRef = useRef(null)
   const hasFilters = Boolean(model.query || model.accountType || model.status || model.lockedOnly)
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
@@ -43,6 +46,19 @@ export function AdminAccountsPage({ href }) {
   const selectedAccount = model.detail?.account
   const dialogMeta = model.actionDialog ? actionCopy[model.actionDialog.kind] : null
 
+  function exportAccountsCsv() {
+    downloadCsv(
+      'komorebi-accounts.csv',
+      ['ID', 'Họ và tên', 'Email', 'Vai trò', 'Trạng thái', 'Xác minh email', 'Đổi MK lần đầu', 'Khóa tạm đến', 'Ngày tạo'],
+      items.map((u) => [
+        u.user_id, u.full_name ?? '', u.email ?? '', u.account_type, u.status,
+        u.email_verified ? 'Đã xác minh' : 'Chưa xác minh',
+        u.must_change_password ? 'Bắt buộc' : 'Không',
+        u.locked_until ?? '', u.created_at ?? '',
+      ]),
+    )
+  }
+
   return (
     <div className={styles.flow}>
       {model.notice && <p role="status" className={styles.success}>{model.notice}</p>}
@@ -53,8 +69,29 @@ export function AdminAccountsPage({ href }) {
             <h2>Danh sách tài khoản ({model.listState?.total ?? 0})</h2>
             <p className={styles.meta}>Bấm vào họ tên để xem chi tiết tài khoản, trạng thái đơn giáo viên và lịch sử thao tác.</p>
           </div>
-          <Button type="button" onClick={model.openCreate}>Tạo tài khoản nhân sự</Button>
+          <div className={styles.controls}>
+            <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={model.importCsv} />
+            <Button type="button" variant="secondary" onClick={exportAccountsCsv} disabled={!items.length}>Xuất CSV</Button>
+            <Button type="button" variant="secondary" onClick={model.downloadCsvTemplate}>Tải file mẫu (.csv)</Button>
+            <Button type="button" disabled={model.importPending}
+              onClick={() => csvInputRef.current?.click()}>
+              {model.importPending ? 'Đang nhập CSV…' : 'Nhập Biên tập viên (.csv)'}
+            </Button>
+          </div>
         </div>
+
+        {model.importError && (
+          <div role="alert" className={styles.error}>
+            <p>{model.importError}</p>
+            {model.importErrors.length > 0 && (
+              <ul>
+                {model.importErrors.map((err, idx) => (
+                  <li key={idx}>Dòng {err.row} ({err.field}): {err.message}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <div className={styles.filterGrid}>
           <TextField label="Tìm theo tên hoặc email" value={model.query}
@@ -184,25 +221,6 @@ export function AdminAccountsPage({ href }) {
           )}
         </section>
       )}
-
-      <Dialog open={model.createOpen} onClose={model.closeCreate} title="Tạo tài khoản nhân sự"
-        description="Tài khoản Biên tập viên hoặc Quản trị viên mới sẽ bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên.">
-        <form className={styles.form} onSubmit={model.submitCreate}>
-          <TextField name="full_name" label="Họ và tên" maxLength={100} required />
-          <TextField name="email" label="Email" type="email" maxLength={254} required />
-          <Select name="account_type" label="Vai trò nhân sự" defaultValue="CONTENT_MANAGER">
-            <option value="CONTENT_MANAGER">Biên tập viên</option>
-            <option value="ADMIN">Quản trị viên</option>
-          </Select>
-          <TextField name="temporary_password" label="Mật khẩu tạm" type="password" minLength={8} maxLength={72}
-            hint="Từ 8 ký tự, có cả chữ và số. Tối đa 72 byte UTF-8." required />
-          {model.mutationError && <p role="alert" className={styles.error}>{model.mutationError}</p>}
-          <div className={styles.controls}>
-            <Button type="button" variant="secondary" onClick={model.closeCreate} disabled={model.mutationPending}>Hủy</Button>
-            <Button type="submit" disabled={model.mutationPending}>Tạo nhân sự</Button>
-          </div>
-        </form>
-      </Dialog>
 
       <Dialog open={Boolean(model.actionDialog)} onClose={model.closeAction}
         title={dialogMeta?.title ?? ''}

@@ -50,8 +50,13 @@ internal static class AccountSession
             options.SlidingExpiration = false;
             options.Events.OnRedirectToLogin = ctx => ApiError.WriteAsync(ctx.HttpContext, 401,
                 "AUTHENTICATION_REQUIRED", "Vui lòng đăng nhập để tiếp tục.");
-            options.Events.OnRedirectToAccessDenied = ctx => ApiError.WriteAsync(ctx.HttpContext, 403,
-                "FORBIDDEN", "Tài khoản chưa có quyền thực hiện thao tác này.");
+            options.Events.OnRedirectToAccessDenied = ctx =>
+                ctx.HttpContext.User.Identity?.IsAuthenticated == true &&
+                !ctx.HttpContext.User.HasClaim("password_ready", "1")
+                    ? ApiError.WriteAsync(ctx.HttpContext, 403, "PASSWORD_CHANGE_REQUIRED",
+                        "Bạn cần đổi mật khẩu lần đầu trước khi sử dụng hệ thống.")
+                    : ApiError.WriteAsync(ctx.HttpContext, 403, "FORBIDDEN",
+                        "Tài khoản chưa có quyền thực hiện thao tác này.");
             options.Events.OnValidatePrincipal = async ctx =>
             {
                 var id = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);

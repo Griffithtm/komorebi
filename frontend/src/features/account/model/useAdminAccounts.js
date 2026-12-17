@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
-  createStaffAccount, deactivateAccount, getAdminAccountDetail,
-  listAdminAccounts, reactivateAccount, unlockAccount,
+  deactivateAccount, getAdminAccountDetail,
+  importContentManagersCsv, listAdminAccounts, reactivateAccount, unlockAccount,
 } from '../api/adminApi.js'
 
 export const accountTypeLabels = {
@@ -36,11 +36,13 @@ export function useAdminAccounts() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState(null)
 
-  const [createOpen, setCreateOpen] = useState(false)
   const [actionDialog, setActionDialog] = useState(null)
   const [mutationPending, setMutationPending] = useState(false)
   const [mutationError, setMutationError] = useState('')
   const [notice, setNotice] = useState('')
+  const [importPending, setImportPending] = useState(false)
+  const [importError, setImportError] = useState('')
+  const [importErrors, setImportErrors] = useState([])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -99,27 +101,6 @@ export function useAdminAccounts() {
     setPage(1)
   }
 
-  async function submitCreate(event) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = Object.fromEntries(new FormData(form))
-    setMutationPending(true)
-    setMutationError('')
-    setNotice('')
-    try {
-      const created = await createStaffAccount(fields)
-      form.reset()
-      setCreateOpen(false)
-      setSelectedId(created.user_id)
-      setNotice(`Đã tạo tài khoản ${created.full_name}. Nhân sự cần đổi mật khẩu ở lần đăng nhập đầu tiên.`)
-      setReload((n) => n + 1)
-    } catch (error) {
-      setMutationError(error.message)
-    } finally {
-      setMutationPending(false)
-    }
-  }
-
   async function submitAction(event) {
     event.preventDefault()
     if (!actionDialog) return
@@ -147,22 +128,52 @@ export function useAdminAccounts() {
     }
   }
 
+  function downloadCsvTemplate() {
+    const csv = '\uFEFFfull_name,email,temporary_password\r\nBiên tập viên Mẫu 1,cm.mau1@komorebi.local,Komorebi123!\r\nBiên tập viên Mẫu 2,cm.mau2@komorebi.local,Komorebi123!\r\n'
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'komorebi-content-managers-template.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function importCsv(event) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    setImportPending(true)
+    setImportError('')
+    setImportErrors([])
+    setNotice('')
+    try {
+      const result = await importContentManagersCsv(file)
+      setNotice(`Đã tạo ${result.created_count} tài khoản Biên tập viên từ tệp CSV (bắt buộc đổi mật khẩu lần đầu).`)
+      setReload((n) => n + 1)
+    } catch (error) {
+      setImportError(error.message || 'Không thể nhập tệp CSV.')
+      setImportErrors(Array.isArray(error.errors) ? error.errors : [])
+    } finally {
+      setImportPending(false)
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil((listState?.total ?? 0) / (listState?.page_size ?? 10)))
 
   return {
     query, accountType, status, lockedOnly, page, totalPages,
     listState, failure, selectedId, detail, detailLoading, detailError,
-    createOpen, actionDialog, mutationPending, mutationError, notice,
+    actionDialog, mutationPending, mutationError, notice,
+    importPending, importError, importErrors,
     setQuery: updateFilter(setQuery),
     setAccountType: updateFilter(setAccountType),
     setStatus: updateFilter(setStatus),
     setLockedOnly: updateFilter(setLockedOnly),
     setPage, setSelectedId, clearFilters,
     refresh: () => setReload((n) => n + 1),
-    openCreate: () => { setMutationError(''); setCreateOpen(true) },
-    closeCreate: () => { setMutationError(''); setCreateOpen(false) },
     openAction: (kind, user) => { setMutationError(''); setActionDialog({ kind, user }) },
     closeAction: () => { setMutationError(''); setActionDialog(null) },
-    submitCreate, submitAction,
+    submitAction, downloadCsvTemplate, importCsv,
   }
 }

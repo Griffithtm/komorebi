@@ -538,6 +538,130 @@
   font: var(--text-body);
 }
 
+.chartWrap {
+  overflow-x: auto;
+  padding-block: var(--space-2);
+}
+
+.chartSvg {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 320px;
+  max-block-size: 210px;
+}
+
+.chartAxis {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.chartBar {
+  fill: var(--color-primary);
+}
+
+.chartValue {
+  fill: var(--color-text);
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+}
+
+.chartLabel {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.roleBar {
+  display: flex;
+  block-size: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-primary-soft);
+}
+
+.segLearner { background: var(--color-primary); }
+.segTeacher { background: var(--color-success); }
+.segCm { background: var(--color-warning); }
+.segAdmin { background: var(--color-danger); }
+
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-button);
+  background: var(--color-canvas);
+  gap: var(--space-1);
+  inline-size: fit-content;
+}
+
+.segBtn {
+  min-block-size: var(--control-minimum);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.segBtn[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: var(--shadow);
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-3);
+  font: var(--text-small);
+}
+
+.checkPass { color: var(--color-success); font-weight: var(--weight-semibold); }
+.checkPending { color: var(--color-text-muted); }
+
+.countdown {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.rangeField {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rangeField label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: var(--weight-semibold);
+}
+
+.rangeField input[type='range'] {
+  inline-size: 100%;
+  accent-color: var(--color-primary);
+  min-block-size: var(--control-minimum);
+}
+
+.jsonPreview {
+  max-block-size: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  font: 12px / 1.5 var(--font-monospace);
+}
+
 @media (width < 768px) {
   .fields,
   .metrics {
