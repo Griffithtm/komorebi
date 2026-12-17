@@ -31,10 +31,10 @@ export function LiveExamHistoryPage({ href }) {
   const error = result?.error
   const rows = result?.items?.map((attempt) => ({
     id: attempt.id,
-    title: <>{attempt.exam_title} <small className={styles.detail}>· {attempt.level}</small></>,
+    title: <div className={styles.historyTitle}><strong>{attempt.exam_title}</strong><small className={styles.detail}>{attempt.level}</small></div>,
     mode: examModes[attempt.mode],
     started: <time dateTime={attempt.started_at}>{dateFormatter.format(new Date(attempt.started_at))}</time>,
-    status: <Badge>{examStates[attempt.status]}</Badge>,
+    status: <Badge tone={attempt.status === 'SUBMITTED' ? 'success' : attempt.status === 'IN_PROGRESS' ? 'warning' : 'neutral'}>{examStates[attempt.status]}</Badge>,
     score: attempt.total_score == null ? '—' : attempt.total_score + '/180',
     best: attempt.best_score == null ? '—' : attempt.best_score + '/180',
     action: attempt.status === 'ABANDONED' ? '—' : <a className={styles.link} href={attemptHref(href, attempt.id)}>
@@ -42,7 +42,7 @@ export function LiveExamHistoryPage({ href }) {
     </a>,
   }))
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell + ' ' + styles.historyPage}>
       <header className={styles.titleRow}>
         <div className={styles.heading}>
           <h1>Những lần thử sức</h1>

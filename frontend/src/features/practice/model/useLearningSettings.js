@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { readLearningSettings } from '../api/learningSettingsApi.js'
 
 const guestSettings = { show_furigana: true, show_han_viet: true, show_stroke_hint: true,
-  sound_enabled: true, writing_grid: 'CROSS' }
+  sound_enabled: true, writing_grid: 'CROSS', current_level: 'INTRO' }
 
 export function useLearningSettings(enabled) {
   const [revision, setRevision] = useState(0)

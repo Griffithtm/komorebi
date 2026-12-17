@@ -237,12 +237,15 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     for (const request of requests.filter((r) => r !== progress)) {
       if (request.url.includes('account/me')) await reply(request, { current_level: 'N5' })
       else if (request.url.includes('topics')) await reply(request, { items: [{ id: '9', level: 'N5', name: 'Chủ đề fixture', sort_order: 1, item_count: 40 }] })
+      else if (request.url.endsWith('/study/review')) await reply(request, { items: Array.from({ length: 6 }, (_, i) => ({ ...item(i + 1), item_text: 'Ôn thử ' + (i + 1) })), next_cursor: 'more' })
       else await reply(request, { items: [{ id: '5', title: 'Bài giao fixture', class_name: 'Lớp fixture', status: 'OPEN',
         submission_status: 'NOT_STARTED', due_at: '2026-12-16T00:00:00Z' }] })
     }
     const text = document.getElementById('fixture').textContent
     for (const expected of ['Chủ đề fixture', 'Bài giao fixture', '142', '3 ngày', '7%'])
       check(text.includes(expected), 'missing dashboard content: ' + expected)
+    check(document.querySelectorAll('[aria-label="Hàng ôn xem trước"] li').length === 5 && !text.includes('Ôn thử 6'), 'preview not limited to five')
+    check(!text.includes('Chưa có dữ liệu thống kê chính thức') && !text.includes('nguồn award'), 'placeholder cards remain')
   })
   await test('Dashboard: malformed supporting APIs display errors instead of crashing', async () => {
     await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/' + f + '/' + s }))
@@ -252,6 +255,84 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
       else await reply(request, {})
     }
     check(document.getElementById('fixture').textContent.includes('không hợp lệ'), 'malformed context did not become a visible error')
+  })
+  const dashboardProgress = { today: '2026-12-16', daily_goal: 5, passed_today: 6, due_count: 12, total_xp: 499,
+    learner_level: 1, current_streak: 3, best_streak: 7, scopes: [
+      { scope_type: 'LEVEL', scope_key: 'N4', item_count: 50, mastered_count: 20, percent: 40 },
+      { scope_type: 'TOPIC', scope_key: '9', item_count: 50, mastered_count: 20, percent: 40 },
+    ] }
+  const answerDashboard = async ({ progress = {}, level = 'N4', review = { items: [], next_cursor: null }, assignments = [] } = {}) => {
+    for (const request of requests) {
+      if (request.url.endsWith('/study/progress')) await reply(request, { ...dashboardProgress, ...progress })
+      else if (request.url.endsWith('/study/review')) await reply(request, review)
+      else if (request.url.includes('account/me')) await reply(request, { current_level: level, full_name: 'Minh An' })
+      else if (request.url.includes('topics')) await reply(request, { items: [{ id: '9', level: 'N4', name: 'Chủ đề N4', sort_order: 1, item_count: 50 }] })
+      else await reply(request, { items: assignments })
+    }
+  }
+  await test('Dashboard: personal greeting, overflow goal, XP boundary, capped assignments and level-aware links', async () => {
+    const href = (f, s) => '/learner/' + f + '/' + s
+    await mount(() => React.createElement(LearnerDashboardPage, { href }))
+    await answerDashboard({ assignments: Array.from({ length: 5 }, (_, i) => ({ id: String(i + 1), title: 'Bài gần hạn ' + (i + 1),
+      class_name: 'Lớp N4', status: 'OPEN', submission_status: i % 2 ? 'IN_PROGRESS' : 'NOT_STARTED',
+      due_at: new Date(Date.now() + (i - 1) * 86400000).toISOString() })).reverse() })
+    const panel = document.getElementById('fixture'), text = panel.textContent
+    for (const value of ['Minh An', 'Đã vượt mục tiêu 1 mục', 'Còn 1 XP tới cấp 2', 'Còn 30 mục', 'Quá hạn'])
+      check(text.includes(value), 'missing dashboard value: ' + value)
+    const goal = panel.querySelector('progress[aria-label="Mục học đã đạt"]')
+    check(goal.max === 5 && goal.value === 5 && panel.querySelector('dl').textContent.includes('6 / 5'), 'overflow goal was clamped as text or bar exceeds max')
+    const tasks = [...panel.querySelectorAll('[aria-label="Bài giao gần hạn"] li')]
+    check(tasks.length === 3 && tasks[0].textContent.includes('Bài gần hạn 1') && !text.includes('Bài gần hạn 4'), 'assignment order/limit incorrect')
+    const quick = [...panel.querySelectorAll('nav[aria-label="Chọn hoạt động học"] a')]
+    check(quick.length === 4, 'missing quick actions')
+    for (const link of quick.filter((link) => !link.href.includes('/writing')))
+      check(new URL(link.href).searchParams.get('level') === 'N4', 'quick action ignored profile level')
+    const topic = [...panel.querySelectorAll('a')].find((link) => link.textContent === 'Tiếp tục chủ đề')
+    check(new URL(topic.href).searchParams.get('topic_id') === '9', 'topic action lost ID')
+    check(requests.length === 5 && requests.every((request) => !request.options.method), 'dashboard sent writes or redundant requests')
+  })
+  await test('Dashboard: INTRO, empty queue and completed goals use real empty states and Kana actions', async () => {
+    await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/learner/' + f + '/' + s }))
+    await answerDashboard({ level: 'INTRO', progress: { due_count: 0, passed_today: 5, total_xp: 500, learner_level: 2, scopes: [
+      { scope_type: 'KANA_TABLE', scope_key: 'HIRAGANA', item_count: 71, mastered_count: 10, percent: 14 },
+      { scope_type: 'KANA_TABLE', scope_key: 'KATAKANA', item_count: 71, mastered_count: 0, percent: 0 },
+    ] } })
+    const panel = document.getElementById('fixture'), text = panel.textContent
+    for (const value of ['Nhập môn', 'Hiragana', 'Katakana', 'Đã đạt mục tiêu hôm nay', 'Còn 500 XP tới cấp 3', 'Không còn mục đến hạn', 'không có bài giao'])
+      check(text.includes(value), 'missing INTRO/empty state: ' + value)
+    check([...panel.querySelectorAll('[aria-label="Việc nên làm tiếp theo"] a')].some((link) => link.href.endsWith('/practice/kana')), 'INTRO next step does not open Kana')
+    const quiz = panel.querySelector('nav a')
+    check(new URL(quiz.href).searchParams.get('type') === 'kana', 'INTRO quick quiz is not Kana')
+  })
+  await test('Dashboard: empty due queue recommends the unfinished topic in the profile level', async () => {
+    await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/learner/' + f + '/' + s }))
+    await answerDashboard({ progress: { due_count: 0 } })
+    const action = document.querySelector('[aria-label="Việc nên làm tiếp theo"] a')
+    const url = new URL(action.href)
+    check(action.textContent === 'Tiếp tục học' && url.pathname === '/learner/dictionary/topics' &&
+      url.searchParams.get('level') === 'N4' && url.searchParams.get('topic_id') === '9', 'next topic action lost level or ID')
+  })
+  await test('Dashboard: review preview handles loading, retry and expiry independently of summary', async () => {
+    await mount(() => React.createElement(LearnerDashboardPage, { href: (f, s) => '/learner/' + f + '/' + s }))
+    for (const request of requests) {
+      if (request.url.endsWith('/study/progress')) await reply(request, dashboardProgress)
+      else if (request.url.endsWith('/study/review')) continue
+      else if (request.url.includes('account/me')) await reply(request, { current_level: 'N4' })
+      else await reply(request, { items: [] })
+    }
+    const preview = () => document.querySelector('[aria-label="Hàng ôn xem trước"]')
+    check(preview().textContent.includes('Đang tải'), 'preview missing loading state')
+    const initial = requests.find((request) => request.url.endsWith('/study/review'))
+    await reply(initial, { message: 'Không tải được hàng ôn' }, 503)
+    check(preview().textContent.includes('Không tải được hàng ôn') && document.querySelector('dl').textContent.includes('499'), 'preview failure hid summary')
+    await act(() => [...preview().querySelectorAll('button')].find((button) => button.textContent === 'Thử lại').click())
+    await reply(requests.at(-1), { items: [{ ...item(31), item_text: 'Chữ cần ôn' }], next_cursor: null })
+    check(preview().textContent.includes('Chữ cần ôn'), 'retry did not restore preview')
+    await act(() => globalThis.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await reply(requests.filter((request) => request.url.endsWith('/study/progress')).at(-1), dashboardProgress)
+    const lastReview = requests.filter((request) => request.url.endsWith('/study/review')).at(-1)
+    await reply(lastReview, { message: 'Đăng nhập lại' }, 401)
+    check(preview().textContent.includes('Vui lòng đăng nhập') && !preview().textContent.includes('Chữ cần ôn'), 'expired review kept private items')
   })
   await test('Dashboard: Back refreshes account, topics and assignments; late responses stay discarded', async () => {
     await mount(() => { model = useDashboardContext(); return null })
@@ -290,13 +371,77 @@ async function verify(React, createRoot, useStudyProgress, useKanaQuiz, useGramm
     check(!model.detail.data && !model.selection, 'back to list retained old exercise')
   })
   const preferences = { show_furigana: false, show_han_viet: false, show_stroke_hint: false,
-    sound_enabled: false, writing_grid: 'PLAIN' }
+    sound_enabled: false, writing_grid: 'PLAIN', current_level: 'N5' }
   const href = (flow, screen) => '/' + (flow ?? 'learner') + '/' + (screen ?? '')
   const click = (label) => {
     const button = [...document.querySelectorAll('#fixture button')].find((item) => item.textContent === label)
     check(button, 'missing button: ' + label)
     button.click()
   }
+  await test('Profile level: Quiz, Grammar and Pronunciation honor URL, profile and INTRO; manual choice stays local', async () => {
+    const originalSearch = location.search
+    try {
+      for (const screen of ['quiz', 'grammar', 'pronunciation']) {
+        for (const [query, profile, expected] of [
+          ['', 'N4', 'N4'], ['', 'N5', 'N5'], ['', 'INTRO', 'N5'], ['', null, 'N5'],
+          ['level=N5', 'N4', 'N5'], ['level=N4', 'N5', 'N4'],
+        ]) {
+          history.replaceState(null, '', '?' + (screen === 'quiz' ? 'type=vocabulary&' : '') + query)
+          await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen, href }))
+          check(requests.length === 1 && requests[0].url === '/api/v1/account/me', 'content loaded before settings')
+          await reply(requests[0], { ...preferences, user_id: '42', current_level: profile })
+          const select = [...document.querySelectorAll('#fixture select')].find((entry) =>
+            [...entry.options].some((option) => option.value === 'N4'))
+          check(select?.value === expected, screen + ' default differs from requested/profile level')
+          if (screen !== 'quiz') {
+            check(new URL(requests[1].url, location.origin).searchParams.get('level') === expected,
+              screen + ' first request differs from selected level')
+            await reply(requests[1], screen === 'grammar' ? { items: [] } : { items: [], has_more: false })
+          }
+          const other = expected === 'N4' ? 'N5' : 'N4'
+          await act(() => { select.value = other; select.dispatchEvent(new Event('change', { bubbles: true })) })
+          if (screen !== 'grammar') {
+            await act(() => select.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+          }
+          const sent = requests.at(-1)
+          check((screen === 'quiz' ? body(sent).level : new URL(sent.url, location.origin).searchParams.get('level')) === other,
+            screen + ' ignored manual level')
+          check(requests.every((request) => !['PATCH', 'PUT'].includes(request.options.method)), 'selection changed account')
+        }
+      }
+    } finally { history.replaceState(null, '', originalSearch) }
+  })
+  await test('Profile level: malformed profile blocks content; retry starts with the recovered N4 profile', async () => {
+    for (const screen of ['quiz', 'grammar', 'pronunciation']) {
+      history.replaceState(null, '', '?')
+      await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen, href }))
+      await reply(requests[0], { ...preferences, current_level: 'N3' })
+      check(document.getElementById('fixture').textContent.includes('Không thể tải cài đặt học') && requests.length === 1,
+        screen + ' silently used a default after invalid profile')
+      await act(() => click('Thử lại cài đặt học'))
+      await reply(requests[1], { ...preferences, current_level: 'N4' })
+      const select = [...document.querySelectorAll('#fixture select')].find((entry) =>
+        [...entry.options].some((option) => option.value === 'N4'))
+      check(select?.value === 'N4', screen + ' did not use retried profile')
+    }
+  })
+  await test('Profile level: restored vocabulary tickets survive a profile change without creating a new quiz', async () => {
+    const originalSearch = location.search
+    history.replaceState(null, '', '?type=vocabulary')
+    const key = 'komorebi:quiz:42:vocabulary:quiz:' + location.search
+    const saved = { questions: questions.questions.map((question) => ({ ...question, audio_reading: null })),
+      mode: 'KANJI_MEANING', index: 0, answers: questions.questions.map(() => null) }
+    sessionStorage.setItem(key, JSON.stringify(saved))
+    try {
+      for (const currentLevel of ['N5', 'N4']) {
+        await mount(() => React.createElement(PracticeFlowPage, { role: 'learner', screen: 'quiz', href }))
+        await reply(requests[0], { ...preferences, user_id: '42', current_level: currentLevel })
+        check(document.getElementById('fixture').textContent.includes('Câu 1/5') && requests.length === 1,
+          'profile change reset a saved quiz or fetched new tickets')
+        check(sessionStorage.getItem(key) === JSON.stringify(saved), 'saved tickets changed')
+      }
+    } finally { sessionStorage.removeItem(key); history.replaceState(null, '', originalSearch) }
+  })
   await test('Review: overdue/today counts, combined filters, empty state and pagination keep due items intact', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh',
       year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

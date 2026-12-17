@@ -11,7 +11,7 @@ const statusNames = { DRAFT: 'Nháp', PUBLISHED: 'Đã đăng', HIDDEN: 'Đã g�
 const formatDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 const columns = [
   { key: 'title', label: 'Nội dung' }, { key: 'status', label: 'Trạng thái' },
-  { key: 'date', label: 'Đăng lúc' }, { key: 'action', label: 'Chi tiết' },
+  { key: 'date', label: 'Đăng lúc' }, { key: 'action', label: 'Thao tác' },
 ]
 
 export function ContentModerationPage({ href }) {
@@ -20,8 +20,11 @@ export function ContentModerationPage({ href }) {
   const snapshot = detail?.value
   const rows = queue?.value?.items.map((item) => ({
     id: item.kind + ':' + item.id,
-    title: item.title,
-    status: <EntryBadges entry={item} />,
+    title: <div className={styles.queueTitle}>
+      <strong>{item.title}</strong>
+      <EntryMeta entry={item} />
+    </div>,
+    status: <EntryStatus entry={item} />,
     date: <time dateTime={item.published_at}>{formatDate.format(new Date(item.published_at))}</time>,
     action: <Button variant="text" onClick={() => model.select(item)} disabled={model.busy}
       aria-label={'Xem nội dung ' + item.title}>Xem nội dung</Button>,
@@ -31,8 +34,6 @@ export function ContentModerationPage({ href }) {
       <header className={styles.heading}>
         <h1>Hậu kiểm nội dung</h1>
         <p>Hậu kiểm sau xuất bản. Nội dung có AI hỗ trợ được ưu tiên, sau đó đến nội dung đăng sớm hơn.</p>
-        <p><a href={href('dictionary', 'reports', 'admin')}>Mở hàng chờ báo lỗi nội dung</a></p>
-        <p>Báo lỗi không tự gỡ nội dung. Kiểm tra nội dung trước khi gỡ hoặc khôi phục tại đây.</p>
       </header>
       <section className={styles.shell} aria-label="Hàng chờ hậu kiểm" aria-busy={!queue}>
         <div className={styles.filters}>
@@ -47,7 +48,7 @@ export function ContentModerationPage({ href }) {
         {!queue && <AsyncState state="loading" title="Đang tải hàng chờ hậu kiểm…" />}
         {queue?.error && <ModerationError error={queue.error} href={href} retry={model.refresh} />}
         {rows?.length === 0 && <AsyncState state="empty" title="Không có nội dung phù hợp" />}
-        {Boolean(rows?.length) && <div className={styles.panel}>
+        {Boolean(rows?.length) && <div className={styles.panel + ' ' + styles.queuePanel}>
           <Table caption="Hậu kiểm và trạng thái nội dung" columns={columns} rows={rows} />
         </div>}
         {(model.page > 1 || queue?.value?.has_more) && <div className={styles.row}>
@@ -122,15 +123,24 @@ function ReviewDetail({ detail, model }) {
   </>
 }
 
-function EntryBadges({ entry }) {
+function EntryMeta({ entry }) {
   return <div className={styles.row}>
     <Badge>{entry.kind === 'exams' ? 'Đề JLPT' : 'Ngữ pháp'}</Badge>
     <Badge>{entry.level}</Badge>
     {entry.version_no && <Badge>Phiên bản {entry.version_no}</Badge>}
-    {entry.ai_assisted && <Badge>AI hỗ trợ</Badge>}
-    <Badge>{entry.status === 'HIDDEN' ? 'Đã gỡ' : 'Đang đăng'}</Badge>
-    <Badge>{entry.reviewed_at ? 'Đã kiểm' : 'Chưa hậu kiểm'}</Badge>
+    {entry.ai_assisted && <Badge tone="warning">AI hỗ trợ</Badge>}
   </div>
+}
+
+function EntryStatus({ entry }) {
+  return <div className={styles.queueStatus}>
+    <Badge tone={entry.status === 'HIDDEN' ? 'danger' : 'success'}>{entry.status === 'HIDDEN' ? 'Đã gỡ' : 'Đang đăng'}</Badge>
+    <Badge tone={entry.reviewed_at ? 'success' : 'warning'}>{entry.reviewed_at ? 'Đã kiểm' : 'Chưa hậu kiểm'}</Badge>
+  </div>
+}
+
+function EntryBadges({ entry }) {
+  return <div className={styles.row}><EntryMeta entry={entry} /><EntryStatus entry={entry} /></div>
 }
 
 function ReviewQuestion({ question, number, canModerate, onModerate }) {

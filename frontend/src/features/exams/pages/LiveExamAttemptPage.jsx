@@ -49,12 +49,12 @@ function ExamAttempt({ id, href }) {
       {isOngoing ? <div className={styles.overview}>
         {question ? <ExamQuestion question={question} number={index + 1} total={questions.length}
           locked={locked} onSelect={model.save} prompt={prompt}>
-          <div className={styles.row}>
+          <div className={styles.questionActions}>
             <Button variant="secondary" disabled={busy || index === 0} onClick={() => goTo(index - 1)}>Câu trước</Button>
             <Button variant="secondary" disabled={busy || index === questions.length - 1} onClick={() => goTo(index + 1)}>Câu tiếp</Button>
           </div>
         </ExamQuestion> : <AsyncState state="empty" title="Phần này chưa có câu hỏi" />}
-        <aside className={styles.panel} aria-label="Tiến độ làm đề">
+        <aside className={styles.panel + ' ' + styles.attemptSidebar} aria-label="Tiến độ làm đề">
           <h2>Tiến độ làm đề</h2>
           <p role="status">Đã trả lời {answeredCount} / {questions.length} câu trong phần này</p>
           {sectionIndex !== -1 && <ol className={styles.partList} aria-label="Các phần của đề">
@@ -72,7 +72,7 @@ function ExamAttempt({ id, href }) {
           <p className={styles.detail}>{sectionIndex !== -1
             ? 'Đồng hồ vẫn chạy khi bạn rời trang. Phần đã nộp sẽ đóng.'
             : 'Lựa chọn đầu tiên của mỗi câu được tính vào kết quả.'}</p>
-          <div className={styles.row}>
+          <div className={styles.attemptActions}>
             <Button disabled={locked} onClick={() => setConfirmation({ type: 'submit', section })}>
               {section === 'PRACTICE' || section === 'LISTENING' ? 'Nộp bài' : 'Nộp phần và tiếp tục'}
             </Button>
@@ -127,7 +127,7 @@ function ExamAttempt({ id, href }) {
 function ExamQuestion({ question, number, total, locked, onSelect, prompt, children }) {
   const review = question.feedback
   return (
-    <article className={styles.panel}>
+    <article className={styles.panel + ' ' + styles.questionPanel}>
       <p className={styles.detail}>Câu {number} / {total}{!prompt && ' · ' + examSections[question.section]}</p>
       {question.group && <div className={styles.passage}>
         {question.group.passage && <p><Furigana text={question.group.passage} /></p>}
@@ -157,7 +157,7 @@ function Result({ result, xp }) {
   return <section className={styles.panel}>
     <div className={styles.titleRow}>
       <h2>Kết quả</h2>
-      {result.is_passed !== null && <Badge>{result.is_passed ? 'Đỗ' : 'Trượt'}{result.is_provisional ? ' dự kiến' : ''}</Badge>}
+      {result.is_passed !== null && <Badge tone={result.is_passed ? 'success' : 'danger'}>{result.is_passed ? 'Đỗ' : 'Trượt'}{result.is_provisional ? ' dự kiến' : ''}</Badge>}
     </div>
     <dl className={styles.metrics}>
       <div><dt>Tổng điểm</dt><dd>{result.total_score ?? '—'}/180</dd></div>
