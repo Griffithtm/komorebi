@@ -22,6 +22,13 @@ const auditColumns = [
   { key: 'reason', label: 'Lý do' },
 ]
 
+const previewColumns = [
+  { key: 'row', label: 'Dòng' },
+  { key: 'full_name', label: 'Họ tên' },
+  { key: 'email', label: 'Email' },
+  { key: 'status', label: 'Kết quả kiểm tra' },
+]
+
 const actionCopy = {
   deactivate: { title: 'Vô hiệu hóa tài khoản', submit: 'Vô hiệu hóa tài khoản', variant: 'danger' },
   reactivate: { title: 'Kích hoạt lại tài khoản', submit: 'Kích hoạt lại', variant: 'primary' },
@@ -70,12 +77,12 @@ export function AdminAccountsPage({ href }) {
             <p className={styles.meta}>Bấm vào họ tên để xem chi tiết tài khoản, trạng thái đơn giáo viên và lịch sử thao tác.</p>
           </div>
           <div className={styles.controls}>
-            <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={model.importCsv} />
+            <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={model.previewCsv} />
             <Button type="button" variant="secondary" onClick={exportAccountsCsv} disabled={!items.length}>Xuất CSV</Button>
             <Button type="button" variant="secondary" onClick={model.downloadCsvTemplate}>Tải file mẫu (.csv)</Button>
             <Button type="button" disabled={model.importPending}
               onClick={() => csvInputRef.current?.click()}>
-              {model.importPending ? 'Đang nhập CSV…' : 'Nhập Biên tập viên (.csv)'}
+              {model.importPending ? 'Đang kiểm tra CSV…' : 'Nhập Biên tập viên (.csv)'}
             </Button>
           </div>
         </div>
@@ -221,6 +228,56 @@ export function AdminAccountsPage({ href }) {
           )}
         </section>
       )}
+
+      <Dialog open={Boolean(model.importPreview)} onClose={model.closeImportPreview}
+        title="Xem trước danh sách Biên tập viên (.csv)"
+        description={model.importPreview
+          ? `Tệp ${model.importPreview.file?.name ?? ''} · Tổng ${model.importPreview.total_rows} dòng (${model.importPreview.valid_count} tạo mới, ${model.importPreview.skipped_count ?? 0} đã có — bỏ qua, ${model.importPreview.error_count} lỗi).`
+          : ''}>
+        {model.importPreview && (
+          <div className={styles.form}>
+            <div className={styles.controls}>
+              <Badge>Tổng: {model.importPreview.total_rows}</Badge>
+              <Badge tone="success">Tạo mới: {model.importPreview.valid_count}</Badge>
+              {(model.importPreview.skipped_count ?? 0) > 0 && (
+                <Badge tone="warning">Đã có (bỏ qua): {model.importPreview.skipped_count}</Badge>
+              )}
+              {model.importPreview.error_count > 0 && (
+                <Badge tone="danger">Lỗi: {model.importPreview.error_count}</Badge>
+              )}
+            </div>
+            <Table caption="Danh sách kiểm tra trước khi nhập" columns={previewColumns}
+              rows={(model.importPreview.rows ?? []).map((item) => ({
+                id: `${item.row}-${item.email}`,
+                row: item.row,
+                full_name: item.full_name || '—',
+                email: item.email || '—',
+                status: item.status === 'VALID'
+                  ? <Badge tone="success">Tạo mới</Badge>
+                  : item.status === 'SKIPPED'
+                    ? <div className={styles.controls}>
+                        <Badge tone="warning">Bỏ qua</Badge>
+                        <span>{item.error}</span>
+                      </div>
+                    : <div className={styles.controls}>
+                        <Badge tone="danger">Lỗi — bỏ qua</Badge>
+                        <span>{item.error}</span>
+                      </div>,
+              }))} />
+            <div className={styles.controls}>
+              <Button type="button" variant="secondary" onClick={model.closeImportPreview} disabled={model.importPending}>
+                Hủy
+              </Button>
+              <Button type="button" onClick={model.confirmImportCsv}
+                disabled={!model.importPreview.can_import || model.importPending}>
+                {model.importPending
+                  ? 'Đang tạo tài khoản…'
+                  : `Xác nhận tạo ${model.importPreview.valid_count} Biên tập viên`}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       <Dialog open={Boolean(model.actionDialog)} onClose={model.closeAction}
         title={dialogMeta?.title ?? ''}

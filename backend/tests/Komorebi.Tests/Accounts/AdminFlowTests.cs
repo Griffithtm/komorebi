@@ -535,7 +535,7 @@ public sealed class AdminFlowTests
     }
 
     [Fact]
-    public async Task BulkImportContentManagersIsAtomicAndRollsBackOnDuplicate()
+    public async Task BulkImportContentManagersCreatesNewAndSkipsExistingEmails()
     {
         var (appCs, adminCs) = GetConnectionStrings();
         await using var appDs = NpgsqlDataSource.Create(appCs);
@@ -567,17 +567,23 @@ public sealed class AdminFlowTests
                 Assert.True(item.EmailVerified);
             });
 
-            // Second batch contains 1 new email (cm3) + 1 existing email (cm1) -> must rollback cm3 too
-            var duplicateRun = await adminStore.BulkCreateContentManagersAsync(adminId, [
+            var existing = await adminStore.FindExistingEmailsAsync([cm1Email, cm3Email], CancellationToken.None);
+            Assert.Single(existing, cm1Email);
+
+            var auditPage = await adminStore.ListAuditLogsAsync(adminEmail, "CREATE_ACCOUNT", null, null, null, 1, 10, CancellationToken.None);
+            Assert.Equal(2, auditPage.Total);
+
+            // Second batch contains 1 new email (cm3) + 1 existing email (cm1) -> creates cm3 and skips cm1
+            var partialRun = await adminStore.BulkCreateContentManagersAsync(adminId, [
                 new BulkContentManagerInput("Biên tập 3", cm3Email, "TempPass123!"),
                 new BulkContentManagerInput("Trùng Email", cm1Email, "TempPass123!"),
             ], CancellationToken.None);
 
-            Assert.Empty(duplicateRun.Created);
-            Assert.Contains(cm1Email, duplicateRun.DuplicateEmails);
+            Assert.Single(partialRun.Created, item => item.Email == cm3Email);
+            Assert.Single(partialRun.DuplicateEmails, cm1Email);
 
             var searchCm3 = await adminStore.ListAccountsAsync(cm3Email, null, null, false, 1, 10, CancellationToken.None);
-            Assert.Empty(searchCm3.Items);
+            Assert.Single(searchCm3.Items);
         }
         finally
         {

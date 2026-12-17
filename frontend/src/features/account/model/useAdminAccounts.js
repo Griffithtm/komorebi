@@ -43,6 +43,7 @@ export function useAdminAccounts() {
   const [importPending, setImportPending] = useState(false)
   const [importError, setImportError] = useState('')
   const [importErrors, setImportErrors] = useState([])
+  const [importPreview, setImportPreview] = useState(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -139,7 +140,7 @@ export function useAdminAccounts() {
     URL.revokeObjectURL(url)
   }
 
-  async function importCsv(event) {
+  async function previewCsv(event) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!file) return
@@ -148,10 +149,34 @@ export function useAdminAccounts() {
     setImportErrors([])
     setNotice('')
     try {
-      const result = await importContentManagersCsv(file)
-      setNotice(`Đã tạo ${result.created_count} tài khoản Biên tập viên từ tệp CSV (bắt buộc đổi mật khẩu lần đầu).`)
+      const preview = await importContentManagersCsv(file, true)
+      setImportPreview({ file, ...preview })
+    } catch (error) {
+      setImportError(error.message || 'Không thể kiểm tra tệp CSV.')
+      setImportErrors(Array.isArray(error.errors) ? error.errors : [])
+    } finally {
+      setImportPending(false)
+    }
+  }
+
+  async function confirmImportCsv() {
+    if (!importPreview?.file || !importPreview.can_import) return
+    setImportPending(true)
+    setImportError('')
+    setImportErrors([])
+    setNotice('')
+    try {
+      const result = await importContentManagersCsv(importPreview.file, false)
+      setImportPreview(null)
+      const ignored = (result.skipped_count ?? 0) + (result.error_count ?? 0)
+      setNotice(
+        ignored > 0
+          ? `Đã tạo ${result.created_count} Biên tập viên, bỏ qua ${ignored} dòng (trùng hoặc không hợp lệ).`
+          : `Đã tạo ${result.created_count} tài khoản Biên tập viên từ tệp CSV (bắt buộc đổi mật khẩu lần đầu).`,
+      )
       setReload((n) => n + 1)
     } catch (error) {
+      setImportPreview(null)
       setImportError(error.message || 'Không thể nhập tệp CSV.')
       setImportErrors(Array.isArray(error.errors) ? error.errors : [])
     } finally {
@@ -159,13 +184,13 @@ export function useAdminAccounts() {
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil((listState?.total ?? 0) / (listState?.page_size ?? 10)))
+  const totalPages = Math.max(1, Math.ceil((listState?.total ?? 0) / (listState?.page_size ?? 12)))
 
   return {
     query, accountType, status, lockedOnly, page, totalPages,
     listState, failure, selectedId, detail, detailLoading, detailError,
     actionDialog, mutationPending, mutationError, notice,
-    importPending, importError, importErrors,
+    importPending, importError, importErrors, importPreview,
     setQuery: updateFilter(setQuery),
     setAccountType: updateFilter(setAccountType),
     setStatus: updateFilter(setStatus),
@@ -174,6 +199,7 @@ export function useAdminAccounts() {
     refresh: () => setReload((n) => n + 1),
     openAction: (kind, user) => { setMutationError(''); setActionDialog({ kind, user }) },
     closeAction: () => { setMutationError(''); setActionDialog(null) },
-    submitAction, downloadCsvTemplate, importCsv,
+    closeImportPreview: () => setImportPreview(null),
+    submitAction, downloadCsvTemplate, previewCsv, confirmImportCsv,
   }
 }

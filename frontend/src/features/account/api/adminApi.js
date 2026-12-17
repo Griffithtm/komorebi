@@ -29,10 +29,10 @@ export async function getAdminAccountDetail(userId, signal) {
 
 export const createStaffAccount = (payload) => send('/accounts', 'POST', payload)
 
-export function importContentManagersCsv(file) {
+export function importContentManagersCsv(file, dryRun = false) {
   const form = new FormData()
   form.append('file', file)
-  return httpClient(api + '/accounts/import', { method: 'POST', body: form })
+  return httpClient(api + '/accounts/import' + (dryRun ? '?dry_run=true' : ''), { method: 'POST', body: form })
 }
 
 export const deactivateAccount = (userId, reason) =>

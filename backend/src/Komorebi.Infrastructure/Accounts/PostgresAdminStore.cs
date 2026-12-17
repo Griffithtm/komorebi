@@ -176,61 +176,106 @@ public sealed class PostgresAdminStore(NpgsqlDataSource? dataSource, IAuditLogWr
         return created;
     }
 
+    public async Task<IReadOnlyList<string>> FindExistingEmailsAsync(IReadOnlyList<string> emails, CancellationToken ct)
+    {
+        if (emails.Count == 0)
+            return [];
+
+        var lowered = emails.Select(e => e.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        await using var db = await ConnectAsync(ct);
+        var existing = new List<string>();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT lower(email) FROM public.user_account WHERE lower(email) = ANY(@emails)", db);
+        cmd.Parameters.AddWithValue("emails", lowered);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            existing.Add(reader.GetString(0));
+        return existing;
+    }
+
     public async Task<BulkImportResult> BulkCreateContentManagersAsync(long actorId,
         IReadOnlyList<BulkContentManagerInput> items, CancellationToken ct)
     {
-        var hashed = items
-            .Select(i => (i.FullName, i.Email, Hash: Password.HashPassword(i.TemporaryPassword, 11)))
-            .ToArray();
-        var loweredEmails = hashed.Select(i => i.Email.ToLowerInvariant()).ToArray();
+        if (items.Count == 0)
+            return new BulkImportResult([], []);
+
+        var allLowered = items.Select(i => i.Email.ToLowerInvariant()).ToArray();
 
         await using var db = await ConnectAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
 
-        var duplicates = new List<string>();
+        var existingSet = new HashSet<string>(StringComparer.Ordinal);
         await using (var dupCmd = new NpgsqlCommand("""
             SELECT lower(email) FROM public.user_account WHERE lower(email) = ANY(@emails)
             """, db, tx))
         {
-            dupCmd.Parameters.AddWithValue("emails", loweredEmails);
+            dupCmd.Parameters.AddWithValue("emails", allLowered);
             await using var reader = await dupCmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
-                duplicates.Add(reader.GetString(0));
+                existingSet.Add(reader.GetString(0));
         }
 
-        if (duplicates.Count > 0)
-            return new BulkImportResult([], duplicates);
+        var skipped = new List<string>(existingSet);
+        var toCreate = items
+            .Where(i => !existingSet.Contains(i.Email.ToLowerInvariant()))
+            .Select(i => (i.FullName, i.Email, Hash: Password.HashPassword(i.TemporaryPassword, 11)))
+            .ToArray();
 
-        var created = new List<AdminAccountItem>(hashed.Length);
-        foreach (var item in hashed)
+        if (toCreate.Length == 0)
+            return new BulkImportResult([], skipped);
+
+        var emails = toCreate.Select(i => i.Email).ToArray();
+        var names = toCreate.Select(i => i.FullName).ToArray();
+        var hashes = toCreate.Select(i => i.Hash).ToArray();
+
+        var created = new List<AdminAccountItem>(toCreate.Length);
+        await using (var insertCmd = new NpgsqlCommand("""
+            INSERT INTO public.user_account(account_type, email, full_name, password_hash, email_verified, must_change_password)
+            SELECT 'CONTENT_MANAGER', e, n, h, true, true
+            FROM unnest(@emails, @names, @hashes) AS t(e, n, h)
+            ON CONFLICT (lower(email)) DO NOTHING
+            RETURNING user_id, full_name, email, account_type, status, email_verified,
+                      must_change_password, failed_login_count, locked_until,
+                      deletion_requested_at, last_login_at, created_at, NULL::text
+            """, db, tx))
         {
-            long? userId;
-            await using (var cmd = new NpgsqlCommand("""
-                INSERT INTO public.user_account(account_type, email, full_name, password_hash, email_verified, must_change_password)
-                VALUES ('CONTENT_MANAGER', @email, @name, @hash, true, true)
-                ON CONFLICT (lower(email)) DO NOTHING
-                RETURNING user_id
-                """, db, tx))
+            insertCmd.Parameters.AddWithValue("emails", emails);
+            insertCmd.Parameters.AddWithValue("names", names);
+            insertCmd.Parameters.AddWithValue("hashes", hashes);
+            await using var reader = await insertCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                created.Add(ReadAccount(reader));
+        }
+
+        if (created.Count != toCreate.Length)
+        {
+            var inserted = created
+                .Where(c => c.Email is not null)
+                .Select(c => c.Email!.ToLowerInvariant())
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var item in toCreate)
             {
-                cmd.Parameters.AddWithValue("email", item.Email);
-                cmd.Parameters.AddWithValue("name", item.FullName);
-                cmd.Parameters.AddWithValue("hash", item.Hash);
-                userId = await cmd.ExecuteScalarAsync(ct) as long?;
+                var lower = item.Email.ToLowerInvariant();
+                if (!inserted.Contains(lower))
+                    skipped.Add(lower);
             }
+        }
 
-            if (userId is null)
-                return new BulkImportResult([], [item.Email.ToLowerInvariant()]);
-
-            await auditLogWriter.WriteAsync(db, tx,
-                new AuditLogEntry(actorId, "CREATE_ACCOUNT", AuditTargetKind.User, userId.Value,
-                    "Tạo tài khoản biên tập viên từ tệp CSV"), ct);
-            var account = await FindByIdAsync(userId.Value, db, tx, ct);
-            if (account is not null)
-                created.Add(account);
+        if (created.Count > 0)
+        {
+            var createdIds = created.Select(c => c.UserId).ToArray();
+            await using var auditCmd = new NpgsqlCommand("""
+                INSERT INTO public.audit_log(actor_id, action, target_user_id, reason)
+                SELECT @actor, 'CREATE_ACCOUNT', uid, 'Tạo tài khoản biên tập viên từ tệp CSV'
+                FROM unnest(@ids) AS uid
+                """, db, tx);
+            auditCmd.Parameters.AddWithValue("actor", actorId);
+            auditCmd.Parameters.AddWithValue("ids", createdIds);
+            await auditCmd.ExecuteNonQueryAsync(ct);
         }
 
         await tx.CommitAsync(ct);
-        return new BulkImportResult(created, []);
+        return new BulkImportResult(created, skipped);
     }
 
     public async Task<AdminPatchResult> UpdateAccountAsync(long actorId, long targetId, string? status, bool unlock,

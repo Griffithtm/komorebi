@@ -86,7 +86,10 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
 
     [HttpPost("accounts/import")]
     [RequestSizeLimit(1_048_576)]
-    public async Task<IActionResult> ImportContentManagers(IFormFile? file, CancellationToken ct)
+    public async Task<IActionResult> ImportContentManagers(
+        IFormFile? file,
+        [FromQuery(Name = "dry_run")] bool dryRun = false,
+        CancellationToken ct = default)
     {
         if (file is null || file.Length == 0)
             throw Invalid("Vui lòng chọn tệp CSV cần nhập.");
@@ -96,6 +99,7 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
             throw Invalid("Chỉ hỗ trợ tệp định dạng .csv (xuất từ Excel).");
 
         var rows = new List<(int Row, BulkContentManagerInput Input)>();
+        var previewRows = new List<(int Row, string FullName, string Email, string? SkipReason, List<string> RowErrors)>();
         var errors = new List<object>();
         var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -115,25 +119,29 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
             lineNo++;
             if (string.IsNullOrWhiteSpace(line))
                 continue;
-            if (rows.Count >= 100)
+            if (previewRows.Count >= 100)
                 throw Invalid("Mỗi lần chỉ nhập tối đa 100 tài khoản biên tập viên.");
 
             var cols = ParseCsvLine(line);
             if (cols.Count < 3)
             {
-                errors.Add(new { Row = lineNo, Field = "row", Message = "Thiếu cột dữ liệu (cần đủ 3 cột: full_name, email, temporary_password)." });
+                const string msg = "Thiếu cột dữ liệu (cần đủ 3 cột: full_name, email, temporary_password).";
+                errors.Add(new { Row = lineNo, Field = "row", Message = msg });
+                previewRows.Add((lineNo, cols.ElementAtOrDefault(0)?.Trim() ?? "", cols.ElementAtOrDefault(1)?.Trim() ?? "", null, [msg]));
                 continue;
             }
 
             var fullName = cols[0].Trim();
             var rawEmail = cols[1].Trim();
             var tempPassword = cols[2];
-            var rowValid = true;
+            var rowErrors = new List<string>();
+            string? skipReason = null;
 
             if (fullName is not { Length: > 0 and <= 100 })
             {
-                errors.Add(new { Row = lineNo, Field = "full_name", Message = "Họ và tên phải dài từ 1 đến 100 ký tự." });
-                rowValid = false;
+                const string msg = "Họ và tên phải dài từ 1 đến 100 ký tự.";
+                errors.Add(new { Row = lineNo, Field = "full_name", Message = msg });
+                rowErrors.Add(msg);
             }
 
             string? email = null;
@@ -141,35 +149,63 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
             catch (ApiFailureException ex)
             {
                 errors.Add(new { Row = lineNo, Field = "email", Message = ex.Message });
-                rowValid = false;
+                rowErrors.Add(ex.Message);
             }
 
             if (email is not null && !seenEmails.Add(email))
-            {
-                errors.Add(new { Row = lineNo, Field = "email", Message = $"Email '{email}' bị trùng trong tệp CSV." });
-                rowValid = false;
-            }
+                skipReason = "Email bị trùng trong tệp CSV — sẽ bỏ qua.";
 
             try { AccountController.RequireNewPassword(tempPassword); }
             catch (ApiFailureException ex)
             {
                 errors.Add(new { Row = lineNo, Field = "temporary_password", Message = ex.Message });
-                rowValid = false;
+                rowErrors.Add(ex.Message);
             }
 
-            if (rowValid && email is not null)
+            previewRows.Add((lineNo, fullName, email ?? rawEmail, skipReason, rowErrors));
+            if (rowErrors.Count == 0 && skipReason is null && email is not null)
                 rows.Add((lineNo, new BulkContentManagerInput(fullName, email, tempPassword)));
         }
 
-        if (rows.Count == 0 && errors.Count == 0)
+        if (previewRows.Count == 0)
             throw Invalid("Tệp CSV không có dòng dữ liệu nào.");
 
-        if (errors.Count > 0)
+        if (dryRun)
+        {
+            var existing = await store.FindExistingEmailsAsync(seenEmails.ToArray(), ct);
+            var existingSet = existing.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var inspected = previewRows.Select(r =>
+            {
+                if (r.RowErrors.Count > 0)
+                    return new { r.Row, r.FullName, r.Email, Status = "ERROR", Error = (string?)string.Join(" ", r.RowErrors) };
+                if (r.SkipReason is not null)
+                    return new { r.Row, r.FullName, r.Email, Status = "SKIPPED", Error = (string?)r.SkipReason };
+                if (!string.IsNullOrEmpty(r.Email) && existingSet.Contains(r.Email))
+                    return new { r.Row, r.FullName, r.Email, Status = "SKIPPED", Error = (string?)"Email đã có trong hệ thống — sẽ bỏ qua." };
+                return new { r.Row, r.FullName, r.Email, Status = "VALID", Error = (string?)null };
+            }).ToArray();
+
+            var validCount = inspected.Count(r => r.Status == "VALID");
+            var skippedCount = inspected.Count(r => r.Status == "SKIPPED");
+            var errorCount = inspected.Count(r => r.Status == "ERROR");
+            return Ok(new
+            {
+                TotalRows = inspected.Length,
+                ValidCount = validCount,
+                SkippedCount = skippedCount,
+                ErrorCount = errorCount,
+                CanImport = validCount > 0,
+                Rows = inspected,
+            });
+        }
+
+        if (rows.Count == 0)
         {
             return BadRequest(new
             {
                 ErrorCode = "INVALID_IMPORT_FILE",
-                Message = $"Phát hiện {errors.Count} lỗi trong tệp CSV. Chưa có tài khoản nào được tạo.",
+                Message = "Không có dòng hợp lệ nào để tạo tài khoản.",
                 RequestId = HttpContext.TraceIdentifier,
                 Errors = errors,
             });
@@ -177,25 +213,16 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
 
         var result = await store.BulkCreateContentManagersAsync(
             AccountSession.UserId(User), rows.Select(r => r.Input).ToArray(), ct);
-        if (result.DuplicateEmails.Count > 0)
-        {
-            var dupSet = result.DuplicateEmails.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var dupErrors = rows
-                .Where(r => dupSet.Contains(r.Input.Email))
-                .Select(r => new { r.Row, Field = "email", Message = $"Email '{r.Input.Email}' đã tồn tại trong hệ thống." })
-                .ToArray();
-            return Conflict(new
-            {
-                ErrorCode = "EMAIL_ALREADY_REGISTERED",
-                Message = $"Có {dupErrors.Length} email đã tồn tại. Toàn bộ giao dịch đã được hoàn tác.",
-                RequestId = HttpContext.TraceIdentifier,
-                Errors = dupErrors,
-            });
-        }
+        var inFileSkippedCount = previewRows.Count(r => r.RowErrors.Count == 0 && r.SkipReason is not null);
+        var errorRowCount = previewRows.Count(r => r.RowErrors.Count > 0);
 
-        return StatusCode(StatusCodes.Status201Created, new
+        var statusCode = result.Created.Count > 0 ? StatusCodes.Status201Created : StatusCodes.Status200OK;
+        return StatusCode(statusCode, new
         {
             CreatedCount = result.Created.Count,
+            SkippedCount = result.DuplicateEmails.Count + inFileSkippedCount,
+            ErrorCount = errorRowCount,
+            SkippedEmails = result.DuplicateEmails,
             Items = result.Created.Select(ToDto),
         });
     }

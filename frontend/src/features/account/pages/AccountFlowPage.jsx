@@ -2,6 +2,7 @@ import { AsyncState } from '../../../shared/ui/index.js'
 import { findAccountRoute } from '../model/routes.js'
 import { AdminAccountsPage } from './AdminAccountsPage.jsx'
 import { AdminDashboardPage } from './AdminDashboardPage.jsx'
+import { AdminSecurityPage } from './AdminSecurityPage.jsx'
 import { AuditLogPage } from './AuditLogPage.jsx'
 import { LiveAccountPage } from './LiveAccountPage.jsx'
 import { NotificationsPage } from './NotificationsPage.jsx'
@@ -14,7 +15,8 @@ const accountHeadings = {
   profile: ['Hồ sơ & cài đặt', 'Quản lý thông tin, ảnh đại diện, cài đặt học và dữ liệu cá nhân.'],
   'change-password': ['Đổi mật khẩu', 'Cập nhật hoặc thiết lập mật khẩu cho tài khoản Komorebi.'],
   notifications: ['Thông báo', 'Theo dõi thông báo hệ thống, lọc theo sự kiện và đánh dấu đã đọc.'],
-  admin: ['Quản lý tài khoản', 'Tìm kiếm, lọc, xem chi tiết, tạo nhân sự và quản lý trạng thái tài khoản.'],
+  admin: ['Quản lý tài khoản', 'Tìm kiếm, lọc, nhập biên tập viên từ CSV và quản lý trạng thái tài khoản.'],
+  security: ['Kiểm tra bảo mật', 'Theo dõi tài khoản khóa tạm 15 phút, nhân sự chưa đổi mật khẩu lần đầu và hàng đợi xóa 30 ngày.'],
   audit: ['Nhật ký thao tác', 'Tra cứu lịch sử thao tác quản trị chỉ đọc theo BR-34 (lưu 180 ngày).'],
 }
 
@@ -29,7 +31,8 @@ export function AccountFlowPage(props) {
   const Page = liveScreens.includes(screen) ? LiveAccountPage
     : screen === 'notifications' ? NotificationsPage
       : screen === 'admin' ? AdminAccountsPage
-        : AuditLogPage
+        : screen === 'security' ? AdminSecurityPage
+          : AuditLogPage
 
   const [title, description] = accountHeadings[screen] ?? [route.label, 'Quản lý thông tin tài khoản.']
   return <div className={styles.flow}>

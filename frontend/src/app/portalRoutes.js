@@ -41,7 +41,7 @@ export const portalNavigation = {
     group('Tài khoản', accountUser),
   ],
   admin: [
-    group('Quản trị', [['Dashboard quản trị', 'account', 'dashboard'], ['Quản lý tài khoản', 'account', 'admin'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
+    group('Quản trị', [['Dashboard quản trị', 'account', 'dashboard'], ['Quản lý tài khoản', 'account', 'admin'], ['Kiểm tra bảo mật', 'account', 'security'], ['Xét đơn giáo viên', 'account', 'teacher-requests'], ['Quản lý giáo viên', 'classes', 'manage-teachers'], ['Nhật ký', 'account', 'audit']]),
     group('Nội dung', [['Hậu kiểm', 'exams', 'moderation'], ['Báo lỗi nội dung', 'dictionary', 'reports']]),
     group('Tài khoản', accountUser),
   ],
