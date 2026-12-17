@@ -25,14 +25,14 @@ function KanaSounds() {
   </section>
 }
 
-function WordSounds() {
-  const model = usePronunciation()
+function WordSounds({ currentLevel }) {
+  const model = usePronunciation(currentLevel)
   const detail = model.detail
   const sampleHeading = useRef(null)
   useEffect(() => { sampleHeading.current?.focus() }, [detail?.data?.item.id])
   return <>
     <form className={styles.row} onSubmit={model.search}>
-      <Select name="level" label="Cấp JLPT" defaultValue="N5"><option>N5</option><option>N4</option></Select>
+      <Select name="level" label="Cấp JLPT" defaultValue={model.filters.level}><option>N5</option><option>N4</option></Select>
       <TextField name="q" label="Tìm từ để luyện nghe" maxLength={100} />
       <Button type="submit">Tìm học liệu</Button>
     </form>
@@ -60,7 +60,7 @@ function WordSounds() {
   </>
 }
 
-export function PronunciationPage() {
+export function PronunciationPage({ settings } = {}) {
   const [kind, setKind] = useState('word')
   return <div className={styles.flow}>
     <header className={styles.heading}><h1>Luyện phát âm</h1>
@@ -68,6 +68,6 @@ export function PronunciationPage() {
     <Select label="Nội dung phát âm" value={kind} onChange={(event) => setKind(event.target.value)}>
       <option value="word">Từ vựng</option><option value="kana">Kana</option>
     </Select>
-    {kind === 'word' ? <WordSounds /> : <KanaSounds />}
+    {kind === 'word' ? <WordSounds currentLevel={settings?.current_level} /> : <KanaSounds />}
   </div>
 }

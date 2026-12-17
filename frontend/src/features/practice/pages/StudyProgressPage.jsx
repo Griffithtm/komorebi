@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Select } from '../../../shared/ui/index.js'
 import { kindName, scopeName, useStudyProgress } from '../model/useStudyProgress.js'
 import { useDashboardContext } from '../model/useDashboardContext.js'
-import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../model/dashboard.js'
+import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline,
+  dailyGoalMessage, xpProgress, formatDashboardDay } from '../model/dashboard.js'
 import { practiceHref } from '../model/paths.js'
 import { reviewDistance, vietnamDay } from '../model/reviewDate.js'
 import { reviewHref } from '../model/review.js'
 import styles from '../Practice.module.css'
+import dash from './Dashboard.module.css'
 
 const QUIZ_LEVELS = new Set(['N5', 'N4'])
 
@@ -113,29 +115,70 @@ function StudyState({ failure, retry, href }) {
   return <AsyncState state="loading" />
 }
 
-function TopicProgress({ scopes, context, href }) {
+function TopicProgress({ scopes, context, href, action = false }) {
   if (!context.result) return <AsyncState state="loading" />
   const { account, topics } = context.result
   const error = account.error ?? topics.error
   if (error) return <StudyState failure={error} retry={context.retry} href={href} />
   const level = account.data.current_level
+  if (level === 'INTRO' && action) return <>
+    <p>Làm quen Hiragana và Katakana trước khi khám phá chủ đề Kanji và từ vựng.</p>
+    <ButtonLink variant="secondary" href={href('practice', 'kana')}>Học bảng Kana</ButtonLink>
+  </>
   if (!['N5', 'N4'].includes(level)) return <p>Chủ đề kanji và từ vựng dành cho cấp N5 hoặc N4.</p>
   const topic = currentTopic(scopes, topics.data.items, level)
   if (!topic) return <p>Không có chủ đề chưa hoàn thành trong dữ liệu cấp đang học.</p>
   return <div className={styles.stackSmall}>
-    <strong>{topic.name}</strong><p>Chủ đề đầu tiên theo thứ tự của cấp đang học chưa đạt 100%. Phần trăm tính số Kanji và từ vựng có mức thuộc 4–5 trên tổng số mục của chủ đề.</p>
+    <strong>{topic.name}</strong>
+    {!action && <p>Chủ đề đầu tiên theo thứ tự của cấp đang học chưa đạt 100%. Phần trăm tính số Kanji và từ vựng có mức thuộc 4–5 trên tổng số mục của chủ đề.</p>}
     <span>{topic.percent}% đã thuộc · {topic.mastered_count}/{topic.item_count} mục</span>
     <progress className={styles.progress} aria-label={topic.name} value={topic.percent} max="100" />
+    {action && <>
+      <p className={styles.muted}>Còn {topic.item_count - topic.mastered_count} mục để thuộc cả chủ đề.</p>
+      <ButtonLink variant="secondary" href={href('dictionary', 'topics') + '?' + new URLSearchParams({ level, topic_id: topic.scope_key })}>Tiếp tục chủ đề</ButtonLink>
+    </>}
   </div>
 }
 
 function PendingWork({ items }) {
   const pending = pendingAssignments(items)
+  const now = Date.now()
   if (!pending.length) return <p>Bạn không có bài giao đang mở cần hoàn thành.</p>
-  return <ul className={styles.list}>{pending.map((item) => <li key={item.id}>
-    <strong>{item.title}</strong> · {item.class_name}
-    <p>Hạn nộp <time dateTime={item.due_at}>{formatDashboardDeadline(item.due_at)}</time></p>
-  </li>)}</ul>
+  return <>
+    <ul className={dash.assignmentList}>{pending.slice(0, 3).map((item) => <li key={item.id}>
+      <div><strong>{item.title}</strong><p className={styles.muted}>{item.class_name}</p></div>
+      <div className={dash.assignmentMeta}>
+        <Badge tone={Date.parse(item.due_at) < now ? 'danger' : 'neutral'}>
+          {Date.parse(item.due_at) < now ? 'Quá hạn' : item.submission_status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa bắt đầu'}
+        </Badge>
+        <time dateTime={item.due_at}>Hạn {formatDashboardDeadline(item.due_at)}</time>
+      </div>
+    </li>)}</ul>
+    {pending.length > 3 && <p className={styles.muted}>Còn {pending.length - 3} bài giao đang mở khác.</p>}
+  </>
+}
+
+function DashboardReviewPreview({ href, today }) {
+  const { result, failure, retry } = useStudyProgress('review')
+  return <section className={styles.panel + ' ' + dash.reviewPreview} aria-label="Hàng ôn xem trước">
+    <div className={styles.headerActions}><div><h2>Cần ôn tiếp</h2><p className={styles.muted}>Các mục đến hạn, xếp theo hạn ôn.</p></div>
+      <a href={href('practice', 'review')}>Xem tất cả</a></div>
+    {!result ? <StudyState failure={failure} retry={retry} href={href} /> : !result.items.length ? <>
+      <p>Không còn mục đến hạn trong hàng ôn hiện tại. Bạn có thể bắt đầu một lượt luyện mới.</p>
+      <ButtonLink variant="secondary" href={href('practice', 'quiz')}>Luyện thêm với Quiz</ButtonLink>
+    </> : <>
+      <ul className={dash.reviewList}>{result.items.slice(0, 5).map((item) => <li key={item.item_id}>
+        <div className={styles.stackSmall}>
+          <div className={styles.row}><strong lang="ja">{item.item_text}</strong><Badge>{kindName[item.item_type]}</Badge></div>
+          <span className={styles.muted}>Mức {item.mastery_level}/5 · {reviewDistance(item.due_on, today)}</span>
+        </div>
+        {reviewHref(href, item) && <ButtonLink variant="secondary" href={reviewHref(href, item)}>
+          <span>Ôn ngay<span className={dash.srOnly}> {item.item_text}</span></span>
+        </ButtonLink>}
+      </li>)}</ul>
+      {(result.items.length > 5 || result.next_cursor) && <p className={styles.muted}>Đang hiển thị 5 mục đầu hàng ôn. Mở tất cả để xem đầy đủ.</p>}
+    </>}
+  </section>
 }
 
 export function LearnerDashboardPage({ href }) {
@@ -144,79 +187,88 @@ export function LearnerDashboardPage({ href }) {
   const account = context.result?.account
   const level = account?.data?.current_level
   const levels = result ? currentLevelScopes(result.scopes, level) : []
-  return <div className={styles.flow}>
-    <header className={styles.heading}>
+  const name = typeof account?.data?.full_name === 'string' ? account.data.full_name.trim() : ''
+  const topic = result && account?.data && context.result?.topics.data
+    ? currentTopic(result.scopes, context.result.topics.data.items, level) : null
+  const topicHref = topic ? href('dictionary', 'topics') + '?' + new URLSearchParams({ level, topic_id: topic.scope_key }) : null
+  const levelQuery = ['N5', 'N4'].includes(level) ? { level } : {}
+  const quizLink = practiceHref(href, 'quiz', { type: level === 'INTRO' ? 'kana' : 'vocabulary', ...levelQuery })
+  const nextHref = result?.due_count ? href('practice', 'review') : topicHref ?? (level === 'INTRO' ? href('practice', 'kana') : quizLink)
+  const xp = result ? xpProgress(result.total_xp) : null
+  return <div className={styles.flow + ' ' + dash.dashboard}>
+    <header className={styles.headerActions + ' ' + dash.welcome}>
+      <div className={styles.heading}>
+      <p className={dash.eyebrow}>{name ? 'Chào ' + name : 'Chào bạn'}, cùng học thêm một chút</p>
       <h1>Hôm nay của bạn</h1>
-      <p className={styles.muted}>Ôn mục đến hạn, theo dõi mục tiêu và học từng chút mỗi ngày.</p>
+      <p className={styles.muted}>{result ? result.due_count ? `Bạn có ${result.due_count} mục đến hạn cần ôn.` : 'Một ngày mới để củng cố những điều đã học.' : 'Đang chuẩn bị góc học tập của bạn…'}</p>
+      </div>
+      <div className={dash.welcomeMeta}>
+        {result && <time dateTime={result.today}>{formatDashboardDay(result.today)}</time>}
+        {account?.data && <Badge>{level === 'INTRO' ? 'Nhập môn' : level || 'Chưa chọn cấp'} · Cấp đang học</Badge>}
+      </div>
     </header>
     {!result ? <StudyState failure={failure} retry={retry} href={href} /> : <>
-      <div className={styles.dashboardGrid}>
-        <section className={styles.panel + ' ' + styles.dashboardReview}>
-          <h2>Ôn tập hôm nay</h2>
-          <strong className={styles.dueCount}>{result.due_count}</strong>
-          <p>{result.due_count ? 'mục đến hạn cần ôn' : 'mục đến hạn. Bạn đã ôn xong hôm nay.'}</p>
-          <ButtonLink href={href('practice', result.due_count ? 'review' : 'quiz')}>
-            {result.due_count ? 'Ôn ngay' : 'Làm Quiz'}
-          </ButtonLink>
-          <span className={styles.reviewGlyph} lang="ja" aria-hidden="true">復習</span>
-        </section>
-        <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Mục tiêu hôm nay</h2>
-          <strong className={styles.goalCount}>{result.passed_today} / {result.daily_goal}</strong><p>Mỗi mục đạt tính một lần/ngày: quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp. Chỉ xem/nghe và làm đề không tính.</p>
-          {result.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục học đã đạt"
-            max={result.daily_goal} value={Math.min(result.passed_today, result.daily_goal)} />}
-          <ButtonLink href={href('account', 'profile')} variant="text">Điều chỉnh mục tiêu</ButtonLink>
-        </section>
-      </div>
-      <div className={styles.dashboardGrid}>
-        <section className={styles.panel + ' ' + styles.dashboardCard}>
-          <h2>Cấp đang học</h2>
+      <dl className={dash.metrics} aria-label="Tổng quan học tập">
+        <div><dt>Mục đến hạn</dt><dd>{result.due_count}</dd><dd className={dash.metricDetail}>Ôn lại để ghi nhớ lâu hơn</dd></div>
+        <div><dt>Mục tiêu hôm nay</dt><dd>{result.passed_today}<span> / {result.daily_goal}</span></dd>
+          <dd className={dash.metricDetail}>
+          {result.daily_goal > 0 && <progress className={styles.progress} aria-label="Mục học đã đạt" max={result.daily_goal} value={Math.min(result.passed_today, result.daily_goal)} />}
+          {dailyGoalMessage(result.passed_today, result.daily_goal)}</dd></div>
+        <div><dt>Chuỗi ngày học</dt><dd>{result.current_streak}<span> ngày</span></dd><dd className={dash.metricDetail}>Kỷ lục {result.best_streak} ngày</dd></div>
+        <div><dt>Tổng XP · Cấp {result.learner_level}</dt><dd>{result.total_xp}<span> XP</span></dd>
+          <dd className={dash.metricDetail}>
+          <progress className={styles.progress} aria-label="XP tới cấp tiếp theo" max={500} value={xp.earned} />
+          Còn {xp.remaining} XP tới cấp {result.learner_level + 1}</dd></div>
+      </dl>
+      <section className={dash.nextAction} aria-label="Việc nên làm tiếp theo">
+        <div><p className={dash.eyebrow}>Bước tiếp theo</p>
+          <h2>{result.due_count ? 'Ôn lại trước khi học mới' : topic ? 'Tiếp tục chủ đề của bạn' : level === 'INTRO' ? 'Bắt đầu từ những chữ Kana' : 'Sẵn sàng cho một lượt luyện mới'}</h2>
+          <p>{result.due_count ? `${result.due_count} mục đang chờ bạn trong hàng ôn hôm nay.` : topic ? topic.name : 'Chọn một hoạt động ngắn và học theo nhịp của mình.'}</p>
+        </div>
+        <ButtonLink href={nextHref}>{result.due_count ? 'Ôn ngay' : topic ? 'Tiếp tục học' : level === 'INTRO' ? 'Học bảng Kana' : 'Làm Quiz'}</ButtonLink>
+      </section>
+      <div className={dash.mainGrid}>
+        <DashboardReviewPreview href={href} today={result.today} />
+        <div className={dash.sideColumn}>
+        <section className={styles.panel}>
+          <div className={styles.headerActions}><h2>Tiến độ cấp đang học</h2><a href={href('practice', 'progress')}>Chi tiết</a></div>
           {!context.result ? <AsyncState state="loading" /> : account.error ?
             <StudyState failure={account.error} retry={context.retry} href={href} /> : <>
-            <p>{level === 'INTRO' ? 'Nhập môn' : level || 'Bạn chưa chọn cấp học.'}</p>
-            {levels.map((scope) => <div key={scope.scope_key}>
-              <strong>{scopeName[scope.scope_key] ?? scope.scope_key}</strong>
-              <p>{scope.percent}% đã thuộc · {scope.mastered_count}/{scope.item_count} mục</p>
-              <progress className={styles.progress} aria-label={scopeName[scope.scope_key] ?? scope.scope_key}
-                value={scope.percent} max="100" />
+            {levels.map((scope) => <div className={styles.stackSmall} key={scope.scope_key}>
+              <div className={styles.headerActions}><strong>{scopeName[scope.scope_key] ?? scope.scope_key}</strong><strong className={dash.percent}>{scope.percent}%</strong></div>
+              <progress className={styles.progress} aria-label={scopeName[scope.scope_key] ?? scope.scope_key} value={scope.percent} max="100" />
+              <p className={styles.muted}>{scope.mastered_count}/{scope.item_count} mục đã thuộc · Còn {scope.item_count - scope.mastered_count} mục</p>
             </div>)}
             {levels.length === 0 && <p>Chưa có dữ liệu tiến độ cho cấp đang học.</p>}
-            <a href={href('account', 'profile')}>Cài đặt cấp học</a>
           </>}
-          <ButtonLink href={href('practice', 'kana')}>Mở bảng Kana</ButtonLink>
+          <details className={dash.calculation}><summary>Cách tính mức thuộc</summary><p>Mức 4–5 được tính là đã thuộc. Nhập môn tính riêng hai bảng Kana; N5/N4 tính Kanji và từ vựng. Phần trăm được làm tròn xuống.</p></details>
         </section>
-        <section className={styles.panel + ' ' + styles.dashboardCard}>
+        <section className={styles.panel}>
           <h2>Chủ đề đang học</h2>
-          <TopicProgress scopes={result.scopes} context={context} href={href} />
+          <TopicProgress scopes={result.scopes} context={context} href={href} action />
         </section>
+        </div>
       </div>
-      <section className={styles.panel + ' ' + styles.dashboardCard}>
-        <h2>Bài giao cần hoàn thành</h2>
+      <section className={styles.panel} aria-label="Bài giao gần hạn">
+        <div className={styles.headerActions}><div><h2>Bài giao gần hạn</h2><p className={styles.muted}>Tối đa 3 bài đang mở, ưu tiên hạn gần nhất.</p></div>
+          <a href={href('classes', 'assignments')}>Xem bài được giao</a></div>
         {!context.result ? <AsyncState state="loading" /> : context.result.assignments.error ?
           <StudyState failure={context.result.assignments.error} retry={context.retry} href={href} /> :
           <PendingWork items={context.result.assignments.data.items} />}
-        <ButtonLink href={href('classes', 'assignments')} variant="secondary">Xem bài được giao</ButtonLink>
       </section>
-      <div className={styles.dashboardGrid}>
-        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Thống kê hoạt động">
-          <h2>Thống kê hoạt động</h2>
-          <AsyncState state="empty" title="Chưa có dữ liệu thống kê chính thức" />
-        </section>
-        <section className={styles.panel + ' ' + styles.dashboardCard} aria-label="Huy hiệu">
-          <h2>Huy hiệu</h2>
-          <AsyncState state="empty" title="Huy hiệu sẽ hiển thị sau khi có nguồn award chính thức" />
-        </section>
-      </div>
-      <div className={styles.grid}>
-        {[['Chuỗi ngày học', result.current_streak + ' ngày', 'Kỷ lục ' + result.best_streak + ' ngày'],
-          ['Điểm kinh nghiệm', result.total_xp + ' XP', 'Cấp người học ' + result.learner_level]].map(([label, value, detail]) => (
-          <section className={styles.panel + ' ' + styles.dashboardCard} key={label}>
-            <h2>{label}</h2>
-            <strong className={styles.goalCount}>{value}</strong>
-            <a href={href('practice', 'progress')}>{detail}</a>
-          </section>
-        ))}
-      </div>
+      <section className={styles.panel} aria-label="Luyện tập nhanh">
+        <h2>Luyện tập nhanh</h2>
+        <nav className={dash.quickLinks} aria-label="Chọn hoạt động học">
+          {[['Quiz', quizLink, 'Nhận diện chữ và từ'], ['Luyện viết', href('practice', 'writing'), 'Tô nét hoặc nhớ viết'],
+            ['Ngữ pháp', practiceHref(href, 'grammar', levelQuery), 'Học cấu trúc và làm bài'],
+            ['Phát âm', practiceHref(href, 'pronunciation', levelQuery), 'Nghe mẫu, luyện cách đọc']].map(([label, link, description]) =>
+            <ButtonLink variant="secondary" className={dash.quickLink} key={label} href={link}><strong>{label}</strong><span>{description}</span></ButtonLink>)}
+        </nav>
+        <details className={dash.calculation}><summary>Mục tiêu ngày và XP được tính thế nào?</summary>
+          <p>Mỗi mục học có lượt đạt chỉ tính một lần trong ngày Việt Nam. Quiz đúng, viết đạt (trừ Tô), hoặc đúng mọi bài tập ngữ pháp được tính. Chỉ xem/nghe và làm đề không tăng số mục đạt. Mỗi 500 XP tăng một cấp người học.</p>
+          <a href={href('account', 'profile')}>Điều chỉnh mục tiêu và cấp đang học</a>
+        </details>
+      </section>
     </>}
   </div>
 }

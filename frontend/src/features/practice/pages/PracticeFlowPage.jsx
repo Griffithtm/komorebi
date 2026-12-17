@@ -180,7 +180,7 @@ function ConfiguredPractice(props) {
 }
 
 function PracticeContent(props) {
-  if (props.screen === 'pronunciation') return <PronunciationPage href={props.href} />
+  if (props.screen === 'pronunciation') return <PronunciationPage href={props.href} settings={props.settings} />
   if (props.screen === 'game' && !props.assignment) return <KanaGamePage {...props} />
   if (props.screen === 'writing' && !props.assignment && !new URLSearchParams(globalThis.location.search).has('preview')) {
     return <MouseWritingPage {...props} />

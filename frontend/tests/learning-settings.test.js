@@ -29,14 +29,15 @@ test('FR-107: đọc cài đặt qua account/me, giữ false và không ghi tài
     assert.equal(options.signal, controller.signal)
     return Response.json({ ...settings, user_id: '9007199254740993', current_level: 'N5' })
   })
-  assert.deepEqual(await readLearningSettings(controller.signal), { ...settings, user_id: '9007199254740993' })
+  assert.deepEqual(await readLearningSettings(controller.signal), { ...settings, user_id: '9007199254740993', current_level: 'N5' })
 })
 
 test('FR-107: cài đặt thiếu/sai kiểu không bị đổi thành mặc định của learner', async (t) => {
   let payload
   t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
-  for (const value of [null, {}, { ...settings, sound_enabled: 'false' },
-    { ...settings, show_furigana: null }, { ...settings, writing_grid: 'UNKNOWN' }]) {
+  for (const value of [null, {}, { ...settings, current_level: 'N4', sound_enabled: 'false' },
+    { ...settings, current_level: null, show_furigana: null }, { ...settings, current_level: 'N5', writing_grid: 'UNKNOWN' },
+    { ...settings }, { ...settings, current_level: 'N3' }, { ...settings, current_level: false }]) {
     payload = value
     await assert.rejects(readLearningSettings(), /cài đặt học không hợp lệ/)
   }

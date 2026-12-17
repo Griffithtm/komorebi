@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline } from '../src/features/practice/model/dashboard.js'
+import { currentLevelScopes, currentTopic, pendingAssignments, formatDashboardDeadline,
+  dailyGoalMessage, xpProgress, formatDashboardDay } from '../src/features/practice/model/dashboard.js'
 
 test('FR-805: cấp theo tài khoản, Nhập môn gồm cả hai bảng Kana', () => {
   const scopes = [
@@ -45,4 +46,27 @@ test('ARCH-02: hạn nộp hiển thị ngày Việt Nam qua mốc nửa đêm',
   const label = formatDashboardDeadline('2026-12-15T18:00:00Z')
   assert.match(label, /16/)
   assert.match(label, /01:00/)
+})
+
+test('BR-16: mục tiêu ngày giữ số vượt mục tiêu và giải thích đúng các mốc', () => {
+  assert.equal(dailyGoalMessage(0, 5), 'Còn 5 mục để đạt mục tiêu.')
+  assert.equal(dailyGoalMessage(4, 5), 'Còn 1 mục để đạt mục tiêu.')
+  assert.equal(dailyGoalMessage(5, 5), 'Đã đạt mục tiêu hôm nay.')
+  assert.equal(dailyGoalMessage(6, 5), 'Đã vượt mục tiêu 1 mục.')
+  assert.equal(dailyGoalMessage(0, 0), 'Bạn chưa đặt mục tiêu ngày.')
+})
+
+test('BR-17: tiến độ XP chuyển cấp tại đúng bội số 500, không tự tạo XP', () => {
+  assert.deepEqual(xpProgress(0), { earned: 0, remaining: 500 })
+  assert.deepEqual(xpProgress(499), { earned: 499, remaining: 1 })
+  assert.deepEqual(xpProgress(500), { earned: 0, remaining: 500 })
+  assert.deepEqual(xpProgress(501), { earned: 1, remaining: 499 })
+  assert.deepEqual(xpProgress(1499), { earned: 499, remaining: 1 })
+})
+
+test('ARCH-02: lời chào dùng ngày máy chủ và tên tháng Việt Nam', () => {
+  const day = formatDashboardDay('2026-12-16')
+  assert.match(day, /16/)
+  assert.match(day, /tháng 12/i)
+  assert.match(day, /2026/)
 })

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { getPublishedGrammar, listPublishedGrammar } from '../api/publishedGrammarApi.js'
+import { resolveStudyLevel } from './studyLevel.js'
 
-export function usePublishedGrammar() {
+export function usePublishedGrammar(currentLevel) {
   const [query] = useState(() => new URLSearchParams(globalThis.location?.search ?? ''))
-  const [level, setLevel] = useState(() => query.get('level') === 'N4' ? 'N4' : 'N5')
+  const [level, setLevel] = useState(() => resolveStudyLevel(query.get('level'), currentLevel))
   const [status, setStatus] = useState(() => ['DUE', 'MASTERED'].includes(query.get('status')) ? query.get('status') : '')
   const [selection, select] = useState(() => query.get('item') ?? '')
   const [selectedPoint, setSelectedPoint] = useState(null)

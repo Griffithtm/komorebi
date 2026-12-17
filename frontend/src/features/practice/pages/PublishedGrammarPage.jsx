@@ -11,7 +11,7 @@ import styles from '../Practice.module.css'
 const sourceLabels = { SELF: 'Tự biên soạn', AI_ASSISTED: 'AI hỗ trợ', REFERENCE: 'Tham khảo', TATOEBA: 'Tatoeba' }
 
 export function PublishedGrammarPage({ href, settings }) {
-  const model = usePublishedGrammar()
+  const model = usePublishedGrammar(settings?.current_level)
   const { list, detail, selected, selection } = model
   const detailHeading = useRef(null)
   const mastery = useItemMastery(detail.data?.id)
