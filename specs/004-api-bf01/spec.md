@@ -1,6 +1,6 @@
 # Spec: BF-01 Tài khoản, Phân quyền, Thông báo và Quản trị — CORE
 
-**Phiên bản:** 0.1.0 · **Trạng thái:** Draft · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.0 · **Trạng thái:** Updated · **Ngày:** 17/12/2026
 **Người viết:** Thành viên 1 (BF-01) · **Người duyệt:** <chưa duyệt> · **Luồng:** BF-01
 **Nguồn:** `docs/requirements/requirement-v1.3.md` mục 5 (BF-01), mục 6.1, mục 7–9; `FR-101`–`FR-111`, `FR-702` (duyệt/từ chối), `FR-808`, `FR-809`; `BR-01`–`BR-10`, `BR-28`, `BR-34`; `NFR-01`, `NFR-02`, `NFR-08`; `db/migration/V001__init.sql` & `Komorebi_SQLServer_Local (1).sql`.
 
@@ -71,7 +71,7 @@ Spec này chốt đầy đủ **hành vi nghiệp vụ lõi**, **máy trạng th
 | Mã | Yêu cầu | Nguồn |
 |---|---|---|
 | R-23 | WHEN Admin truy vấn danh sách tài khoản THE system SHALL hỗ trợ tìm theo tên/email (`f_unaccent`/không phân biệt hoa thường), lọc theo `account_type`, `status`, cờ `locked_only` (`locked_until > now`), sắp xếp và phân trang; WHEN Admin mở chi tiết 1 tài khoản THE system SHALL trả hồ sơ tài khoản, trạng thái đơn GV mới nhất và lịch sử `audit_log` tác động lên tài khoản đó. | FR-110 |
-| R-24 | WHEN Admin tạo tài khoản `CONTENT_MANAGER` hoặc `ADMIN` THE system SHALL tạo `user_account` (`must_change_password = TRUE`, `google_sub = NULL`, mật khẩu tạm hợp lệ) VÀ ghi `audit_log` (`action = 'CREATE_ACCOUNT'`, `target_user_id`) trong cùng 1 transaction. | FR-110, BR-02, BR-08, BR-34 |
+| R-24 | WHEN Admin nhập danh sách tài khoản `CONTENT_MANAGER` từ tệp Excel (`.csv`, tối đa 100 dòng, ≤ 1 MB, 3 cột `full_name,email,temporary_password`) qua `POST /api/v1/admin/accounts/import` (hoặc gọi API đơn lẻ `POST /api/v1/admin/accounts`) THE system SHALL kiểm tra toàn bộ dòng trước, sau đó tạo `user_account` (`must_change_password = TRUE`, `email_verified = TRUE`, `google_sub = NULL`) VÀ ghi `audit_log` (`CREATE_ACCOUNT`) trong cùng **1 transaction ACID** (có bất kỳ lỗi hoặc email trùng `BR-01` thì hoàn tác toàn bộ lô và trả danh sách lỗi theo dòng). | FR-110, BR-01, BR-02, BR-06, BR-08, BR-34 |
 | R-25 | WHEN Admin vô hiệu hóa tài khoản THE system SHALL kiểm tra không tự vô hiệu hóa chính mình và không vô hiệu hóa Admin `ACTIVE` cuối cùng (`BR-09`), sau đó cập nhật `status = 'INACTIVE'` VÀ ghi `audit_log` (`DEACTIVATE`, kèm `reason`) trong cùng 1 transaction. | FR-110, BR-09, BR-34 |
 | R-26 | WHEN Admin kích hoạt lại tài khoản `INACTIVE` THE system SHALL cập nhật `status = 'ACTIVE'` VÀ ghi `audit_log` (`REACTIVATE`) trong cùng 1 transaction. | FR-110, BR-34 |
 | R-27 | WHEN Admin mở khóa tạm tài khoản đang bị khóa 15 phút THE system SHALL đặt `failed_login_count = 0`, `locked_until = NULL` VÀ ghi `audit_log` (`UNLOCK`) trong cùng 1 transaction. | FR-110, BR-04, BR-34 |
@@ -88,6 +88,9 @@ Spec này chốt đầy đủ **hành vi nghiệp vụ lõi**, **máy trạng th
 | R-33 | WHEN người dùng đã đăng nhập mở thông báo THE system SHALL trả danh sách thông báo của chính người đó (`recipient_id = current_user`), số lượng chưa đọc (`read_at IS NULL`), hỗ trợ lọc theo trạng thái đọc và nhóm `event_type` (11 loại sự kiện). | FR-809 |
 | R-34 | WHEN người dùng đánh dấu đã đọc 1 thông báo (hoặc đánh dấu tất cả đã đọc) THE system SHALL cập nhật `read_at = now` idempotent (`WHERE read_at IS NULL`) chỉ trên các bản ghi thuộc `recipient_id = current_user`. | FR-809, ARCH-03 |
 | R-35 | WHEN bất kỳ luồng BF-01..BF-05 phát 1 trong 11 sự kiện thông báo hợp lệ THE system SHALL cung cấp hàm nội bộ ghi `notification` tham gia chung transaction của luồng gọi. | FR-809 |
+
+| R-36 | WHEN người dùng đã đăng nhập chưa hoàn tất đổi mật khẩu lần đầu (`must_change_password = TRUE`) THE system SHALL chặn mọi API nghiệp vụ với `403 PASSWORD_CHANGE_REQUIRED` và khóa toàn bộ điều hướng FE về duy nhất màn Đổi mật khẩu (kèm Đăng xuất) cho tới khi đổi xong. | FR-106, BR-02 |
+| R-37 | WHEN người dùng mở Topbar, Dashboard Admin, Quản lý tài khoản, Nhật ký hoặc Hồ sơ THE UI SHALL hỗ trợ (không đổi DB): badge số thông báo chưa đọc + popover xem nhanh trên chuông Topbar; biểu đồ cột DAU (SVG) + thanh tỷ lệ vai trò + xuất CSV ở Dashboard/Tài khoản/Nhật ký; checklist độ mạnh mật khẩu real-time + đếm ngược OTP 10:00; thẻ trạng thái bảo mật, xem trước JSON, slider mục tiêu `1..20`, nút chọn lưới viết và nút đặt lại mặc định ở Hồ sơ. | FR-107, FR-109, FR-110, FR-111, FR-808, FR-809 |
 
 ---
 

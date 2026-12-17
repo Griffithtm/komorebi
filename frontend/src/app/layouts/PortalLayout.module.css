@@ -234,6 +234,72 @@
 }
 .shortcuts a:hover, .shortcuts a[aria-current] { background: var(--sage); }
 
+.bellWrap { position: relative; }
+.bellButton {
+  position: relative;
+  display: grid;
+  width: var(--control-minimum);
+  height: var(--control-minimum);
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--primary);
+}
+.bellButton:hover, .bellButton[aria-current], .bellButton[aria-expanded='true'] { background: var(--sage); }
+.bellBadge {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  min-width: 18px;
+  height: 18px;
+  padding-inline: var(--space-1);
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.bellPopover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  width: min(340px, 90vw);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+  display: grid;
+  gap: var(--space-3);
+}
+.bellHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 14px;
+}
+.bellEmpty { margin: 0; color: var(--muted); font-size: 14px; }
+.bellList { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.bellList li { border-top: var(--border-width) solid var(--border); padding-top: var(--space-2); }
+.bellList a {
+  display: block;
+  width: auto;
+  height: auto;
+  padding: var(--space-1);
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+  text-align: left;
+}
+.bellList a:hover { background: var(--sage); }
+.bellFooter { border-top: var(--border-width) solid var(--border); padding-top: var(--space-2); text-align: center; }
+.bellFooter a { display: inline; width: auto; height: auto; font-size: 13px; font-weight: 600; }
+
 .account {
   grid-area: account;
   justify-self: end;

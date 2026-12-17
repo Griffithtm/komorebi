@@ -33,6 +33,7 @@ export function useLiveAccount(screen, href) {
   const [verificationEmail, setVerificationEmail] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [avatarError, setAvatarError] = useState('')
+  const [jsonPreview, setJsonPreview] = useState(null)
 
   useEffect(() => {
     if (!needsAccount) return undefined
@@ -208,7 +209,7 @@ export function useLiveAccount(screen, href) {
 
   function exportJson() {
     return perform(async () => {
-      const data = await exportAccountData()
+      const data = jsonPreview ?? await exportAccountData()
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
@@ -217,6 +218,32 @@ export function useLiveAccount(screen, href) {
       anchor.click()
       URL.revokeObjectURL(url)
       setSuccess('Đã tải tệp dữ liệu cá nhân (JSON).')
+    })
+  }
+
+  function openJsonPreview() {
+    return perform(async () => {
+      const data = await exportAccountData()
+      setJsonPreview(data)
+    })
+  }
+
+  function resetStudyDefaults() {
+    if (!result) return
+    return perform(async () => {
+      const account = await updateAccount({
+        full_name: result.full_name,
+        current_level: result.current_level || null,
+        daily_goal: 5,
+        writing_grid: 'CROSS',
+        sound_enabled: true,
+        show_furigana: true,
+        show_han_viet: true,
+        show_stroke_hint: true,
+      })
+      setResult(account)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
+      setSuccess('Đã đặt lại cài đặt học về mặc định.')
     })
   }
 
@@ -231,9 +258,10 @@ export function useLiveAccount(screen, href) {
 
   return {
     result, failure, success, pending, passwordVisible, pendingDeletion,
-    verificationEmail, confirmDeleteOpen, avatarError,
+    verificationEmail, confirmDeleteOpen, avatarError, jsonPreview,
     submit, submitEmailOtp, resendEmailOtp, refresh, navigate, signInGoogle, restorePendingAccount,
-    selectAvatar, removeAvatar, exportJson, confirmDeletion,
+    selectAvatar, removeAvatar, exportJson, openJsonPreview, resetStudyDefaults, confirmDeletion,
+    closeJsonPreview: () => setJsonPreview(null),
     dismissVerification: () => { setVerificationEmail(''); setFailure(null); setSuccess('') },
     dismissPendingDeletion: () => setPendingDeletion(null),
     openDeleteDialog: () => setConfirmDeleteOpen(true),

@@ -65,6 +65,12 @@ public sealed record AuditLogPage(
     int Page,
     int PageSize);
 
+public sealed record BulkContentManagerInput(string FullName, string Email, string TemporaryPassword);
+
+public sealed record BulkImportResult(
+    IReadOnlyList<AdminAccountItem> Created,
+    IReadOnlyList<string> DuplicateEmails);
+
 public interface IAdminStore
 {
     Task<AdminDashboard> GetDashboardAsync(int days, CancellationToken ct);
@@ -72,6 +78,8 @@ public interface IAdminStore
         int page, int pageSize, CancellationToken ct);
     Task<AdminAccountItem?> CreateStaffAccountAsync(long actorId, string fullName, string email, string accountType,
         string temporaryPassword, CancellationToken ct);
+    Task<BulkImportResult> BulkCreateContentManagersAsync(long actorId, IReadOnlyList<BulkContentManagerInput> items,
+        CancellationToken ct);
     Task<AdminPatchResult> UpdateAccountAsync(long actorId, long targetId, string? status, bool unlock,
         string? reason, CancellationToken ct);
     Task<AuditLogPage> ListAuditLogsAsync(string? actor, string? action, long? targetUserId,
