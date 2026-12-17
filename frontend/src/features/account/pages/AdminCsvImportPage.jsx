@@ -278,7 +278,7 @@ export function AdminCsvImportPage({ href }) {
                 : row.status === 'ERROR'
                   ? <div className={styles.controls}><Badge tone="danger">Lỗi</Badge><span>{row.error}</span></div>
                   : <Badge tone="neutral">Chưa kiểm</Badge>,
-            actions: <Button type="button" variant="text" onClick={() => deleteRow(row.id)}>Xóa</Button>,
+            actions: <Button type="button" variant="secondary" className={styles.rowDeleteButton} onClick={() => deleteRow(row.id)}>Xóa</Button>,
           }))} />
         )}
       </section>

@@ -1,7 +1,7 @@
 # Backend Plan: BF-01 Tài khoản, Thông báo và Quản trị
 
-**Ngày:** 15/12/2026 · **Ngăn xếp:** ASP.NET Core (.NET 8) + PostgreSQL 16 (`Npgsql`, không sửa `V001__init.sql`)
-**Đầu vào:** `specs/004-api-bf01/spec.md` (60 transactions) · `specs/004-api-bf01/openapi.yaml` (18 HTTP operations) · `specs/002-backend-skeleton/spec.md`
+**Ngày:** 17/12/2026 · **Ngăn xếp:** ASP.NET Core (.NET 8) + PostgreSQL 16 (`Npgsql`, không sửa `V001__init.sql`)
+**Đầu vào:** `specs/004-api-bf01/spec.md` (60 transactions) · `specs/004-api-bf01/openapi.yaml` (20 HTTP operations) · `specs/002-backend-skeleton/spec.md` · `specs/020-bf01-flow-extension/spec.md`
 
 ---
 
@@ -38,29 +38,31 @@ backend/
 │       ├── Program.cs                        [SỬA] Thêm rate-limit policy "Login" (30 req/phút/IP), đăng ký Admin/Avatar/Jobs
 │       ├── Accounts/
 │       │   ├── AccountSession.cs             [SỬA] Thêm AdminPolicy; sửa Stamp dùng PasswordHash ?? GoogleSub ?? ""
-│       │   ├── AccountController.cs          [SỬA] Đồng bộ 10 operations chuẩn openapi.yaml (accounts, session, account/me, avatar, notifications)
-│       │   ├── PasswordResetController.cs    [SỬA] Đồng bộ POST + PATCH /api/v1/auth/password-reset
-│       │   └── AdminController.cs            [MỚI] 6 operations Admin (dashboard, accounts GET/POST/PATCH, audit-logs GET)
+│       │   ├── AccountController.cs          [SỬA] Đồng bộ 10 operations chuẩn openapi.yaml (accounts POST/PATCH, session, account/me kèm has_google/last_login_at/created_at, avatar, notifications)
+│       │   ├── PasswordResetController.cs    [SỬA] Đồng bộ POST + PATCH /api/v1/auth/password-reset (kèm cooldown 60 giây)
+│       │   └── AdminController.cs            [MỚI] 6 operations Admin (dashboard, accounts GET/POST/PATCH, accounts/import ?dry_run, audit-logs GET)
 │       └── Classes/
 │           └── TeacherApplicationsController.cs [SỬA] Đồng bộ GET (lọc 5 status + q + pending_count) & PATCH /{id}
 │
 └── tests/
     └── Komorebi.Tests/
         └── Accounts/
+            ├── AccountSessionTests.cs        [SỬA] Unit test AdminPolicy, 403 FORBIDDEN, CredentialStamp Google
             ├── AvatarFileValidatorTests.cs   [MỚI] Unit test kiểm magic bytes JPG/PNG & file > 2 MB
             ├── AccountFlowTests.cs           [MỚI] Integration test PostgreSQL: khóa 15p (BR-04), xóa/hủy 30 ngày (BR-10), Google (BR-08), export JSON
-            └── AdminFlowTests.cs             [MỚI] Integration test PostgreSQL: BR-09 (Admin cuối), audit_log 2 bảng, duyệt đơn 3 bảng, DAU vn_date
+            ├── AdminFlowTests.cs             [MỚI] Integration test PostgreSQL: BR-09 (Admin cuối), audit_log 2 bảng, CSV bulk import unnest, OTP cooldown 60s, duyệt đơn 3 bảng, DAU vn_date
+            └── Bf01HttpSecurityTests.cs      [MỚI] HTTP pipeline test: CSRF, 401/403, Mass Assignment, Rate Limit, Avatar, email OTP, PublicAccount metadata
 ```
 
 ---
 
-## 2. Ánh xạ 18 HTTP Operations → Controller
+## 2. Ánh xạ 20 HTTP Operations → Controller
 
 | Controller | Operations (`specs/004-api-bf01/openapi.yaml`) | Auth Policy |
 |---|---|---|
-| `AccountController` | `POST /accounts` · `POST/DELETE /auth/session` · `GET/PATCH/DELETE /account/me` · `POST /account/me/avatar` · `GET/PATCH /notifications` | Public (register/session) · `[Authorize]` / `ActivePolicy` |
-| `PasswordResetController` | `POST/PATCH /auth/password-reset` | Public + `[EnableRateLimiting("PasswordReset")]` |
-| `AdminController` | `GET /admin/dashboard` · `GET/POST /admin/accounts` · `PATCH /admin/accounts/{id}` · `GET /admin/audit-logs` | `AccountSession.AdminPolicy` |
+| `AccountController` | `POST/PATCH /accounts` · `POST/DELETE /auth/session` · `GET/PATCH/DELETE /account/me` · `POST /account/me/avatar` · `GET/PATCH /notifications` | Public (register/verify/session) · `[Authorize]` / `ActivePolicy` |
+| `PasswordResetController` | `POST/PATCH /auth/password-reset` | Public + `[EnableRateLimiting("PasswordReset")]` + cooldown 60s |
+| `AdminController` | `GET /admin/dashboard` · `GET/POST /admin/accounts` · `POST /admin/accounts/import` · `PATCH /admin/accounts/{id}` · `GET /admin/audit-logs` | `AccountSession.AdminPolicy` |
 | `TeacherApplicationsController` | `GET /admin/teacher-applications` · `PATCH /admin/teacher-applications/{id}` | `AccountSession.AdminPolicy` |
 
 ---
@@ -71,7 +73,8 @@ backend/
   - `T02`–`T04` (đăng nhập & khóa 15p): `SELECT ... FROM user_account WHERE lower(email) = lower(@email) FOR UPDATE`.
   - `T37` (vô hiệu hóa Admin — `BR-09`): trong transaction chạy `SELECT user_id FROM user_account WHERE account_type = 'ADMIN' AND status = 'ACTIVE' FOR UPDATE`, từ chối `409 LAST_ACTIVE_ADMIN` nếu chỉ còn 1 Admin `ACTIVE` hoặc `targetId == actorId`.
 - **Giao dịch đọc nhất quán (`T28` Export JSON):** `BeginTransactionAsync(IsolationLevel.RepeatableRead)` + `SET TRANSACTION READ ONLY` đọc 5 bảng theo đúng `user_id` của phiên.
-- **Giao dịch nhiều bảng (`T35`–`T39`, `T43`–`T44`):** Dùng cùng `NpgsqlConnection` + `NpgsqlTransaction` truyền vào `IAuditLogWriter` và `INotificationWriter`; lỗi ở bất kỳ bảng nào tự `ROLLBACK`.
+- **Giao dịch nhiều bảng (`T35`–`T39`, `T43`–`T44`):** Dùng cùng `NpgsqlConnection` + `NpgsqlTransaction` truyền vào `IAuditLogWriter` và `INotificationWriter`; lỗi ở bất kỳ bảng nào tự `ROLLBACK`. Nhập hàng loạt CSV (`BulkCreateContentManagersAsync`) chạy cố định **3 câu SQL (`unnest`)** trong 1 transaction và tự bỏ qua email đã tồn tại.
+- **Chống spam OTP 60 giây:** `IssueCodeAsync` và `IssueEmailVerificationOtpAsync` kiểm tra `reset_otp_expires_at IS NULL OR reset_otp_expires_at <= now() + interval '9 minutes'` (TTL 10p), vẫn trả `202 Accepted` chung theo `BR-05`.
 - **Khớp cứng `CHECK` constraint của `V001__init.sql`:**
   - `T29` (xóa hẳn sau 30 ngày): cập nhật đồng thời `status='DELETED'`, `deleted_at=now()`, `deletion_requested_at=NULL`, `email=NULL`, `full_name=NULL`, `password_hash=NULL`, `google_sub=NULL`, `avatar_key=NULL`, `reset_otp_hash=NULL`, `reset_otp_expires_at=NULL`.
   - `T50` (dọn `audit_log` > 180 ngày): đọc connection string riêng `ConnectionStrings:KomorebiAdmin` (vì `roles.sql` thu hồi quyền `DELETE` trên `audit_log` của `jlpt_app`); nếu không cấu hình thì bỏ qua an toàn và log cảnh báo.

@@ -728,6 +728,20 @@
   cursor: pointer;
 }
 
+.rowDeleteButton {
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-3);
+  border-color: var(--color-border-control);
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+
+.rowDeleteButton:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: var(--color-sakura);
+  color: var(--color-danger-hover);
+}
+
 .noticeFilterRow {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto;

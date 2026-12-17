@@ -11,7 +11,7 @@ Mỗi task là **một lát dọc hoàn chỉnh** (Test → Backend → Frontend
 - [x] **T001.** E01 cooldown OTP 60 giây, E02 xác minh OTP ngay tại Đăng nhập, E03 tự động đẩy về `/login` khi `401`.
   - **Backend (`PostgresPasswordResetStore.cs`, `PostgresAccountStore.cs`):**
     - Kiểm tra `reset_otp_expires_at IS NULL OR reset_otp_expires_at <= now() + interval '9 minutes'` trước khi phát mã mới (TTL gốc là 10 phút → chặn gửi lại trong 60 giây đầu mà giữ nguyên `202 Accepted` chống dò email theo `BR-05`).
-  - **Test (`Komorebi.Tests/Accounts/`):** Ca test DB kiểm tra phát OTP lần 2 trong < 60 giây không đổi `reset_otp_hash`, không gửi lại; đăng ký resend trả `429`, quên MK trả `202`.
+  - **Test (`Komorebi.Tests/Accounts/`):** Ca test DB kiểm tra phát OTP lần 2 trong < 60 giây không đổi `reset_otp_hash`, không gửi lại; đăng ký resend lẫn quên MK đều trả `202 Accepted` theo `BR-05`.
   - **Giao diện (`PasswordResetPage.jsx`, `LiveAccountPage.jsx`, `usePasswordReset.js`, `useLiveAccount.js`, `httpClient.js`):**
     - Lưu mốc cooldown theo email vào `sessionStorage`; nút *"Gửi lại mã"* khóa và đếm ngược `Gửi lại mã sau Xs` (F5 không mất).
     - Khi đăng nhập trả `403 EMAIL_NOT_VERIFIED`, mở ngay form nhập OTP 6 số + nút gửi lại tại `LoginForm`.
@@ -36,7 +36,7 @@ Mỗi task là **một lát dọc hoàn chỉnh** (Test → Backend → Frontend
     - Đọc/đồng bộ query string URL (`?q=`, `?status=`, `?locked_only=`, `?target_user_id=`) khi mở S09, S11, S12.
   - **Test (`frontend` `npm test`):** Test helper dựng URL deep-link từ Dashboard khớp đúng filter của S09/S11/S12.
 
-## T004 · Màn riêng Nhập Biên tập viên Staging Grid CRUD & Lịch sử nhập (S13)
+## T004 · Màn riêng Nhập Biên tập viên Staging Grid CRUD & Lịch sử nhập (S10)
 
 - [x] **T004.** E12 màn `/admin/account/import` Staging Grid CRUD từ file Excel/CSV + Xuất dòng lỗi/trùng, E13 lịch sử các đợt nhập CSV.
   - **Giao diện (`portalRoutes.js`, `routes.js`, `AccountFlowPage.jsx`, `AdminCsvImportPage.jsx`):**
@@ -68,12 +68,12 @@ Mỗi task là **một lát dọc hoàn chỉnh** (Test → Backend → Frontend
 
 | Task | Commit | Đã kiểm | Ghi chú |
 |---|---|---|---|
-| T001 | chưa commit (`Cuongphhe`) | dotnet test 30/30 PASS (`OtpIssueEnforcesSixtySecondCooldownForResetAndVerification`), lint PASS, check:architecture PASS, npm test PASS, build PASS | Cooldown 60s BE trả 202 không gửi lại SMTP theo `BR-05`; `httpClient.js` chỉ bắn `komorebi:unauthorized` khi session đã từng đăng nhập. |
-| T002 | chưa commit (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`notificationGuards`), build PASS | Chưa kiểm tay trên trình duyệt; poll 60s chỉ chạy khi tab active. |
-| T003 | chưa commit (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`buildAdminDeepLink`), build PASS | Chưa kiểm tay trên trình duyệt; `teacher-requests` thuộc `features/classes` (BF-05) giữ nguyên ngoài phạm vi sửa. |
-| T004 | chưa commit (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`csvImportHelpers`), vite build PASS | Staging Grid CRUD + nút Xuất dòng lỗi/trùng (.csv) + lịch sử nhập CSV gom từ 50 `audit_log` gần nhất. |
-| T005 | chưa commit (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`collectAllPages`, `getDeletionCountdown`), vite build PASS | Đã gộp `AdminSecurityPage` vào 5 Tab trong `AdminAccountsPage` + Bulk Actions + Mở khóa tất cả + cảnh báo xóa ≤ 3 ngày. |
-| T006 | chưa commit (`Cuongphhe`) | dotnet test 30/30 PASS, lint PASS (193 tệp), check:architecture PASS (166 module), npm test PASS (8 ca BF-01 & toàn repo), vite build PASS (982ms), `git diff origin/main -- db/` rỗng | Đã dựng `/account/privacy`, nâng cấp `AuditLogPage` (1 hàng lọc desktop), và viết `walkthrough.md`; chưa bấm kiểm tay toàn bộ trên trình duyệt thật và chưa chụp ảnh `evidence/`. |
+| T001 | `be2b138` (`Cuongphhe`) | dotnet test 30/30→31/31 PASS (`OtpIssueEnforcesSixtySecondCooldownForResetAndVerification`), lint PASS, check:architecture PASS, npm test PASS, build PASS | Cooldown 60s BE trả 202 không gửi lại SMTP theo `BR-05`; `httpClient.js` chỉ bắn `komorebi:unauthorized` khi session đã từng đăng nhập. |
+| T002 | `be2b138` (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`notificationGuards`), build PASS | Đã bổ sung lọc danh sách theo vai trò + `getAccount().is_teacher` trên `NotificationsPage`; poll 60s chỉ chạy khi tab active. |
+| T003 | `be2b138` (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`buildAdminDeepLink`), build PASS | Đã đồng bộ `?tab=` qua `history.replaceState` khi đổi tab; `teacher-requests` thuộc `features/classes` (BF-05) giữ nguyên ngoài phạm vi sửa. |
+| T004 | `be2b138` (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`csvImportHelpers`), vite build PASS | Staging Grid CRUD + nút Xuất dòng lỗi/trùng (.csv) + nút Xóa từng dòng `.rowDeleteButton` + lịch sử nhập CSV gom từ 50 `audit_log` gần nhất. |
+| T005 | `be2b138` (`Cuongphhe`) | lint PASS, check:architecture PASS, npm test PASS (`collectAllPages`, `getDeletionCountdown`), vite build PASS | Đã gộp `AdminSecurityPage` vào 5 Tab trong `AdminAccountsPage` + Bulk Actions + Mở khóa tất cả + cảnh báo xóa ≤ 3 ngày. |
+| T006 | `be2b138` (`Cuongphhe`) | dotnet test 31/31 PASS, lint PASS (193 tệp), check:architecture PASS (166 module), npm test 186/186 PASS, vite build PASS (934ms), `git diff origin/main -- db/` rỗng | Đã dựng `/account/privacy`, nâng cấp `AuditLogPage`, trả thêm `has_google`/`last_login_at`/`created_at` ở `PublicAccount` + lối tắt Đổi MK ở Hồ sơ, và hoàn thành `walkthrough.md`. |
 
 ## Escape Hatch
 

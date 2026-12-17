@@ -14,7 +14,7 @@ flowchart LR
 
 - **HTTP & Bảo mật nền:** `httpClient.js` tự gửi cookie `HttpOnly`, gắn `X-Komorebi-Request: 1` với mọi lệnh ghi (`POST`/`PATCH`/`DELETE`), và phát sự kiện `komorebi:unauthorized` khi session đang đăng nhập gặp `401 AUTHENTICATION_REQUIRED`.
 - **Khóa đổi mật khẩu lần đầu:** `AccountSession.cs` chỉ cấp claim `password_ready = "1"` khi `must_change_password = false`; phía FE `PortalLayout.jsx` khóa toàn bộ điều hướng về `/<role>/account/change-password`.
-- **Tái sử dụng:** Giữ nguyên 19 endpoint BF-01 (`specs/004-api-bf01/openapi.yaml`), dùng `shared/ui` và `AccountFlow.module.css`.
+- **Tái sử dụng:** Giữ nguyên **20 HTTP operations** BF-01 (`specs/004-api-bf01/openapi.yaml`), dùng `shared/ui` và `AccountFlow.module.css`.
 
 ---
 
@@ -22,7 +22,7 @@ flowchart LR
 
 - **Màn/route:** Đăng nhập (`/guest/account/login`), Đăng ký OTP (`/guest/account/register`), Quên mật khẩu (`/guest/account/recover`), Hồ sơ (`/account/profile`), Đổi MK (`/account/change-password`), **Dữ liệu & Quyền riêng tư (`/<role>/account/privacy`)**.
 - **Frontend:**
-  - `LiveAccountPage.jsx` + `useLiveAccount.js` + `otpCooldown.js` (cổng vào & hồ sơ).
+  - `LiveAccountPage.jsx` + `useLiveAccount.js` + `otpCooldown.js` (cổng vào, hồ sơ hiển thị `has_google`/`last_login_at`/`created_at` & nút lối tắt *Đổi mật khẩu*).
   - `PasswordResetPage.jsx` + `usePasswordReset.js` + `otpCooldown.js` (quên mật khẩu + đếm ngược 60s lưu `sessionStorage`).
   - `AccountPrivacyPage.jsx` (`S13`): thống kê 4 nhóm dữ liệu (`mastery`, `practice_attempt`, `exam_attempt`, `submission`), xem/tải JSON tổng hợp, xuất CSV từng bảng, quy trình xóa 30 ngày xác nhận nhập lại đúng email.
 - **Backend & SQL:**
@@ -54,7 +54,7 @@ flowchart LR
   3. `Bị khóa INACTIVE`: danh sách bị Admin vô hiệu hóa, nút **Kích hoạt lại**.
   4. `Chưa đổi MK`: theo dõi nhân sự chưa hoàn tất đổi MK lần đầu.
   5. `Chờ xóa 30 ngày`: tính số ngày còn lại (`getDeletionCountdown`), tự gắn badge đỏ **Sắp xóa** khi `≤ 3 ngày`.
-- **Điểm nổi bật:** Checkbox **Bulk Actions** (Mở khóa / Kích hoạt / Vô hiệu hóa hàng loạt, giữ khóa dòng `FOR NO KEY UPDATE` bảo vệ Admin cuối `BR-09`), **Xuất CSV toàn bộ bộ lọc** qua `collectAllPages`, và nút *"Xem toàn bộ nhật ký tài khoản này"* nhảy thẳng sang S12.
+- **Điểm nổi bật:** Đồng bộ `?tab=` lên URL bằng `history.replaceState` (F5 không mất tab), checkbox **Bulk Actions** (Mở khóa / Kích hoạt / Vô hiệu hóa hàng loạt, giữ khóa dòng `FOR NO KEY UPDATE` bảo vệ Admin cuối `BR-09`), **Xuất CSV toàn bộ bộ lọc** qua `collectAllPages`, và nút *"Xem toàn bộ nhật ký tài khoản này"* nhảy thẳng sang S12.
 
 ---
 
@@ -64,7 +64,7 @@ flowchart LR
 - **Frontend:** `AdminCsvImportPage.jsx` + `csvImportHelpers.js`.
 - **Endpoint tái sử dụng:** `POST /api/v1/admin/accounts/import?dry_run=true`, `POST /api/v1/admin/accounts/import`, `GET /api/v1/admin/audit-logs?action=CREATE_ACCOUNT&page_size=50`.
 - **Backend:** `AdminController.cs` → `PostgresAdminStore.cs` (`FindExistingEmailsAsync`, `BulkCreateContentManagersAsync`).
-- **Luật chính & Hiệu năng:** Upload `.csv` (≤ 1 MB, ≤ 100 dòng) → sửa nóng từng dòng ngay trên bảng (`+ Thêm dòng`, sửa trực tiếp, `Xóa`, lọc `Tạo mới/Bỏ qua/Lỗi`), **Xuất dòng lỗi/trùng (.csv)** gửi sửa lại Excel, bấm **Kiểm tra lại** (dựng CSV trong RAM gọi `?dry_run=true`), bấm **Xác nhận tạo** (email trùng DB/file tự động bỏ qua `SKIPPED`, backend chạy **3 câu SQL cố định với `unnest`**, không N+1). Bảng dưới tự gom đợt nhập CSV gần đây từ `audit_log`.
+- **Luật chính & Hiệu năng:** Upload `.csv` (≤ 1 MB, ≤ 100 dòng) → sửa nóng từng dòng ngay trên bảng (`+ Thêm dòng`, sửa trực tiếp, nút `Xóa` một dòng `.rowDeleteButton`, lọc `Tạo mới/Bỏ qua/Lỗi`), **Xuất dòng lỗi/trùng (.csv)** gửi sửa lại Excel, bấm **Kiểm tra lại** (dựng CSV trong RAM gọi `?dry_run=true`), bấm **Xác nhận tạo** (email trùng DB/file tự động bỏ qua `SKIPPED`, backend chạy **3 câu SQL cố định với `unnest`**, không N+1). Bảng dưới tự gom đợt nhập CSV gần đây từ `audit_log`.
 
 ---
 
@@ -73,7 +73,7 @@ flowchart LR
 - **Đơn GV:** Nối từ Dashboard sang `/admin/account/teacher-requests?status=PENDING`; duyệt/từ chối nguyên tử 3 bảng (`teacher_application`, `audit_log`, `notification`) theo `BR-28`.
 - **Thông báo (`/account/notifications` & Chuông Topbar):**
   - `NotificationsPage.jsx` + `useNotifications.js` + `notificationGuards.js` + `PortalLayout.jsx`.
-  - Lọc dropdown `event_type` theo đúng 4 vai trò (`getAllowedNotificationEvents`).
+  - Lọc cả dropdown `event_type` lẫn danh sách hiển thị theo đúng 4 vai trò (`getAllowedNotificationEvents`, giữ `APPLICATION_APPROVED`/`APPLICATION_REJECTED` cho `admin`) và lấy `is_teacher` thật từ `getAccount()`.
   - `safeNotificationLink` chặn nhảy sai vai trò (riêng GV ở chế độ Học viên hiện nhãn rõ *"Mở ở chế độ Giáo viên"*), chặn Open-Redirect/XSS (`TC-BF01-41`).
   - Bấm mở tự đánh dấu đã đọc (`PATCH /notifications`), ô tìm kiếm không dấu, và Topbar tự poll nhẹ mỗi 60 giây khi tab đang mở.
 
@@ -105,7 +105,7 @@ flowchart LR
 
 ## Bằng chứng và giới hạn kiểm
 
-- **Backend:** `dotnet test "backend\Komorebi.sln" --filter "FullyQualifiedName~Accounts"` — **30/30 đạt** (lần chạy cuối khi chạm backend; sau lượt đó chỉ chỉnh frontend & docs).
-- **Frontend (sau edit code cuối cùng):** `npm run lint` **193 tệp đạt**, `npm run check:architecture` **166 module đạt**, `npm test` **8/8 ca BF-01 & toàn repo đạt**, `npm run build` **982ms đạt**.
+- **Backend:** `dotnet test "backend\Komorebi.sln" --filter "FullyQualifiedName~Accounts"` — **31/31 đạt** (đã kiểm `has_google`, `last_login_at`, `created_at` trên `/api/v1/account/me` cả qua `Bf01HttpSecurityTests` và `curl.exe` tới `http://127.0.0.1:5182`).
+- **Frontend:** `npm run lint` **193 tệp đạt**, `npm run check:architecture` **166 module đạt**, `npm test` **186/186 đạt**, `npm run build` **934ms đạt** (sau lần sửa CSS `.rowDeleteButton`).
 - **CSDL:** `git diff origin/main -- db/` **rỗng** (0 thay đổi schema/seed).
-- **Giới hạn chưa kiểm:** Chưa chạy bấm kiểm tra thủ công toàn bộ 13 màn trên trình duyệt thật sau đợt gộp tab cuối và chưa chụp ảnh `evidence/*.jpg`.
+- **Giới hạn chưa kiểm:** Chưa bấm kiểm tra trực quan qua trình duyệt sau lượt sửa nút Xóa CSV và chưa chụp ảnh `evidence/*.jpg`.

@@ -59,11 +59,11 @@ Luật phụ thuộc một chiều (được kiểm tự động bởi `ProjectD
 21. `backend/src/Komorebi.Api/Accounts/AccountSession.cs`
     - Cấu hình Cookie `komorebi_session` (`HttpOnly`, `SameSite=Strict`, 15 phút), kiểm lại DB + `CredentialStamp` (`SHA256(PasswordHash ?? GoogleSub ?? "")`) trên mỗi request, định nghĩa 4 policy: `ActivePolicy`, `LearnerPolicy`, `TeacherPolicy`, `AdminPolicy`.
 22. `backend/src/Komorebi.Api/Accounts/AccountController.cs`
-    - 10 REST operations: `POST /accounts`, `POST/DELETE /auth/session`, `GET/PATCH/DELETE /account/me`, `POST /account/me/avatar`, `GET/PATCH /notifications`.
+    - 10 REST operations chuẩn (kèm alias tương thích): `POST/PATCH /accounts`, `POST/DELETE /auth/session`, `GET/PATCH/DELETE /account/me` (trả thêm `has_google`, `last_login_at`, `created_at`), `POST /account/me/avatar`, `GET/PATCH /notifications`.
 23. `backend/src/Komorebi.Api/Accounts/PasswordResetController.cs`
-    - 2 REST operations: `POST /auth/password-reset` (gửi mail OTP qua Gmail SMTP) và `PATCH /auth/password-reset` (xác nhận OTP đổi mật khẩu).
+    - 2 REST operations: `POST /auth/password-reset` (gửi mail OTP qua Gmail SMTP, cooldown 60 giây trả `202`) và `PATCH /auth/password-reset` (xác nhận OTP đổi mật khẩu).
 24. `backend/src/Komorebi.Api/Accounts/AdminController.cs`
-    - 5 REST operations: `GET /admin/dashboard`, `GET/POST /admin/accounts`, `PATCH /admin/accounts/{id}`, `GET /admin/audit-logs`.
+    - 6 REST operations: `GET /admin/dashboard`, `GET/POST /admin/accounts`, `POST /admin/accounts/import` (`?dry_run=true` & 3 câu SQL `unnest` bỏ qua email trùng), `PATCH /admin/accounts/{id}`, `GET /admin/audit-logs`.
 25. `backend/src/Komorebi.Api/Classes/TeacherApplicationsController.cs`
     - Phần Admin 2 REST operations: `GET /admin/teacher-applications`, `PATCH /admin/teacher-applications/{id}`.
 
@@ -72,11 +72,12 @@ Luật phụ thuộc một chiều (được kiểm tự động bởi `ProjectD
 27. `backend/tests/Komorebi.Tests/Accounts/AccountSessionTests.cs` — Test `AdminPolicy`, `403 FORBIDDEN`, `Stamp` Google, DI.
 28. `backend/tests/Komorebi.Tests/Accounts/AvatarFileValidatorTests.cs` — Test magic bytes JPG/PNG, > 2 MB, chống path traversal.
 29. `backend/tests/Komorebi.Tests/Accounts/AccountFlowTests.cs` — Integration test PostgreSQL: khóa 15p, mở bằng OTP, Google OAuth, hủy xóa 30 ngày, cô lập xuất JSON 5 bảng, cô lập thông báo.
-30. `backend/tests/Komorebi.Tests/Accounts/AdminFlowTests.cs` — Integration test PostgreSQL: `409 LAST_ACTIVE_ADMIN`, rollback khi `audit_log` lỗi, lọc 5 trạng thái đơn GV, duyệt/từ chối nguyên tử 3 bảng, 2 job dọn dữ liệu 30/180 ngày.
+30. `backend/tests/Komorebi.Tests/Accounts/AdminFlowTests.cs` — Integration test PostgreSQL: `409 LAST_ACTIVE_ADMIN`, rollback khi `audit_log` lỗi, CSV bulk import `unnest`, cooldown OTP 60s, lọc 5 trạng thái đơn GV, duyệt/từ chối nguyên tử 3 bảng, 2 job dọn dữ liệu 30/180 ngày.
+31. `backend/tests/Komorebi.Tests/Accounts/Bf01HttpSecurityTests.cs` — `WebApplicationFactory<Program>` test toàn tuyến HTTP: CSRF, `401`/`403` RBAC, `must_change_password`, Mass Assignment, Avatar static, Rate Limit `429`, email OTP và metadata `PublicAccount` (`has_google`, `last_login_at`, `created_at`).
 
 ---
 
-## 2. Tư duy thiết kế REST API chuẩn Google AIP (vì sao chỉ cần 18 API?)
+## 2. Tư duy thiết kế REST API chuẩn Google AIP (vì sao chỉ cần 20 API?)
 
 Thay vì đẻ ra hàng chục URL chứa động từ (`/login`, `/logout`, `/change-password`, `/deactivate`, `/unlock`, `/read-all`, `/export`...), bộ API BF-01 tuân theo sách **Google API Improvement Proposals (AIP)**:
 
@@ -118,8 +119,8 @@ Trong **Chương 6.6 ("Transactions in SQL")** và **Chương 18 ("Concurrency C
 
 ## 4. Các câu hỏi phản biện bảo mật hay gặp nhất khi vấn đáp
 
-### Câu 1: Tại sao đăng ký bằng Email lại không bắt nhập OTP ngay (`D-06`)? Kẻ xấu lấy email người khác đăng ký fake trước thì sao?
-- **Trải nghiệm:** Giúp người học mới vào chọn cấp độ học thử trong 10 giây (zero-friction như Duolingo), không mất người dùng vì mail đến chậm. Hệ thống phase 1 không có thanh toán (`D-02`) và quyền Teacher phải qua Admin duyệt nên tài khoản Learner chưa xác minh không gây hại.
+### Câu 1: Đăng ký bằng Email xử lý OTP ra sao (`D-06` & `RequireEmailVerification`)? Kẻ xấu lấy email người khác đăng ký fake trước thì sao?
+- **Trải nghiệm & Cấu hình linh hoạt:** Hỗ trợ cấu hình `Accounts:RequireEmailVerification` (tự bật khi có cấu hình SMTP/Pepper): khi tắt, người học mới vào chọn cấp độ học thử trong 10 giây (zero-friction); khi bật, hệ thống cấp OTP 6 số (HMAC-SHA256) qua `PATCH /api/v1/accounts` kèm **cooldown 60 giây** trả `202 Accepted` chống spam/dò email. Hệ thống phase 1 không có thanh toán (`D-02`) và quyền Teacher phải qua Admin duyệt.
 - **Chống chiếm tài khoản (*Pre-hijacking*) bằng `BR-08(c)`:** Tài khoản đăng ký bằng mật khẩu mang cờ `email_verified = false`. Ngay khi **chủ thật của email đó** đăng nhập bằng Google (hoặc đặt lại mật khẩu qua OTP gửi về hộp thư thật), hệ thống bật `email_verified = true` và **xóa mật khẩu cũ (`password_hash = NULL`)**, đá kẻ đăng ký fake ra ngoài vĩnh viễn.
 
 ### Câu 2: Tại sao không lưu JWT vào `localStorage` mà dùng Cookie `komorebi_session` + `CredentialStamp`?
