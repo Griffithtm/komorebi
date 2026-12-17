@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { AsyncState, Badge, Button, Select, TextField } from '../../../shared/ui/index.js'
 import { dictionaryDetailPath, dictionaryReviewPath, dictionaryReviewListPath, handleDictionaryReport } from '../api/catalogApi.js'
-import { relatedReportFilters } from '../model/catalog.js'
 import { useCatalogRequest } from '../model/useCatalogRequest.js'
 import styles from './Dictionary.module.css'
 
@@ -92,8 +91,6 @@ function ReviewDetail({ id, href, onHandled, locked, onEditing }) {
           <div className={styles.row}><Badge>{labels[report.status]}</Badge><strong lang="ja">{report.item_text}</strong></div>
           <p>{report.description}</p>
           {report.handler_note && <p>{report.handler_note}</p>}
-          <a href={(globalThis.location?.pathname ?? '') + '?' + new URLSearchParams(relatedReportFilters(report))}
-            aria-disabled={locked || undefined} onClick={(event) => { if (locked) event.preventDefault() }}>Các báo lỗi khác của nội dung này</a>
           {locked && <p className={styles.hint}>Lưu kết quả hoặc hủy nhập trước khi đổi bộ lọc hay báo lỗi.</p>}
           {report.status === 'OPEN' && <ReviewForm report={report} onHandled={finish} onEditing={onEditing} />}
           {handled && <p role="status">Đã lưu kết quả và thông báo cho người gửi.</p>}

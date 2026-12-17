@@ -1,6 +1,6 @@
 # Spec màn hình: BF-01 Tài khoản, Thông báo và Quản trị
 
-**Phiên bản:** 0.1.0 · **Trạng thái:** Draft · **Ngày:** 14/12/2026
+**Phiên bản:** 0.2.0 · **Trạng thái:** Updated · **Ngày:** 17/12/2026
 **Người viết:** Thành viên 1 (BF-01) · **Người duyệt:** <chưa duyệt>
 **Tính năng:** `features/account` *(và tái sử dụng `TeacherApplicationReviewPage` qua `features/classes/index.js`)*
 **FR:** FR-101..FR-111, FR-702 (duyệt/từ chối), FR-808, FR-809 · **BR:** BR-01..BR-10, BR-16, BR-28, BR-34
@@ -18,21 +18,21 @@ Bao quát toàn bộ **15 màn hình (`S01`–`S15`)** của luồng BF-01 theo 
 
 | Mã | Tên | Route | Vai trò thấy | FR | Endpoint dùng |
 |---|---|---|---|---|---|
-| S01 | Đăng nhập | `/guest/account/login` | Guest | FR-102, FR-103 | `POST /api/v1/auth/login`, `POST /api/v1/auth/google` |
-| S02 | Đăng ký | `/guest/account/register` | Guest | FR-101, FR-103 | `POST /api/v1/auth/register`, `POST /api/v1/auth/google` |
-| S03 | Quên mật khẩu & OTP | `/guest/account/recover` | Guest | FR-105 | `POST /api/v1/auth/password-reset/request`, `POST /api/v1/auth/password-reset/confirm` |
-| S04 | Đổi mật khẩu (thường / lần đầu / Google) | `/:role/account/change-password` | Learner, Teacher, CM, Admin | FR-106 | `POST /api/v1/account/password` |
-| S05 | Hủy yêu cầu xóa tài khoản (Dialog 30 ngày) | `/guest/account/login` *(dialog khi `409`)* | TK `PENDING_DELETION` | FR-108 | `POST /api/v1/account/deletion/cancel` |
+| S01 | Đăng nhập | `/guest/account/login` | Guest | FR-102, FR-103 | `POST /api/v1/auth/session` |
+| S02 | Đăng ký & Xác minh OTP email | `/guest/account/register` | Guest | FR-101, FR-103 | `POST /api/v1/accounts`, `PATCH /api/v1/accounts`, `POST /api/v1/auth/session` |
+| S03 | Quên mật khẩu & OTP | `/guest/account/recover` | Guest | FR-105 | `POST /api/v1/auth/password-reset`, `PATCH /api/v1/auth/password-reset` |
+| S04 | Đổi mật khẩu (thường / bắt buộc lần đầu / Google) | `/:role/account/change-password` | Learner, Teacher, CM, Admin | FR-106 | `PATCH /api/v1/account/me` *(hoặc `POST /api/v1/account/password`)* |
+| S05 | Hủy yêu cầu xóa tài khoản (Dialog 30 ngày) | `/guest/account/login` *(dialog khi `409`)* | TK `PENDING_DELETION` | FR-108 | `POST /api/v1/auth/session` (`cancel_deletion: true`) |
 | S06 | Onboarding chọn cấp & mục tiêu | `/learner/account/onboarding` | Learner (`current_level = null`) | FR-107 | `GET /api/v1/account/me`, `PATCH /api/v1/account/me` |
-| S07 | Hồ sơ & Ảnh đại diện | `/:role/account/profile` *(khối Hồ sơ)* | Learner, Teacher, CM, Admin | FR-107 | `GET /api/v1/account/me`, `PATCH /api/v1/account/me`, `POST /api/v1/account/avatar`, `DELETE /api/v1/account/avatar` |
-| S08 | Cài đặt học, Xuất JSON & Xóa tài khoản | `/:role/account/profile` *(khối Cài đặt & Dữ liệu)* | Learner, Teacher, CM, Admin | FR-104, FR-107, FR-108, FR-109 | `PATCH /api/v1/account/me`, `GET /api/v1/account/export`, `POST /api/v1/account/deletion`, `POST /api/v1/auth/logout` |
-| S09 | Trung tâm Thông báo | `/:role/account/notifications` | Learner, Teacher, CM, Admin | FR-809 | `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `PATCH /api/v1/notifications/read-all` |
-| S10 | Dashboard Admin (5 chỉ số) | `/admin` | Admin | FR-808 | `GET /api/v1/admin/dashboard` |
-| S11 | Danh sách tài khoản | `/admin/account/admin` | Admin | FR-110 | `GET /api/v1/admin/accounts`, `POST /api/v1/admin/accounts/{id}/deactivate`, `.../reactivate`, `.../unlock` |
-| S12 | Chi tiết tài khoản & Modal Tạo nhân sự | `/admin/account/admin` *(drawer & modal)* | Admin | FR-110 | `GET /api/v1/admin/accounts/{id}`, `POST /api/v1/admin/accounts` |
-| S13 | Danh sách đơn giáo viên | `/admin/account/teacher-requests` | Admin | FR-702 | `GET /api/v1/admin/teacher-applications`, `GET /api/v1/admin/teacher-applications/pending-count` |
-| S14 | Chi tiết & Duyệt / Từ chối đơn GV | `/admin/account/teacher-requests` *(panel phải)* | Admin | FR-702 | `GET /api/v1/admin/teacher-applications/{id}`, `POST /api/v1/admin/teacher-applications/{id}/decision` |
-| S15 | Nhật ký thao tác (Audit Log) | `/admin/account/audit` | Admin | FR-111 | `GET /api/v1/admin/audit-logs`, `GET /api/v1/admin/audit-logs/{id}` |
+| S07 | Hồ sơ, Ảnh đại diện & Trạng thái bảo mật | `/:role/account/profile` *(khối Hồ sơ)* | Learner, Teacher, CM, Admin | FR-107 | `GET /api/v1/account/me`, `PATCH /api/v1/account/me`, `POST /api/v1/account/me/avatar` |
+| S08 | Cài đặt học, Xem trước/Xuất JSON & Xóa tài khoản | `/:role/account/profile` *(khối Cài đặt & Dữ liệu)* | Learner, Teacher, CM, Admin | FR-104, FR-107, FR-108, FR-109 | `PATCH /api/v1/account/me`, `GET /api/v1/account/me?view=FULL`, `DELETE /api/v1/account/me`, `DELETE /api/v1/auth/session` |
+| S09 | Trung tâm Thông báo & Chuông xem nhanh Topbar | `/:role/account/notifications` + Topbar | Learner, Teacher, CM, Admin | FR-809 | `GET /api/v1/notifications`, `PATCH /api/v1/notifications` |
+| S10 | Dashboard Admin (5 chỉ số, Biểu đồ DAU SVG, Xuất CSV) | `/admin` | Admin | FR-808 | `GET /api/v1/admin/dashboard` |
+| S11 | Danh sách tài khoản, Nhập CM (`.csv`) & Xuất CSV | `/admin/account/admin` | Admin | FR-110 | `GET /api/v1/admin/accounts`, `POST /api/v1/admin/accounts/import`, `PATCH /api/v1/admin/accounts/{id}` |
+| S12 | Chi tiết tài khoản & Lịch sử thao tác | `/admin/account/admin` *(panel chi tiết)* | Admin | FR-110 | `GET /api/v1/admin/accounts`, `GET /api/v1/admin/audit-logs` |
+| S13 | Danh sách đơn giáo viên | `/admin/account/teacher-requests` | Admin | FR-702 | `GET /api/v1/admin/teacher-applications` |
+| S14 | Chi tiết & Duyệt / Từ chối đơn GV | `/admin/account/teacher-requests` *(panel phải)* | Admin | FR-702 | `GET /api/v1/admin/teacher-applications/{id}`, `PATCH /api/v1/admin/teacher-applications/{id}` |
+| S15 | Nhật ký thao tác (Audit Log) & Xuất CSV | `/admin/account/audit` | Admin | FR-111 | `GET /api/v1/admin/audit-logs` |
 
 ---
 
@@ -104,15 +104,15 @@ flowchart TD
 - **Kiểm nhập:** `email` ≤ 254; `password` ≤ 72 byte UTF-8.
 - **Dùng lại:** `Button`, `TextField`, `Dialog` (`shared/ui`); `GuestLayout`.
 
-### S02 Đăng ký
-- **Hiện gì:** `GuestLayout` 2 cột (`authSplit`). Cột trái: tiêu đề *"Tạo tài khoản"*, ô Họ và tên, ô Email, ô Mật khẩu (nút *Hiện/Ẩn* + gợi ý *"Từ 8 ký tự, có cả chữ và số. Tối đa 72 byte UTF-8."*), nút chính *Tạo tài khoản*, nút phụ *Đăng ký bằng Google*, link sang S01. Cột phải: thẻ Kanji `日`.
+### S02 Đăng ký & Xác minh OTP email
+- **Hiện gì:** `GuestLayout` 2 cột (`authSplit`). Cột trái: tiêu đề *"Tạo tài khoản"*, ô Họ và tên, ô Email, ô Mật khẩu (nút *Hiện/Ẩn* + **checklist độ mạnh mật khẩu real-time**: `≥ 8 ký tự`, `Có chữ`, `Có số`, `≤ 72 byte`), nút chính *Tạo tài khoản*, nút Google Identity Services, link sang S01. Sau khi tạo xong (khi bật SMTP): bước nhập OTP 6 số kèm **đồng hồ đếm ngược 10:00** và nút *Gửi lại mã*. Cột phải: thẻ Kanji `日`.
 - **Làm được gì:** Tạo Learner mới bằng email/mật khẩu hoặc Google. **Nút chính duy nhất:** `Tạo tài khoản`.
 - **Trạng thái:** tải: disable nút · rỗng: không áp dụng · lỗi: hiện `message` (`EMAIL_ALREADY_EXISTS`, `INVALID_INPUT`) dưới form, giữ lại tên & email · không quyền: không áp dụng.
 - **Kiểm nhập:** `full_name` 1–100; `email` ≤ 254; `password` ≥ 8 ký tự, chữ + số, ≤ 72 byte.
 - **Dùng lại:** `Button`, `TextField` (`shared/ui`).
 
 ### S03 Quên mật khẩu & OTP
-- **Hiện gì:** `GuestLayout` căn giữa (`authRecover`). Bước 1: ô Email + nút *Gửi mã xác nhận* (sau gửi đổi thành nút phụ *Gửi mã mới* + thông báo chung không lộ email). Bước 2: ô OTP 6 số (`inputMode="numeric"`), ô Mật khẩu mới, nút chính *Đặt lại mật khẩu*. Khi xong: thông báo + link về S01.
+- **Hiện gì:** `GuestLayout` căn giữa (`authRecover`). Bước 1: ô Email + nút *Gửi mã xác nhận* (sau gửi đổi thành nút phụ *Gửi mã mới* + **đếm ngược 10:00** + thông báo chung không lộ email). Bước 2: ô OTP 6 số (`inputMode="numeric"`), ô Mật khẩu mới kèm **checklist độ mạnh mật khẩu real-time**, nút chính *Đặt lại mật khẩu*. Khi xong: thông báo + link về S01.
 - **Làm được gì:** Yêu cầu OTP, gửi lại mã mới, xác nhận đặt lại mật khẩu. **Nút chính duy nhất:** `Gửi mã xác nhận` / `Đặt lại mật khẩu`.
 - **Trạng thái:** tải: disable nút · rỗng: không áp dụng · lỗi: hiện `message` (`INVALID_OR_EXPIRED_OTP`, `RATE_LIMITED`) cạnh form · không quyền: không áp dụng.
 - **Kiểm nhập:** `email` ≤ 254; `otp` `[0-9]{6}`; `new_password` ≥ 8 ký tự, chữ + số, ≤ 72 byte.
@@ -139,48 +139,46 @@ flowchart TD
 - **Kiểm nhập:** `current_level` ∈ `{INTRO, N5, N4}`; `daily_goal` `1..20`.
 - **Dùng lại:** `AsyncState`, `Button`, `Select`, `TextField` (`shared/ui`).
 
-### S07 Hồ sơ & Ảnh đại diện
-- **Hiện gì:** Khối đầu tiên của `/:role/account/profile`: ảnh đại diện hiện tại (hoặc avatar mặc định), input chọn file (`accept=".png,.jpg,.jpeg"`, gợi ý JPG/PNG ≤ 2 MB), nút phụ *Xóa ảnh* (khi đã có ảnh), họ tên, email, `<Badge>` xác minh email, và nút chuyển chế độ *Sang phần học* / *Sang giảng dạy* (nếu `is_teacher = true`).
+### S07 Hồ sơ, Ảnh đại diện & Trạng thái bảo mật
+- **Hiện gì:** Khối đầu tiên của `/:role/account/profile`: ảnh đại diện hiện tại (đồng bộ lên góc trên phải `PortalLayout`), input chọn file (`accept=".png,.jpg,.jpeg"`, JPG/PNG ≤ 2 MB), nút phụ *Xóa ảnh*, họ tên, email, `<Badge>` xác minh email, **Thẻ trạng thái bảo mật** (phương thức đăng nhập `Mật khẩu` / `Google`, đăng nhập gần nhất `last_login_at`, ngày tham gia `created_at`), và nút chuyển chế độ Teacher ↔ Learner (nếu `is_teacher = true`).
 - **Làm được gì:** Upload/xóa ảnh đại diện, xem trạng thái xác minh, đổi chế độ Teacher ↔ Learner. **Nút chính duy nhất:** dành cho nút *Lưu cài đặt* ở S08.
 - **Trạng thái:** tải: disable input khi upload · rỗng: avatar mặc định · lỗi: hiện `message` (`INVALID_AVATAR_FILE`) cạnh ô tải ảnh · không quyền: 401 → link S01; `must_change_password = true` → S04.
 - **Kiểm nhập:** Kiểm định dạng JPG/PNG và ≤ 2 MB phía client (backend kiểm magic bytes).
 - **Dùng lại:** `Badge`, `Button`, `TextField`, `AsyncState` (`shared/ui`).
 
-### S08 Cài đặt học, Xuất JSON & Xóa tài khoản
+### S08 Cài đặt học, Xem trước/Xuất JSON & Xóa tài khoản
 - **Hiện gì:** Khối 2 & 3 của `/:role/account/profile`:
-  - *Tùy chọn học tập:* Họ tên, Cấp đang học, Mục tiêu ngày, Kiểu lưới viết (`CROSS`/`PLAIN`), 5 checkbox cài đặt học, nút chính *Lưu cài đặt*, nút phụ *Đăng xuất*.
-  - *Dữ liệu cá nhân:* nút phụ *Xuất dữ liệu học (JSON)*, nút nguy hiểm *Yêu cầu xóa tài khoản* mở `<Dialog>` xác nhận (nút *Giữ tài khoản* và nút đỏ *Gửi yêu cầu xóa*).
+  - *Tùy chọn học tập:* Họ tên, Cấp đang học, **Thanh trượt Mục tiêu mỗi ngày (`1..20`)**, **2 nút chọn kiểu Lưới viết** (`Đường chữ thập` / `Lưới trống`), các checkbox hiển thị/gợi nét, nút chính *Lưu cài đặt*, nút phụ *Đặt lại mặc định*, nút phụ *Đăng xuất*.
+  - *Dữ liệu cá nhân:* nút phụ *Xem trước dữ liệu JSON* (mở `<Dialog>` xem cấu trúc 5 bảng) + *Tải dữ liệu (JSON)*, nút nguy hiểm *Yêu cầu xóa tài khoản* mở `<Dialog>` xác nhận.
 - **Làm được gì:** Lưu 7 cài đặt học, tải tệp `.json`, đăng xuất, gửi yêu cầu xóa tài khoản. **Nút chính duy nhất:** `Lưu cài đặt`.
 - **Trạng thái:** tải: disable nút tương ứng · lỗi: hiện `message` cạnh khối thao tác · không quyền: 401 → link S01.
 - **Kiểm nhập:** `full_name` 1–100; `daily_goal` 1–20; `writing_grid` ∈ `{CROSS, PLAIN}`.
 - **Dùng lại:** `Button`, `Dialog`, `Select`, `TextField` (`shared/ui`).
 
-### S09 Trung tâm Thông báo
-- **Hiện gì:** `WorkspaceLayout` (`/notifications`), kèm badge số chưa đọc trên icon chuông topbar & sidebar. Bộ lọc trạng thái (*Tất cả* / *Chưa đọc*), bộ lọc nhóm `event_type` (11 loại), nút phụ *Đánh dấu tất cả đã đọc*. Danh sách: `<Badge>` Đã đọc/Chưa đọc, nội dung, thời gian (UTC+7), link *Mở nội dung*, nút chữ *Đánh dấu đã đọc*.
+### S09 Trung tâm Thông báo & Chuông Topbar
+- **Hiện gì:** `WorkspaceLayout` (`/notifications`), kèm **badge số chưa đọc** trên icon chuông Topbar (bấm mở **popover xem nhanh 5 thông báo mới nhất** + nút *Đọc tất cả* + link *Xem tất cả*). Trang chính: bộ lọc trạng thái (*Tất cả* / *Chưa đọc*), bộ lọc nhóm `event_type` (11 loại), nút phụ *Đánh dấu tất cả đã đọc*, danh sách kèm thời gian UTC+7 và link `link_path`.
 - **Làm được gì:** Lọc, đánh dấu 1 mục hoặc tất cả đã đọc, điều hướng theo `link_path`. **Nút chính duy nhất:** không có.
 - **Trạng thái:** tải: `AsyncState(loading)` · rỗng: `AsyncState(empty)` *"Bạn chưa có thông báo nào."* (hoặc *"Không có thông báo khớp bộ lọc."* + *Xóa bộ lọc*) · lỗi: `AsyncState(error)` + *Thử lại* · không quyền: 401 → link S01.
 - **Kiểm nhập:** `unread_only` (bool), `event_type` (11 mã hợp lệ), `page`, `page_size`.
 - **Dùng lại:** `AsyncState`, `Badge`, `Button`, `Select` (`shared/ui`); `shared/lib/formatDate`.
 
 ### S10 Dashboard Admin (`FR-808`)
-- **Hiện gì:** Trang chủ Admin (`/admin`, `data-theme="admin"`), gồm 5 khối số liệu kèm số chữ rõ ràng: (1) Tài khoản theo vai trò & trạng thái (+ đang khóa tạm) → link S11; (2) Đơn GV chờ duyệt (`PENDING`) → link S13; (3) Nội dung `PUBLISHED` chưa hậu kiểm (tách Đề & Ngữ pháp) → link `/admin/exams/moderation`; (4) Báo lỗi nội dung `OPEN` → link `/admin/dictionary/reports`; (5) Người học hoạt động mỗi ngày (DAU 7/30 ngày theo `vn_date`).
+- **Hiện gì:** Trang chủ Admin (`/admin`, `data-theme="admin"`), gồm 5 khối số liệu kèm **thanh tỷ lệ vai trò**, **biểu đồ cột DAU 7/30 ngày (SVG thuần)** (kèm chế độ xem bảng) và nút phụ **Xuất báo cáo (.csv)** + *Làm mới*.
 - **Làm được gì:** Xem nhanh 5 chỉ số, chuyển khoảng DAU `7`/`30` ngày, bấm vào từng hàng đợi, làm mới. **Nút chính duy nhất:** không có (chỉ có nút phụ *Làm mới*).
 - **Trạng thái:** tải: `AsyncState(loading)` · rỗng: hiện số `"0"`, DAU rỗng ghi *"Chưa có hoạt động trong khoảng thời gian này."* · lỗi: `AsyncState(error)` + *Thử lại* · không quyền: 403 → `AsyncState(forbidden)`.
 - **Kiểm nhập:** `days` ∈ `{7, 30}`.
 - **Dùng lại:** `AsyncState`, `Badge`, `Button`, `Table` (`shared/ui`); `shared/lib/formatDate`.
 
-### S11 Danh sách tài khoản (`FR-110`)
-- **Hiện gì:** Nút chính *Tạo tài khoản nhân sự*. Bộ lọc: ô tìm tên/email, select *Vai trò*, select *Trạng thái* (`ACTIVE`/`INACTIVE`/`PENDING_DELETION`/`DELETED`), checkbox *Chỉ tài khoản đang khóa tạm*. Bảng `<Table>`: Họ tên (bấm mở S12), Email, Vai trò, Trạng thái (`<Badge>` + nhãn *Khóa tạm* nếu `locked_until > now`), Thao tác nhanh (*Vô hiệu hóa* / *Kích hoạt* / *Mở khóa tạm* mở `<Dialog>` xác nhận rõ tên hành động). Thanh phân trang.
-- **Làm được gì:** Tìm, lọc đa tiêu chí, phân trang, mở S12, thao tác trạng thái có xác nhận. **Nút chính duy nhất:** `Tạo tài khoản nhân sự`.
+### S11 Danh sách tài khoản, Nhập CM (`.csv`) & Xuất CSV (`FR-110`)
+- **Hiện gì:** Nút phụ *Tải file mẫu (.csv)*, nút phụ *Xuất CSV*, và nút chính *Nhập Biên tập viên (.csv)* (tạo hàng loạt `CONTENT_MANAGER` nguyên tử 1 transaction, hiển thị bảng lỗi từng dòng nếu có). Bộ lọc: ô tìm tên/email, select *Vai trò*, select *Trạng thái*, checkbox *Chỉ tài khoản đang khóa tạm*. Bảng `<Table>` + thao tác *Vô hiệu hóa* / *Kích hoạt* / *Mở khóa tạm* + phân trang.
+- **Làm được gì:** Tìm, lọc đa tiêu chí, phân trang, mở S12, nhập hàng loạt `CONTENT_MANAGER` từ Excel (`.csv`), xuất CSV, thao tác trạng thái có xác nhận. **Nút chính duy nhất:** `Nhập Biên tập viên (.csv)`.
 - **Trạng thái:** tải: `AsyncState(loading)` · rỗng: `AsyncState(empty)` *"Không có tài khoản khớp bộ lọc."* + *Xóa bộ lọc* · lỗi: `AsyncState(error)` + *Thử lại* · không quyền: 403 → `AsyncState(forbidden)`.
 - **Kiểm nhập:** `q` ≤ 100; lý do vô hiệu hóa ≤ 1000.
 - **Dùng lại:** `AsyncState`, `Badge`, `Button`, `Dialog`, `Select`, `Table`, `TextField` (`shared/ui`).
 
-### S12 Chi tiết tài khoản & Modal Tạo nhân sự (`FR-110`)
-- **Hiện gì:**
-  - *Panel Chi tiết:* Họ tên, email, vai trò, trạng thái, `email_verified`, `must_change_password`, số lần sai MK & `locked_until` (UTC+7), `last_login_at`, `created_at`, trạng thái đơn GV mới nhất, bảng `audit_log` gần nhất lên user này, cụm nút hành động.
-  - *Modal Tạo nhân sự:* Họ tên, Email, Vai trò (`CONTENT_MANAGER` / `ADMIN`), Mật khẩu tạm, ghi chú bắt buộc đổi mật khẩu lần đầu, nút *Hủy* và nút chính *Tạo nhân sự*.
-- **Làm được gì:** Xem đầy đủ lịch sử/trạng thái tài khoản; tạo tài khoản nhân sự mới. **Nút chính duy nhất:** `Tạo nhân sự`.
+### S12 Chi tiết tài khoản (`FR-110`)
+- **Hiện gì:** Panel Chi tiết hiển thị họ tên, email, vai trò, trạng thái, `email_verified`, `must_change_password`, số lần sai MK & `locked_until` (UTC+7), `last_login_at`, `created_at`, trạng thái đơn GV mới nhất, bảng `audit_log` gần nhất lên user này, cụm nút hành động (*Vô hiệu hóa* / *Kích hoạt lại* / *Mở khóa tạm*).
+- **Làm được gì:** Xem đầy đủ lịch sử/trạng thái tài khoản và thực hiện khóa/mở khóa. **Nút chính duy nhất:** không có.
 - **Trạng thái:** tải: `AsyncState(loading)` · lỗi: hiện `message` (`EMAIL_ALREADY_EXISTS`, `LAST_ACTIVE_ADMIN`) ngay trong modal/panel, giữ dữ liệu đã nhập · không quyền: 403 → `AsyncState(forbidden)`.
 - **Kiểm nhập:** `full_name` 1–100; `email` ≤ 254; `account_type` ∈ `{CONTENT_MANAGER, ADMIN}`; `temporary_password` ≥ 8 ký tự, chữ + số, ≤ 72 byte.
 - **Dùng lại:** `AsyncState`, `Badge`, `Button`, `Dialog`, `Select`, `Table`, `TextField` (`shared/ui`); `shared/lib/formatDate`.
@@ -193,7 +191,7 @@ flowchart TD
 - **Dùng lại:** `AsyncState`, `Badge`, `Button`, `Select`, `TextField` (`shared/ui`); `TeacherApplicationReviewPage` qua `features/classes/index.js`.
 
 ### S15 Nhật ký thao tác — Audit Log (`FR-111`)
-- **Hiện gì:** Bộ lọc 3 tiêu chí tách biệt: (1) *Người thực hiện*, (2) *Loại thao tác* (12 mã `action`), (3) *Khoảng thời gian* (`Từ ngày` – `Đến ngày` UTC+7) + nút *Xóa bộ lọc*. Bảng `<Table>` chỉ đọc: Thời gian, Người thao tác, Hành động (`<Badge>`), Đối tượng (từ 6 cột `target_*_id`), Lý do rút gọn, nút chữ *Chi tiết* mở `<Dialog>` xem đầy đủ. Thanh phân trang.
+- **Hiện gì:** Bộ lọc 3 tiêu chí tách biệt: (1) *Người thực hiện*, (2) *Loại thao tác* (12 mã `action`), (3) *Khoảng thời gian* (`Từ ngày` – `Đến ngày` UTC+7) + nút *Xóa bộ lọc* + nút phụ **Xuất CSV**. Bảng `<Table>` chỉ đọc: Thời gian, Người thao tác, Hành động (`<Badge>`), Đối tượng (từ 6 cột `target_*_id`), Lý do rút gọn, nút chữ *Chi tiết* mở `<Dialog>` xem đầy đủ. Thanh phân trang.
 - **Làm được gì:** Tra cứu, lọc, phân trang, xem chi tiết 1 log (không có thao tác sửa/xóa theo `BR-34`). **Nút chính duy nhất:** không có.
 - **Trạng thái:** tải: `AsyncState(loading)` · rỗng: `AsyncState(empty)` *"Chưa có nhật ký thao tác khớp bộ lọc."* + *Xóa bộ lọc* · lỗi: `AsyncState(error)` + *Thử lại* · không quyền: 403 → `AsyncState(forbidden)`.
 - **Kiểm nhập:** `from <= to`; `action` thuộc 12 mã hợp lệ; `page >= 1`.

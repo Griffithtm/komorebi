@@ -1,4 +1,6 @@
-import { Button, ButtonLink } from '../../shared/ui/index.js'
+import { useEffect, useRef, useState } from 'react'
+import { getAccount, getUnreadNotificationCount, listNotifications, readAllNotifications } from '../../features/account/index.js'
+import { AsyncState, Button, ButtonLink } from '../../shared/ui/index.js'
 import { roles } from '../roles.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
 import { portalHref, portalNavigation, isPortalItemCurrent } from '../portalRoutes.js'
@@ -138,13 +140,95 @@ function GuestLayout({ flow, screen, children }) {
 
 function WorkspaceLayout({ role, flow, screen, children }) {
   const menu = usePortalMenu()
+  const [account, setAccount] = useState(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  const [accountRev, setAccountRev] = useState(0)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [bellOpen, setBellOpen] = useState(false)
+  const [bellItems, setBellItems] = useState(null)
+  const [bellBusy, setBellBusy] = useState(false)
+  const bellRef = useRef(null)
   const roleId = role.theme
-  const groups = portalNavigation[roleId]
+  const mustChangePassword = Boolean(account?.must_change_password)
+  const onChangePassword = flow === 'account' && screen === 'change-password'
+  const groups = mustChangePassword
+    ? [{ label: 'Bắt buộc', items: [{ name: 'Đổi mật khẩu', flow: 'account', screen: 'change-password' }] }]
+    : portalNavigation[roleId]
   const isCurrent = (item) => isPortalItemCurrent(item, flow, screen)
   const selectedGroup = groups.find(({ items }) => items.some(isCurrent))
   const selected = selectedGroup?.items.find(isCurrent)
-  const shortcuts = groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
+  const shortcuts = mustChangePassword
+    ? []
+    : groups.flatMap(({ items }) => items).filter((item) => shortcutScreens[roleId].includes(item.screen))
   const pageLabel = selected?.name ?? (screen === 'onboarding' ? 'Thiết lập mục tiêu' : screen === 'attempt' ? 'Làm bài thi' : 'Nội dung')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAccount(controller.signal).then(
+      (data) => { if (!controller.signal.aborted) { setAccount(data); setAvatarFailed(false) } },
+      () => { if (!controller.signal.aborted) setAccount(null) },
+    )
+    const reload = () => setAccountRev((value) => value + 1)
+    const onPageShow = (event) => { if (event.persisted) reload() }
+    globalThis.addEventListener?.('komorebi:account-updated', reload)
+    globalThis.addEventListener?.('pageshow', onPageShow)
+    return () => {
+      controller.abort()
+      globalThis.removeEventListener?.('komorebi:account-updated', reload)
+      globalThis.removeEventListener?.('pageshow', onPageShow)
+    }
+  }, [accountRev])
+
+  useEffect(() => {
+    if (mustChangePassword && !onChangePassword) {
+      globalThis.location.replace(portalHref(roleId, 'account', 'change-password'))
+    }
+  }, [mustChangePassword, onChangePassword, roleId])
+
+  useEffect(() => {
+    if (!account || mustChangePassword) {
+      setUnreadCount(0)
+      return undefined
+    }
+    const controller = new AbortController()
+    getUnreadNotificationCount(controller.signal).then(
+      (count) => { if (!controller.signal.aborted) setUnreadCount(Number(count) || 0) },
+      () => {},
+    )
+    return () => controller.abort()
+  }, [account, mustChangePassword, accountRev])
+
+  useEffect(() => {
+    if (!bellOpen) return undefined
+    const controller = new AbortController()
+    listNotifications({ unread_only: true, limit: 5 }, controller.signal).then(
+      (items) => { if (!controller.signal.aborted) setBellItems(items) },
+      () => { if (!controller.signal.aborted) setBellItems([]) },
+    )
+    const onDown = (event) => {
+      if (bellRef.current && !bellRef.current.contains(event.target)) setBellOpen(false)
+    }
+    const onKey = (event) => { if (event.key === 'Escape') setBellOpen(false) }
+    globalThis.addEventListener?.('mousedown', onDown)
+    globalThis.addEventListener?.('keydown', onKey)
+    return () => {
+      controller.abort()
+      globalThis.removeEventListener?.('mousedown', onDown)
+      globalThis.removeEventListener?.('keydown', onKey)
+    }
+  }, [bellOpen])
+
+  async function markAllBellRead() {
+    setBellBusy(true)
+    try {
+      await readAllNotifications()
+      setUnreadCount(0)
+      setBellItems([])
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
+    } finally {
+      setBellBusy(false)
+    }
+  }
 
   return (
     <div className={styles.layout} data-theme={roleId} data-sidebar-hidden={menu.sidebarHidden} data-menu-open={menu.open}>
@@ -165,16 +249,60 @@ function WorkspaceLayout({ role, flow, screen, children }) {
             <PortalIcon name={menu.open ? 'close' : 'menu'} />{menu.open ? 'Đóng menu' : 'Menu'}
           </Button>
           <nav className={styles.shortcuts} aria-label="Lối tắt nhanh">
-            {shortcuts.map((item) => (
+            {shortcuts.map((item) => item.screen === 'notifications' ? (
+              <div key={item.flow + item.screen} className={styles.bellWrap} ref={bellRef}>
+                <button type="button" className={styles.bellButton} title={item.name}
+                  aria-label={unreadCount > 0 ? `${item.name} (${unreadCount} chưa đọc)` : item.name}
+                  aria-expanded={bellOpen} aria-current={isCurrent(item) ? 'page' : undefined}
+                  onClick={() => setBellOpen((open) => !open)}>
+                  <PortalIcon name="bell" />
+                  {unreadCount > 0 && <span className={styles.bellBadge}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+                </button>
+                {bellOpen && (
+                  <div className={styles.bellPopover} role="region" aria-label="Thông báo mới">
+                    <div className={styles.bellHeader}>
+                      <strong>Thông báo chưa đọc ({unreadCount})</strong>
+                      {unreadCount > 0 && (
+                        <Button type="button" variant="text" disabled={bellBusy} onClick={markAllBellRead}>Đọc tất cả</Button>
+                      )}
+                    </div>
+                    {bellItems === null ? (
+                      <p className={styles.bellEmpty}>Đang tải thông báo…</p>
+                    ) : bellItems.length === 0 ? (
+                      <p className={styles.bellEmpty}>Không có thông báo chưa đọc.</p>
+                    ) : (
+                      <ul className={styles.bellList}>
+                        {bellItems.map((entry) => (
+                          <li key={entry.notification_id}>
+                            <a href={entry.link_path || portalHref(roleId, 'account', 'notifications')} onClick={() => setBellOpen(false)}>
+                              {entry.message}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className={styles.bellFooter}>
+                      <a href={portalHref(roleId, 'account', 'notifications')} onClick={() => setBellOpen(false)}>Xem tất cả thông báo</a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
               <a key={item.flow + item.screen} title={item.name} aria-label={item.name}
                 aria-current={isCurrent(item) ? 'page' : undefined} href={portalHref(roleId, item.flow, item.screen)}>
                 <PortalIcon name={iconsForScreen[item.screen] ?? iconsForFlow[item.flow]} />
               </a>
             ))}
           </nav>
-          <a className={styles.account} href={portalHref(roleId, 'account', 'profile')}>
-            <span><strong>{role.name}</strong><small>Hồ sơ tài khoản</small></span>
-            <span className={styles.avatar}><PortalIcon name="user" size={21} /></span>
+          <a className={styles.account} href={portalHref(roleId, 'account', mustChangePassword ? 'change-password' : 'profile')}>
+            <span><strong>{account?.full_name || role.name}</strong><small>{mustChangePassword ? 'Bắt buộc đổi mật khẩu' : 'Hồ sơ tài khoản'}</small></span>
+            <span className={styles.avatar}>
+              {account?.avatar_url && !avatarFailed ? (
+                <img className={styles.avatarImage} src={account.avatar_url} alt="" onError={() => setAvatarFailed(true)} />
+              ) : (
+                <PortalIcon name="user" size={21} />
+              )}
+            </span>
           </a>
         </header>
         <nav className={styles.breadcrumb} aria-label="Đường dẫn">
@@ -208,14 +336,22 @@ function WorkspaceLayout({ role, flow, screen, children }) {
               </section>
             ))}
           </nav>
-          <div className={styles.rolePicker}>
-            <label htmlFor="portal-role">Vai trò xem trước</label>
-            <select id="portal-role" value={roleId} onChange={menu.switchRole}>
-              {roles.map(({ name, theme }) => <option value={theme} key={theme}>{name}</option>)}
-            </select>
-          </div>
+          {!mustChangePassword && (
+            <div className={styles.rolePicker}>
+              <label htmlFor="portal-role">Vai trò xem trước</label>
+              <select id="portal-role" value={roleId} onChange={menu.switchRole}>
+                {roles.map(({ name, theme }) => <option value={theme} key={theme}>{name}</option>)}
+              </select>
+            </div>
+          )}
         </aside>
-        <main className={styles.content} id="main-content" tabIndex={-1}>{children}</main>
+        <main className={styles.content} id="main-content" tabIndex={-1}>
+          {mustChangePassword && !onChangePassword ? (
+            <AsyncState state="forbidden" title="Bắt buộc đổi mật khẩu lần đầu"
+              description="Tài khoản do quản trị viên tạo đang bị khóa mọi chức năng cho tới khi bạn đổi mật khẩu."
+              action={<ButtonLink href={portalHref(roleId, 'account', 'change-password')}>Đổi mật khẩu ngay</ButtonLink>} />
+          ) : children}
+        </main>
       </div>
     </div>
   )

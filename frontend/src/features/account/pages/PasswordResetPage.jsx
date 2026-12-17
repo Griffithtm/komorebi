@@ -1,9 +1,13 @@
+import { useState } from 'react'
 import { Button, TextField } from '../../../shared/ui/index.js'
 import { usePasswordReset } from '../model/usePasswordReset.js'
+import { OtpCountdown, PasswordChecklist } from './AccountHelpers.jsx'
 import styles from './AccountFlow.module.css'
 
 export function PasswordResetPage({ href }) {
   const model = usePasswordReset()
+  const [newPassword, setNewPassword] = useState('')
+  const [resendCount, setResendCount] = useState(0)
   const login = href('account', 'login', 'guest')
   const verification = Boolean(model.email)
 
@@ -24,11 +28,14 @@ export function PasswordResetPage({ href }) {
           <p className={styles.success} role="status">
             {model.message || 'Nếu tài khoản phù hợp, mã khôi phục sẽ được gửi.'}
           </p>
+          <OtpCountdown resetKey={`${model.email}-${resendCount}`} />
           <form className={styles.form} onSubmit={model.confirm} key={model.email}>
             <TextField label="Mã xác nhận" name="otp" inputMode="numeric" autoComplete="one-time-code"
               pattern="[0-9]{6}" maxLength={6} required />
             <TextField label="Mật khẩu mới" name="new_password" type="password" minLength={8}
-              autoComplete="new-password" maxLength={72} required />
+              autoComplete="new-password" maxLength={72} value={newPassword}
+              onChange={(event) => setNewPassword(event.currentTarget.value)} required />
+            <PasswordChecklist value={newPassword} />
             {model.error && <p className={styles.error} role="alert">{model.error}</p>}
             <div><Button type="submit" disabled={model.pending}>Đặt lại mật khẩu</Button></div>
           </form>
@@ -42,7 +49,7 @@ export function PasswordResetPage({ href }) {
       )}
       <hr className={styles.divider} />
       {verification && !model.complete ? (
-        <form className={styles.controls} onSubmit={model.send}>
+        <form className={styles.controls} onSubmit={(event) => { setResendCount((n) => n + 1); model.send(event) }}>
           <input type="hidden" name="email" value={model.email} />
           <Button variant="text" type="submit" disabled={model.pending}>Gửi mã mới</Button>
           <a href={href('account', 'recover', 'guest')}>Dùng email khác</a>

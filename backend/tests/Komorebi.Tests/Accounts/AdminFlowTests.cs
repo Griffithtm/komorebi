@@ -534,6 +534,57 @@ public sealed class AdminFlowTests
         }
     }
 
+    [Fact]
+    public async Task BulkImportContentManagersIsAtomicAndRollsBackOnDuplicate()
+    {
+        var (appCs, adminCs) = GetConnectionStrings();
+        await using var appDs = NpgsqlDataSource.Create(appCs);
+        await using var adminDs = NpgsqlDataSource.Create(adminCs);
+        var auditWriter = new PostgresAuditLogWriter(appDs);
+        var adminStore = new PostgresAdminStore(appDs, auditWriter);
+
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var adminEmail = $"admin-bulk-{tag}@example.test";
+        var cm1Email = $"cm-bulk1-{tag}@example.test";
+        var cm2Email = $"cm-bulk2-{tag}@example.test";
+        var cm3Email = $"cm-bulk3-{tag}@example.test";
+
+        try
+        {
+            var adminId = await InsertAdminAsync(adminDs, adminEmail, "Admin Nhập CSV");
+
+            var created = await adminStore.BulkCreateContentManagersAsync(adminId, [
+                new BulkContentManagerInput("Biên tập 1", cm1Email, "TempPass123!"),
+                new BulkContentManagerInput("Biên tập 2", cm2Email, "TempPass123!"),
+            ], CancellationToken.None);
+
+            Assert.Empty(created.DuplicateEmails);
+            Assert.Equal(2, created.Created.Count);
+            Assert.All(created.Created, item =>
+            {
+                Assert.Equal("CONTENT_MANAGER", item.AccountType);
+                Assert.True(item.MustChangePassword);
+                Assert.True(item.EmailVerified);
+            });
+
+            // Second batch contains 1 new email (cm3) + 1 existing email (cm1) -> must rollback cm3 too
+            var duplicateRun = await adminStore.BulkCreateContentManagersAsync(adminId, [
+                new BulkContentManagerInput("Biên tập 3", cm3Email, "TempPass123!"),
+                new BulkContentManagerInput("Trùng Email", cm1Email, "TempPass123!"),
+            ], CancellationToken.None);
+
+            Assert.Empty(duplicateRun.Created);
+            Assert.Contains(cm1Email, duplicateRun.DuplicateEmails);
+
+            var searchCm3 = await adminStore.ListAccountsAsync(cm3Email, null, null, false, 1, 10, CancellationToken.None);
+            Assert.Empty(searchCm3.Items);
+        }
+        finally
+        {
+            await CleanupAsync(adminDs, adminEmail, cm1Email, cm2Email, cm3Email);
+        }
+    }
+
     private sealed class FailingAuditLogWriter : IAuditLogWriter
     {
         public Task WriteAsync(AuditLogEntry entry, CancellationToken ct) => throw new InvalidOperationException("Simulated audit failure");

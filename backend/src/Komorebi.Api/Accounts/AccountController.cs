@@ -142,7 +142,9 @@ public sealed class AccountController(
             return Ok(PublicAccount(await store.FindAsync(AccountSession.UserId(User), ct) ?? throw MissingSession()));
         if (mode != "FULL")
             throw Invalid("Tham số view chỉ chấp nhận BASIC hoặc FULL.");
-        if (!User.HasClaim("password_ready", "1") || (!User.IsInRole("LEARNER") && !User.IsInRole("TEACHER")))
+        if (!User.HasClaim("password_ready", "1"))
+            throw new ApiFailureException(403, "PASSWORD_CHANGE_REQUIRED", "Bạn cần đổi mật khẩu lần đầu trước khi sử dụng hệ thống.");
+        if (!User.IsInRole("LEARNER") && !User.IsInRole("TEACHER"))
             throw new ApiFailureException(403, "FORBIDDEN", "Tài khoản chưa có quyền xuất dữ liệu học.");
 
         var export = await store.ExportAsync(AccountSession.UserId(User), ct) ?? throw MissingSession();
@@ -207,7 +209,7 @@ public sealed class AccountController(
         var hasPasswordChange = props.ContainsKey("new_password") || props.ContainsKey("current_password");
         var hasOtherChanges = props.Keys.Any(k => k is not ("new_password" or "current_password"));
         if (hasOtherChanges && !User.HasClaim("password_ready", "1"))
-            throw new ApiFailureException(403, "FORBIDDEN", "Cần đổi mật khẩu lần đầu trước khi cập nhật hồ sơ.");
+            throw new ApiFailureException(403, "PASSWORD_CHANGE_REQUIRED", "Bạn cần đổi mật khẩu lần đầu trước khi cập nhật hồ sơ.");
 
         if (hasPasswordChange)
         {

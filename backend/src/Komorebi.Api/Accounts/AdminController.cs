@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Komorebi.Api.Common;
 using Komorebi.Application.Accounts;
 using Microsoft.AspNetCore.Authorization;
@@ -81,6 +82,144 @@ public sealed class AdminController(IAdminStore store) : ControllerBase
         if (created is null)
             throw new ApiFailureException(409, "EMAIL_ALREADY_REGISTERED", "Email này đã được dùng.");
         return StatusCode(StatusCodes.Status201Created, ToDto(created));
+    }
+
+    [HttpPost("accounts/import")]
+    [RequestSizeLimit(1_048_576)]
+    public async Task<IActionResult> ImportContentManagers(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            throw Invalid("Vui lòng chọn tệp CSV cần nhập.");
+        if (file.Length > 1_048_576)
+            throw Invalid("Tệp CSV không được vượt quá 1 MB.");
+        if (!Path.GetExtension(file.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+            throw Invalid("Chỉ hỗ trợ tệp định dạng .csv (xuất từ Excel).");
+
+        var rows = new List<(int Row, BulkContentManagerInput Input)>();
+        var errors = new List<object>();
+        var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var headerLine = await reader.ReadLineAsync(ct);
+        if (headerLine is null)
+            throw Invalid("Tệp CSV rỗng.");
+
+        var headers = ParseCsvLine(headerLine.TrimStart('\uFEFF'))
+            .Select(h => h.Trim().ToLowerInvariant()).ToArray();
+        if (headers.Length < 3 || headers[0] != "full_name" || headers[1] != "email" || headers[2] != "temporary_password")
+            throw Invalid("Dòng tiêu đề CSV phải là: full_name,email,temporary_password");
+
+        var lineNo = 1;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            lineNo++;
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+            if (rows.Count >= 100)
+                throw Invalid("Mỗi lần chỉ nhập tối đa 100 tài khoản biên tập viên.");
+
+            var cols = ParseCsvLine(line);
+            if (cols.Count < 3)
+            {
+                errors.Add(new { Row = lineNo, Field = "row", Message = "Thiếu cột dữ liệu (cần đủ 3 cột: full_name, email, temporary_password)." });
+                continue;
+            }
+
+            var fullName = cols[0].Trim();
+            var rawEmail = cols[1].Trim();
+            var tempPassword = cols[2];
+            var rowValid = true;
+
+            if (fullName is not { Length: > 0 and <= 100 })
+            {
+                errors.Add(new { Row = lineNo, Field = "full_name", Message = "Họ và tên phải dài từ 1 đến 100 ký tự." });
+                rowValid = false;
+            }
+
+            string? email = null;
+            try { email = AccountController.ValidateEmail(rawEmail); }
+            catch (ApiFailureException ex)
+            {
+                errors.Add(new { Row = lineNo, Field = "email", Message = ex.Message });
+                rowValid = false;
+            }
+
+            if (email is not null && !seenEmails.Add(email))
+            {
+                errors.Add(new { Row = lineNo, Field = "email", Message = $"Email '{email}' bị trùng trong tệp CSV." });
+                rowValid = false;
+            }
+
+            try { AccountController.RequireNewPassword(tempPassword); }
+            catch (ApiFailureException ex)
+            {
+                errors.Add(new { Row = lineNo, Field = "temporary_password", Message = ex.Message });
+                rowValid = false;
+            }
+
+            if (rowValid && email is not null)
+                rows.Add((lineNo, new BulkContentManagerInput(fullName, email, tempPassword)));
+        }
+
+        if (rows.Count == 0 && errors.Count == 0)
+            throw Invalid("Tệp CSV không có dòng dữ liệu nào.");
+
+        if (errors.Count > 0)
+        {
+            return BadRequest(new
+            {
+                ErrorCode = "INVALID_IMPORT_FILE",
+                Message = $"Phát hiện {errors.Count} lỗi trong tệp CSV. Chưa có tài khoản nào được tạo.",
+                RequestId = HttpContext.TraceIdentifier,
+                Errors = errors,
+            });
+        }
+
+        var result = await store.BulkCreateContentManagersAsync(
+            AccountSession.UserId(User), rows.Select(r => r.Input).ToArray(), ct);
+        if (result.DuplicateEmails.Count > 0)
+        {
+            var dupSet = result.DuplicateEmails.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var dupErrors = rows
+                .Where(r => dupSet.Contains(r.Input.Email))
+                .Select(r => new { r.Row, Field = "email", Message = $"Email '{r.Input.Email}' đã tồn tại trong hệ thống." })
+                .ToArray();
+            return Conflict(new
+            {
+                ErrorCode = "EMAIL_ALREADY_REGISTERED",
+                Message = $"Có {dupErrors.Length} email đã tồn tại. Toàn bộ giao dịch đã được hoàn tác.",
+                RequestId = HttpContext.TraceIdentifier,
+                Errors = dupErrors,
+            });
+        }
+
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            CreatedCount = result.Created.Count,
+            Items = result.Created.Select(ToDto),
+        });
+    }
+
+    private static List<string> ParseCsvLine(string line)
+    {
+        var result = new List<string>();
+        var current = new StringBuilder();
+        var inQuotes = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (inQuotes)
+            {
+                if (ch == '"' && i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+                else if (ch == '"') inQuotes = false;
+                else current.Append(ch);
+            }
+            else if (ch == '"') inQuotes = true;
+            else if (ch == ',') { result.Add(current.ToString()); current.Clear(); }
+            else current.Append(ch);
+        }
+        result.Add(current.ToString());
+        return result;
     }
 
     [HttpPatch("accounts/{id}")]

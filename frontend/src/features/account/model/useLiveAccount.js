@@ -33,6 +33,7 @@ export function useLiveAccount(screen, href) {
   const [verificationEmail, setVerificationEmail] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [avatarError, setAvatarError] = useState('')
+  const [jsonPreview, setJsonPreview] = useState(null)
 
   useEffect(() => {
     if (!needsAccount) return undefined
@@ -108,13 +109,16 @@ export function useLiveAccount(screen, href) {
           throw error
         }
       } else if (screen === 'change-password') {
+        const wasForced = Boolean(result?.must_change_password)
         const payload = result?.has_password === false
           ? { new_password: fields.new_password }
           : { current_password: fields.current_password, new_password: fields.new_password }
         const account = await changePassword(payload)
         form.reset()
         setResult(account)
+        globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
         setSuccess(result?.has_password === false ? 'Đã thiết lập mật khẩu cho tài khoản.' : 'Đã đổi mật khẩu.')
+        if (wasForced && !account.must_change_password) navigate(account)
       } else {
         const hasStudyFields = 'daily_goal' in fields
         const payload = hasStudyFields ? {
@@ -127,6 +131,7 @@ export function useLiveAccount(screen, href) {
         } : { full_name: fields.full_name }
         const account = await updateAccount(payload)
         setResult(account)
+        globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
         setSuccess(hasStudyFields ? 'Đã lưu cài đặt.' : 'Đã cập nhật hồ sơ.')
         if (screen === 'onboarding') navigate(account, true)
       }
@@ -187,6 +192,7 @@ export function useLiveAccount(screen, href) {
     perform(async () => {
       const updated = await uploadAvatar(file)
       setResult(updated)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
       setSuccess('Đã cập nhật ảnh đại diện.')
     })
   }
@@ -196,13 +202,14 @@ export function useLiveAccount(screen, href) {
     return perform(async () => {
       const updated = await deleteAvatar()
       setResult(updated)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
       setSuccess('Đã xóa ảnh đại diện.')
     })
   }
 
   function exportJson() {
     return perform(async () => {
-      const data = await exportAccountData()
+      const data = jsonPreview ?? await exportAccountData()
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
@@ -211,6 +218,32 @@ export function useLiveAccount(screen, href) {
       anchor.click()
       URL.revokeObjectURL(url)
       setSuccess('Đã tải tệp dữ liệu cá nhân (JSON).')
+    })
+  }
+
+  function openJsonPreview() {
+    return perform(async () => {
+      const data = await exportAccountData()
+      setJsonPreview(data)
+    })
+  }
+
+  function resetStudyDefaults() {
+    if (!result) return
+    return perform(async () => {
+      const account = await updateAccount({
+        full_name: result.full_name,
+        current_level: result.current_level || null,
+        daily_goal: 5,
+        writing_grid: 'CROSS',
+        sound_enabled: true,
+        show_furigana: true,
+        show_han_viet: true,
+        show_stroke_hint: true,
+      })
+      setResult(account)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
+      setSuccess('Đã đặt lại cài đặt học về mặc định.')
     })
   }
 
@@ -225,9 +258,10 @@ export function useLiveAccount(screen, href) {
 
   return {
     result, failure, success, pending, passwordVisible, pendingDeletion,
-    verificationEmail, confirmDeleteOpen, avatarError,
+    verificationEmail, confirmDeleteOpen, avatarError, jsonPreview,
     submit, submitEmailOtp, resendEmailOtp, refresh, navigate, signInGoogle, restorePendingAccount,
-    selectAvatar, removeAvatar, exportJson, confirmDeletion,
+    selectAvatar, removeAvatar, exportJson, openJsonPreview, resetStudyDefaults, confirmDeletion,
+    closeJsonPreview: () => setJsonPreview(null),
     dismissVerification: () => { setVerificationEmail(''); setFailure(null); setSuccess('') },
     dismissPendingDeletion: () => setPendingDeletion(null),
     openDeleteDialog: () => setConfirmDeleteOpen(true),

@@ -258,6 +258,50 @@ function GrammarVersionForm({ point, version, busy, save }) {
   </form>
 }
 
+function QuestionDropdown({ questions, value, onSelect, disabled }) {
+  const [query, setQuery] = useState('')
+  const dropdown = useRef(null)
+  const search = useRef(null)
+  const matches = questions.filter((item) => (item.level + ' · ' + item.prompt).toLocaleLowerCase()
+    .includes(query.trim().toLocaleLowerCase()))
+  function select(id) {
+    onSelect(id)
+    dropdown.current.open = false
+    dropdown.current.querySelector('summary').focus()
+  }
+  return <details ref={dropdown} style={{ position: 'relative' }} onBlur={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+  }} onToggle={() => {
+    if (dropdown.current?.open) search.current?.focus()
+    else setQuery('')
+  }} onKeyDown={(event) => {
+    if (event.key === 'Escape' && dropdown.current.open) {
+      dropdown.current.open = false
+      dropdown.current.querySelector('summary').focus()
+    }
+  }}>
+    <summary aria-disabled={disabled} onClick={(event) => { if (disabled) event.preventDefault() }}
+      style={{ cursor: disabled ? 'default' : 'pointer', display: 'flex', justifyContent: 'space-between',
+        alignItems: 'center', gap: 'var(--space-2)', minHeight: 'var(--control-minimum)',
+        padding: 'var(--space-2) var(--space-3)', border: 'var(--border-width) solid var(--color-border)',
+        borderRadius: 'var(--radius-control)', background: 'var(--color-surface)', color: 'var(--color-primary)' }}>
+      <span>{questions.find((item) => item.id === value)?.prompt ?? 'Chọn câu hỏi'}</span>
+      <span aria-hidden="true">▾</span>
+    </summary>
+    <div className={styles.panel} style={{ position: 'absolute', insetInline: 0, zIndex: 5,
+      maxBlockSize: 'min(24rem, 55vh)', overflow: 'auto' }}>
+      <label>Tìm câu hỏi
+        <input ref={search} type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+          style={{ outlineColor: 'var(--color-border)' }} />
+      </label>
+      <button type="button" onClick={() => select('')}>Tạo câu mới</button>
+      {matches.map((item) => <button type="button" key={item.id} aria-pressed={item.id === value}
+        style={{ textAlign: 'start' }} onClick={() => select(item.id)}>{item.level} · {item.prompt}</button>)}
+      {!matches.length && <p role="status">Không tìm thấy câu hỏi.</p>}
+    </div>
+  </details>
+}
+
 function QuestionBank({ model }) {
   const [questionId, setQuestionId] = useState('')
   const [groupId, setGroupId] = useState('')
@@ -266,10 +310,7 @@ function QuestionBank({ model }) {
   return <>
     <section className={styles.panel}>
       <h2>{question ? 'Sửa câu hỏi' : 'Tạo câu hỏi'}</h2>
-      <Select label="Câu hỏi" value={questionId} onChange={(event) => setQuestionId(event.target.value)} disabled={model.busy}>
-        <option value="">Tạo câu mới</option>
-        {model.data.questions.map((item) => <option key={item.id} value={item.id}>{item.level} · {item.prompt}</option>)}
-      </Select>
+      <QuestionDropdown questions={model.data.questions} value={questionId} onSelect={setQuestionId} disabled={model.busy} />
       {question && <Button variant="secondary" disabled={model.busy}
         onClick={() => model.cloneQuestion({ id: question.id, body: { question_group_id: null, sort_order: null } },
           (created) => setQuestionId(created.id))}>Nhân bản câu hỏi</Button>}
@@ -419,26 +460,29 @@ function ExamEditor({ model }) {
     <section className={styles.panel}>
       <h2>Đề JLPT</h2>
       {excluded.length > 0 && <p role="status">Bản sao đã bỏ {excluded.length} câu/nhóm bị gỡ theo hợp đồng.</p>}
-      <Select label="Đề trong kho" value={examId} onChange={(event) => setExamId(event.target.value)} disabled={model.busy}>
+      <Select label="Đề trong kho" value={examId} onChange={(event) => {
+        setExamId(event.target.value)
+        setExcluded([])
+      }} disabled={model.busy}>
         <option value="">Tạo đề nháp</option>
         {model.data.exams.map((item) => <option key={item.id} value={item.id}>{item.title} · {statuses[item.status]}</option>)}
       </Select>
-      {model.data.exams.map((item) => <article className={styles.entry} key={item.id}>
-        <h3>{item.title}</h3><div className={styles.row}><Badge>{statuses[item.status]}</Badge><Badge>{item.level} · {item.exam_type}</Badge></div>
+      {exam && <article className={styles.entry}>
+        <h3>{exam.title}</h3><div className={styles.row}><Badge>{statuses[exam.status]}</Badge><Badge>{exam.level} · {exam.exam_type}</Badge></div>
         <div className={styles.row}>
-          {item.status === 'DRAFT' && <>
-            <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-exam', exam: item })}>Đăng đề</Button>
-            <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-exam', exam: item })}>Xóa nháp</Button>
+          {exam.status === 'DRAFT' && <>
+            <Button disabled={model.busy} onClick={() => setAction({ type: 'publish-exam', exam })}>Đăng đề</Button>
+            <Button variant="danger" disabled={model.busy} onClick={() => setAction({ type: 'delete-exam', exam })}>Xóa nháp</Button>
           </>}
-          {item.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
-            onClick={() => setAction({ type: 'archive-exam', exam: item })}>Lưu trữ đề</Button>}
+          {exam.status === 'PUBLISHED' && <Button variant="secondary" disabled={model.busy}
+            onClick={() => setAction({ type: 'archive-exam', exam })}>Lưu trữ đề</Button>}
           <Button variant="secondary" disabled={model.busy}
-            onClick={() => model.cloneExam({ id: item.id }, (result) => {
+            onClick={() => model.cloneExam({ id: exam.id }, (result) => {
               setExamId(result.exam.id)
               setExcluded(result.excluded_items)
             })}>Nhân bản thành đề nháp</Button>
         </div>
-      </article>)}
+      </article>}
       {model.data.exams.length === 0 && <AsyncState state="empty" title="Chưa có đề JLPT" description="Tạo đề nháp để bắt đầu soạn." />}
     </section>
     <section className={styles.panel}>
@@ -456,6 +500,31 @@ function ExamEditor({ model }) {
         : type === 'publish-exam' ? model.publishExam(target.id) : model.archiveExam(target.id))
       setAction(null)
     }} />
+  </>
+}
+
+function QuestionPicker({ code, name, standalone, groups, selectedItems }) {
+  const [query, setQuery] = useState('')
+  const normalize = (text) => String(text).toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+  const matches = (text) => normalize(text).includes(normalize(query.trim()))
+  const questions = standalone.map((question) => ({ value: 'Q:' + question.id, label: question.prompt, search: question.id }))
+  const groupItems = groups.map((group) => ({
+    value: 'G:' + group.id,
+    label: 'Nhóm ' + group.id + ' · ' + group.questions.length + ' câu' + (group.passage ? ' · ' + group.passage : ''),
+    search: group.questions.map((question) => question.prompt).join(' '),
+  }))
+  const items = [...questions, ...groupItems]
+  const visible = (item) => matches(item.label + ' ' + item.search)
+  return <>
+    <TextField type="search" label={'Tìm câu hoặc nhóm · ' + name} value={query}
+      onChange={(event) => setQuery(event.target.value)} />
+    <div className={styles.questionPicker} role="group" aria-label={'Chọn câu cho phần ' + name} tabIndex={0}>
+      {items.map((item) => <label className={styles.radio} key={item.value} style={visible(item) ? undefined : { display: 'none' }}>
+        <input type="checkbox" name={'items_' + code} value={item.value} defaultChecked={selectedItems.has(item.value)} />
+        <span>{item.label}</span>
+      </label>)}
+      {!items.some(visible) && <p role="status">{query ? 'Không tìm thấy câu hoặc nhóm phù hợp.' : 'Chưa có câu hoặc nhóm phù hợp với cấp và phần này.'}</p>}
+    </div>
   </>
 }
 
@@ -513,19 +582,7 @@ function ExamDraftForm({ exam, data, busy, save }) {
         {type === 'FULL' && <p>Mục tiêu {fullStructure[level][code][0]} câu · {fullStructure[level][code][1]} phút</p>}
         <TextField key={type + level} name={'minutes_' + code} type="number" label="Số phút" readOnly={type === 'FULL'}
           defaultValue={type === 'FULL' ? fullStructure[level][code][1] : exam?.sections.find((item) => item.code === code)?.minutes ?? minutes} min="1" max="32767" required />
-        <div className={styles.questionPicker} role="group" aria-label={'Chọn câu cho phần ' + name} tabIndex={0}>
-          {standalone.map((question) => <label className={styles.radio} key={question.id}>
-            <input type="checkbox" name={'items_' + code} value={'Q:' + question.id}
-              defaultChecked={selectedItems.has('Q:' + question.id)} />
-            <span>{question.prompt}</span>
-          </label>)}
-          {availableGroups.map((group) => <label className={styles.radio} key={group.id}>
-            <input type="checkbox" name={'items_' + code} value={'G:' + group.id}
-              defaultChecked={selectedItems.has('G:' + group.id)} />
-            <span>Nhóm {group.id} · {group.questions.length} câu{group.passage ? ' · ' + group.passage : ''}</span>
-          </label>)}
-          {!standalone.length && !availableGroups.length && <p>Chưa có câu hoặc nhóm phù hợp với cấp và phần này.</p>}
-        </div>
+        <QuestionPicker code={code} name={name} standalone={standalone} groups={availableGroups} selectedItems={selectedItems} />
       </fieldset>
     })}
     <Button type="submit" disabled={busy}>{exam ? 'Lưu đề nháp' : 'Tạo đề nháp'}</Button>

@@ -1,5 +1,6 @@
 import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
+import { downloadCsv } from '../model/csvExport.js'
 import { auditActionLabels, useAuditLogs } from '../model/useAuditLogs.js'
 import styles from './AccountFlow.module.css'
 
@@ -27,6 +28,17 @@ export function AuditLogPage({ href }) {
 
   const items = model.state?.items ?? []
 
+  function exportAuditCsv() {
+    downloadCsv(
+      'komorebi-audit-logs.csv',
+      ['Mã log', 'Thời gian (UTC)', 'Người thao tác', 'Email', 'Hành động', 'Loại đối tượng', 'Đối tượng', 'Lý do'],
+      items.map((e) => [
+        e.audit_log_id, e.created_at, e.actor_name, e.actor_email ?? '',
+        e.action, e.target_type, e.target_label, e.reason ?? '',
+      ]),
+    )
+  }
+
   return (
     <section className={styles.panel} aria-label="Nhật ký thao tác quản trị">
       <div className={styles.filterGrid}>
@@ -46,11 +58,10 @@ export function AuditLogPage({ href }) {
       </div>
 
       {model.invalidRange && <p role="alert" className={styles.error}>Ngày bắt đầu không được lớn hơn ngày kết thúc.</p>}
-      {hasFilters && (
-        <div className={styles.controls}>
-          <Button type="button" variant="text" onClick={model.clearFilters}>Xóa bộ lọc</Button>
-        </div>
-      )}
+      <div className={styles.controls}>
+        {hasFilters && <Button type="button" variant="text" onClick={model.clearFilters}>Xóa bộ lọc</Button>}
+        <Button type="button" variant="secondary" onClick={exportAuditCsv} disabled={!items.length}>Xuất CSV</Button>
+      </div>
 
       {model.failure && <AsyncState state="error" description={model.failure.message}
         action={<Button variant="secondary" onClick={model.refresh}>Thử lại</Button>} />}
