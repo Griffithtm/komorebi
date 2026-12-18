@@ -10,7 +10,7 @@ Stack: PostgreSQL 16 · C# ASP.NET Core · React + Vite · GitHub Actions.
 2. `docs/requirements/requirement-v1.3.md` — requirement (đã đóng băng).
 3. `docs/process/workflow.md` — quy trình làm việc với AI (SDD + ADD), cách chia spec.
    `docs/process/ai-tools.md` — công cụ AI nên cài (ponytail, spec-kit, caveman) và khi nào dùng.
-4. `specs/001-database/data-model.md` — thiết kế CSDL 25 bảng.
+4. `specs/001-database/data-model.md` — thiết kế CSDL 26 bảng.
 5. `docs/frontend/DESIGN.md`, `docs/frontend/architecture.md` — thiết kế giao diện và cấu trúc frontend.
 6. `AGENTS.md`, `CLAUDE.md` — luật và bộ nhớ cho AI agent; tiến độ và quyết định của nhóm.
 
@@ -19,7 +19,7 @@ Stack: PostgreSQL 16 · C# ASP.NET Core · React + Vite · GitHub Actions.
 | Phần | File |
 |---|---|
 | Requirement v1.3 | `docs/requirements/` |
-| CSDL: 25 bảng, 7 view, 2 hàm; seed 208 dòng kana; tài khoản ứng dụng; 107 ca test ràng buộc | `db/`, `specs/001-database/` |
+| CSDL: 26 bảng, 7 view, 2 hàm; seed 208 dòng kana; tài khoản ứng dụng; 116 ca test ràng buộc | `db/`, `specs/001-database/` |
 | CI CSDL | `.github/workflows/db.yml` |
 | Nền móng: hiến pháp, AGENTS.md, CLAUDE.md, mẫu PR | gốc repo, `.specify/`, `.github/` |
 | Thiết kế và kiến trúc frontend | `docs/frontend/` |

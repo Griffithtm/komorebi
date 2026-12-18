@@ -1,4 +1,4 @@
-# Data model — CSDL phase 1 (bản gọn 25 bảng)
+# Data model — CSDL phase 1 (26 bảng sau V003)
 
 **Dự án:** Komorebi — Ứng dụng học tiếng Nhật JLPT N5–N4 (SWP391-G6)
 **Nguồn yêu cầu:** Đặc tả requirement v1.3 (08/12/2026), phạm vi Must + Should
@@ -12,7 +12,8 @@ File nguồn sự thật (DB first, không sinh bảng từ code):
 | `db/migration/V001__init.sql` | 25 bảng, 7 view, 2 hàm, không trigger |
 | `db/migration/V002__seed_kana.sql` | 142 kana học (46 cơ bản + 25 có dấu, mỗi bảng) + 66 âm ghép |
 | `db/roles.sql` | Tài khoản ứng dụng `jlpt_app` quyền hẹp |
-| `db/test_schema.sql` | 107 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
+| `db/migration/V003__question_topics.sql` | Thêm chủ đề câu hỏi theo cấp và khóa ngoại ghép vào ngân hàng đề |
+| `db/test_schema.sql` | 116 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
 | `specs/001-database/erd/` | ERD tổng quan + 4 ERD theo luồng (PNG, SVG) |
 
 ---
@@ -75,7 +76,7 @@ Không lấy từ bản tham khảo: bảng cho tính năng Could (huy hiệu, t
 
 ---
 
-## 3. Danh mục 25 bảng
+## 3. Danh mục 26 bảng
 
 ### BF-01 Tài khoản, thông báo, nhật ký (3 bảng)
 
@@ -98,13 +99,14 @@ Không lấy từ bản tham khảo: bảng cho tính năng Could (huy hiệu, t
 | `practice_attempt` | Lượt viết, câu quiz, lượt ôn ngữ pháp | `client_attempt_id` chống ghi trùng (NFR-03); lượt viết đạt chỉ khi nét sai ≤ 2 và không xem gợi ý (BR-14); lượt Tô không xét đạt (BR-35) |
 | `content_report` | Báo lỗi nội dung (BR-21) | Đúng một nội dung; tối đa một báo lỗi OPEN mỗi người mỗi nội dung; xử lý phải có ghi chú |
 
-### BF-04 Ngữ pháp, ngân hàng câu hỏi, đề, làm đề (8 bảng)
+### BF-04 Ngữ pháp, ngân hàng câu hỏi, đề, làm đề (9 bảng)
 
 | Bảng | Vai trò | Ràng buộc chính |
 |---|---|---|
 | `grammar_version` | Phiên bản điểm ngữ pháp (BR-27) | Tối đa một DRAFT và một bản đang dùng mỗi điểm; nguồn Tham khảo phải ghi rõ (BR-22); gỡ phải có người, lúc, lý do (BR-24) |
 | `question_group` | Đoạn văn, audio, hình dùng chung (BR-22) | Có ít nhất một tài liệu; ghi nguồn nhân bản (FR-605) |
-| `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm |
+| `question_topic` | Chủ đề câu hỏi N5 hoặc N4 (BR-22 mở rộng) | Tên không rỗng và duy nhất theo cấp sau khi bỏ khoảng trắng hai đầu và chuyển chữ thường. Không xóa khi còn câu tham chiếu. |
+| `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp. `question_topic_id` có thể NULL. Chỉ câu ngân hàng mới được gán một chủ đề cùng cấp (BR-27). | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm |
 | `question_option` | 4 lựa chọn | Số 1–4; đúng 1 lựa chọn đúng |
 | `exam` | Đề FULL, SHORT, GENERATED | Mỗi phần > 0 phút (BR-23); đề GENERATED không có trạng thái (BR-32) và không nhân bản; ghi nguồn nhân bản (FR-605) |
 | `exam_question` | Câu trong đề | Câu cùng cấp với đề, đúng phần của nó (BR-23) — khóa ngoại ghép |
@@ -228,7 +230,7 @@ Các phần service phải làm (gợi ý tên lớp):
 
 ## 7. ERD
 
-- `erd/erd-overview.png` — 25 bảng, 60 khóa ngoại, tô màu theo luồng.
+- `erd/erd-overview.png` — bản trước V003, 25 bảng, 60 khóa ngoại, tô màu theo luồng.
 - `erd/erd-bf01.png` · `erd/erd-bf02.png` · `erd/erd-bf04.png` · `erd/erd-bf05.png` — đủ cột, kiểu, PK/FK; bảng ngoài luồng vẽ nét đứt. Cột in nghiêng là cột cho phép NULL.
 
 ERD được sinh từ CSDL thật bằng script, nên luôn khớp với `V001__init.sql`.
@@ -260,10 +262,10 @@ psql -v ON_ERROR_STOP=1 -f db/roles.sql
 psql -v ON_ERROR_STOP=1 -f db/test_schema.sql     # chỉ trên CSDL thử
 ```
 
-**Azure:** làm theo `specs/001-database/deploy.md` (tạo server, bật `PG_TRGM,UNACCENT`, chạy 3 file trong một giao dịch, đặt mật khẩu `jlpt_app` bằng `\password`, kiểm tra, cấu hình công cụ migration của backend). Không chạy `test_schema.sql` trên CSDL thật. Phần kiểm quyền (J) tự bỏ qua khi tài khoản không có quyền `SET ROLE jlpt_app`.
+**Azure:** làm theo `specs/001-database/deploy.md` (tạo server, bật `PG_TRGM,UNACCENT`, chạy 4 file trong một giao dịch, đặt mật khẩu `jlpt_app` bằng `\password`, kiểm tra, cấu hình công cụ migration của backend). Không chạy `test_schema.sql` trên CSDL thật. Phần kiểm quyền (J) tự bỏ qua khi tài khoản không có quyền `SET ROLE jlpt_app`.
 
 **Backend ASP.NET Core:** EF Core chỉ ánh xạ theo bảng có sẵn (scaffold từ CSDL); KHÔNG dùng EF Core migrations, KHÔNG gọi `EnsureCreated()` hay `Migrate()`.
 
-**Đã kiểm:** PostgreSQL 16 bằng superuser (107/107 ca PASS) và bằng tài khoản không phải superuser giống Azure (101/101 ca ràng buộc PASS, 6 ca kiểm quyền bỏ qua).
+**Đã kiểm trước V003:** PostgreSQL 16 bằng superuser (107/107 ca PASS) và bằng tài khoản không phải superuser giống Azure (101/101 ca ràng buộc PASS, 6 ca kiểm quyền bỏ qua).
 
 **Dữ liệu nét:** `stroke_svg_key` theo quy ước tên file KanjiVG (mã Unicode 5 chữ số hex, ví dụ `kanjivg/03042.svg` cho あ, `kanjivg/05b66.svg` cho 学). Bạn deploy cần đưa thư mục SVG KanjiVG (giấy phép CC BY-SA 3.0, ghi nguồn ở trang FR-905) lên object storage hoặc thư mục tĩnh của FE.
