@@ -76,6 +76,8 @@ frontend/                         Khung React + Vite và trang mẫu UI
 
 - 15/12/2026 · BF-05 có [danh mục giao dịch](specs/010-bf05-classes/transactions.md) và [OpenAPI mở rộng](docs/api/bf05-class-activity.openapi.yaml) để nhóm review. Giáo viên nhắc trong ứng dụng bằng INotificationWriter, nhận xét và gia hạn theo nhóm trong giao dịch nguyên tử. Chỉ đọc schema hiện có để lập báo cáo. Requirement v1.3 và migration giữ nguyên.
 
+- 18/12/2026: BF-04 dùng `question_topic` riêng theo cấp. Mỗi câu hỏi có một chủ đề; câu cũ có thể chưa gán. Đề chọn được câu từ nhiều chủ đề.
+
 ## Việc còn treo
 
 - ERD PNG trong `specs/001-database/erd/` còn chữ "Kakeru" (tên cũ): xuất lại.

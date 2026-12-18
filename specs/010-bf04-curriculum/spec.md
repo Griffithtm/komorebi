@@ -12,7 +12,8 @@ Hoàn thiện phần BF-04 chưa nối API: Content Manager soạn nội dung qu
 - Admin xem hàng chờ, đánh dấu đã kiểm, gỡ có lý do và khôi phục đề/phiên bản ngữ pháp; xem, gỡ hoặc khôi phục câu/nhóm, kèm danh sách đề bị ảnh hưởng.
 - Learner tiếp tục dùng nội dung, bài tập, lượt làm đề và lịch sử qua API BF-04 hiện có.
 - Frontend dùng feature API module, JavaScript/JSX, design token, shared UI và các trạng thái tải/rỗng/lỗi/không quyền.
-- Dùng schema PostgreSQL hiện có. Không sửa migration; nếu thiếu cấu trúc dữ liệu thì dừng và xin duyệt trước.
+- Bổ sung chủ đề BF-04 theo V003 đã được người phụ trách duyệt. Mỗi câu mới có một chủ đề cùng cấp; câu cũ có thể chưa gán. Đề chọn được câu từ nhiều chủ đề. Bài tập ngữ pháp không gán chủ đề.
+- Khi soạn đề, Content Manager chọn ngẫu nhiên số câu muốn thêm theo cấp, phần và chủ đề. Giữ lựa chọn hiện có, chọn nguyên nhóm cùng chủ đề và báo nếu không đủ số câu.
 
 ## Hợp đồng nguồn chuẩn
 

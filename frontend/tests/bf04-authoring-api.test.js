@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExamDraft, listQuestions, publishExam, updateQuestion } from '../src/features/exams/api/authoringApi.js'
+import { createExamDraft, createQuestionTopic, listQuestionTopics, listQuestions, publishExam, renameQuestionTopic, updateQuestion } from '../src/features/exams/api/authoringApi.js'
 import { changeQuestionModeration, getQuestionModerationDetail } from '../src/features/exams/api/moderationApi.js'
 
 test('lọc câu hỏi theo schema OpenAPI và giữ ID dạng chuỗi', async (t) => {
@@ -78,4 +78,23 @@ test('hậu kiểm nhóm dùng đúng endpoint, lý do và trạng thái idempot
   assert.equal(calls[1].options.method, 'POST')
   assert.equal(calls[1].options.headers.get('X-Komorebi-Request'), '1')
   assert.deepEqual(JSON.parse(calls[1].options.body), { reason: 'Nguồn sai.' })
+})
+
+test('chủ đề câu hỏi dùng đúng API và lọc theo mã chủ đề', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options })
+    return Response.json({ items: [], id: '12' })
+  })
+  await listQuestionTopics({ level: 'N5' })
+  await createQuestionTopic({ level: 'N5', topic_name: 'Gia đình' })
+  await renameQuestionTopic({ id: '12', body: { topic_name: 'Gia đình mới' } })
+  await listQuestions({ questionTopicId: '12' })
+  assert.equal(calls[0].url, '/api/v1/content/question-topics?level=N5')
+  assert.equal(calls[1].options.method, 'POST')
+  assert.equal(calls[1].options.headers.get('X-Komorebi-Request'), '1')
+  assert.deepEqual(JSON.parse(calls[1].options.body), { level: 'N5', topic_name: 'Gia đình' })
+  assert.equal(calls[2].url, '/api/v1/content/question-topics/12')
+  assert.equal(calls[2].options.method, 'PUT')
+  assert.equal(calls[3].url, '/api/v1/content/questions?question_topic_id=12')
 })

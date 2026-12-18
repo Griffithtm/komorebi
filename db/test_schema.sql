@@ -540,5 +540,24 @@ RESET ROLE;
 \echo 'Bỏ qua phần J: tài khoản hiện tại không SET ROLE jlpt_app được (phần này chạy ở CI).'
 \endif
 
+-- BR-22 mở rộng: Chủ đề câu hỏi cùng cấp và tên duy nhất trong cấp.
+INSERT INTO question_topic(level_code, topic_name) VALUES ('N5', 'Test chủ đề'), ('N4', 'Test chủ đề');
+SELECT t.expect_error('Chủ đề chỉ có cấp N5 hoặc N4',
+    $q$INSERT INTO question_topic(level_code, topic_name) VALUES ('N3', 'Sai cấp')$q$, '23514', 'ck_question_topic_level');
+SELECT t.expect_error('Tên chủ đề không được rỗng',
+    $q$INSERT INTO question_topic(level_code, topic_name) VALUES ('N5', '  ')$q$, '23514', 'ck_question_topic_name');
+SELECT t.expect_error('Chủ đề trùng tên trong cấp',
+    $q$INSERT INTO question_topic(level_code, topic_name) VALUES ('N5', ' test chủ đề ')$q$, '23505', 'ux_question_topic_name');
+SELECT t.expect_error('Chủ đề sai cấp',
+    format('UPDATE question SET question_topic_id=%s WHERE question_id=%s',
+        (SELECT question_topic_id FROM question_topic WHERE level_code='N4' AND topic_name='Test chủ đề'),
+        t.make_question('N5', 'VOCABULARY', 'topic-test')), '23503', 'fk_question_topic');
+SELECT t.expect_error('Bài tập ngữ pháp không có chủ đề câu hỏi',
+    $q$UPDATE question SET question_topic_id=(SELECT question_topic_id FROM question_topic WHERE level_code='N5' AND topic_name='Test chủ đề')
+       WHERE question_id=(SELECT question_id FROM question WHERE grammar_version_id IS NOT NULL LIMIT 1)$q$, '23514', 'ck_question_topic_bank_only');
+SELECT t.expect_ok('Gán chủ đề cùng cấp',
+    format('UPDATE question SET question_topic_id=%s WHERE question_id=%s',
+        (SELECT question_topic_id FROM question_topic WHERE level_code='N5' AND topic_name='Test chủ đề'),
+        (SELECT question_id FROM question WHERE prompt='topic-test')));
 \echo 'Tất cả kiểm thử đều PASS.'
 ROLLBACK;

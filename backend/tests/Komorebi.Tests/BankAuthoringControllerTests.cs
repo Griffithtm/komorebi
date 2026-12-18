@@ -22,6 +22,36 @@ public sealed class BankAuthoringControllerTests
         Assert.Equal("CONTENT_MANAGER", authorize.Roles);
     }
 
+    [Fact]
+    public async Task QuestionRequiresTopic()
+    {
+        var fake = new FakeBankAuthoring();
+        var request = new BankQuestionWriteRequest { Level="N5", Section="VOCABULARY", Type="SINGLE_CHOICE",
+            Prompt="問題", Source="SELF", Options=Enumerable.Range(1, 4).Select(n => new BankOptionWriteRequest { Content=n.ToString(), IsCorrect=n==1 }).ToArray() };
+        var error = await Assert.ThrowsAsync<ApiFailureException>(() => Create(fake).CreateQuestion(request, default));
+        Assert.Equal(400, error.Status);
+        Assert.Equal(0, fake.QuestionCreateCalls);
+    }
+
+    [Theory]
+    [InlineData("N3", "Gia đình")]
+    [InlineData("N5", "  ")]
+    [InlineData("N5", "Tên\0lỗi")]
+    public async Task TopicRejectsInvalidLevelOrName(string level, string name)
+    {
+        var error = await Assert.ThrowsAsync<ApiFailureException>(() =>
+            Create(new FakeBankAuthoring()).CreateTopic(new QuestionTopicWriteRequest { Level = level, TopicName = name }, default));
+        Assert.Equal(400, error.Status);
+    }
+
+    [Fact]
+    public async Task RenameTopicRejectsInvalidId()
+    {
+        var error = await Assert.ThrowsAsync<ApiFailureException>(() =>
+            Create(new FakeBankAuthoring()).RenameTopic("0", new TopicNameRequest { TopicName = "Gia đình" }, default));
+        Assert.Equal(400, error.Status);
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(5)]
@@ -30,7 +60,7 @@ public sealed class BankAuthoringControllerTests
         var fake = new FakeBankAuthoring();
         var controller = Create(fake);
         var options = Enumerable.Range(1, count).Select(n => new BankOptionWriteRequest { Content=n.ToString(), IsCorrect=n==1 }).ToArray();
-        var request = new BankQuestionWriteRequest { Level="N5",Section="VOCABULARY",Type="SINGLE_CHOICE",Prompt="問題",Source="SELF",Options=options };
+        var request = new BankQuestionWriteRequest { QuestionTopicId="1",Level="N5",Section="VOCABULARY",Type="SINGLE_CHOICE",Prompt="問題",Source="SELF",Options=options };
         var error=await Assert.ThrowsAsync<ApiFailureException>(()=>controller.CreateQuestion(request,CancellationToken.None));
         Assert.Equal(400,error.Status);Assert.Equal("INVALID_INPUT",error.ErrorCode);Assert.Equal(0,fake.QuestionCreateCalls);
     }
@@ -42,7 +72,7 @@ public sealed class BankAuthoringControllerTests
         var controller = Create(fake);
         var request = new BankQuestionWriteRequest
         {
-            Level="N5", Section="VOCABULARY", Type="SINGLE_CHOICE", Prompt="問題",
+            QuestionTopicId="1", Level="N5", Section="VOCABULARY", Type="SINGLE_CHOICE", Prompt="問題",
             QuestionGroupId="1", SortOrder=0, Source="SELF",
             Options=Enumerable.Range(1, 4).Select(n => new BankOptionWriteRequest { Content=n.ToString(), IsCorrect=n==1 }).ToArray(),
         };
@@ -131,7 +161,10 @@ public sealed class BankAuthoringControllerTests
         public int ExamCreateCalls;
         public bool Unavailable;
         private Task<T> Check<T>()=>Unavailable?Task.FromException<T>(new CurriculumUnavailableException()):Task.FromResult(default(T)!);
-        public Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level,string? section,long? groupId,bool includeHidden,CancellationToken ct)=>Check<IReadOnlyList<BankQuestion>>();
+        public Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level,string? section,long? groupId,bool includeHidden,CancellationToken ct,long? topicId=null)=>Check<IReadOnlyList<BankQuestion>>();
+        public Task<IReadOnlyList<QuestionTopic>> ListTopicsAsync(string? level,CancellationToken ct)=>Check<IReadOnlyList<QuestionTopic>>();
+        public Task<QuestionTopic> CreateTopicAsync(string level,string name,CancellationToken ct)=>Check<QuestionTopic>();
+        public Task<QuestionTopic?> RenameTopicAsync(long id,string name,CancellationToken ct)=>Check<QuestionTopic?>();
         public Task<BankQuestion> CreateQuestionAsync(BankQuestionWrite c,long actorId,CancellationToken ct){QuestionCreateCalls++;return Check<BankQuestion>();}
         public Task<BankQuestion?> GetQuestionAsync(long id,CancellationToken ct)=>Check<BankQuestion?>();
         public Task<BankQuestion?> UpdateQuestionAsync(long id,BankQuestionWrite c,CancellationToken ct)=>Check<BankQuestion?>();

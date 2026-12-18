@@ -3,6 +3,7 @@ import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../s
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { useAuthoring } from '../model/useAuthoring.js'
 import { readWorkbook, templateWorkbook, grammarFromWorkbook, bankFromWorkbook } from '../model/authoringExcel.js'
+import { chooseRandomQuestions } from '../model/randomQuestions.js'
 import styles from './ExamsFlowPage.module.css'
 
 const sections = [
@@ -382,6 +383,10 @@ function QuestionBank({ model }) {
   function selectQuestion(id) { setImported(null); setQuestionId(id) }
   function selectGroup(id) { setImported(null); setGroupId(id) }
   return <>
+    <section className={styles.panel}>
+      <h2>Chủ đề câu hỏi</h2>
+      <QuestionTopicForm topics={model.data.topics} model={model} />
+    </section>
     <ExcelImport kind="bank" busy={model.busy} onApply={(row) => {
       if (row.kind === 'question' && row.group_id) {
         const target = model.data.groups.find((item) => item.id === row.group_id)
@@ -403,7 +408,7 @@ function QuestionBank({ model }) {
         ? <div className={styles.row}><p>Câu này thuộc đề đã đăng, bị gỡ hoặc lưu trữ; cần nhân bản trước khi sửa.</p>
           </div>
         : <QuestionForm key={(question?.id ?? 'new') + ':' + revision} question={question}
-          initial={!questionId && imported?.kind === 'question' ? imported : null} groups={model.data.groups} busy={model.busy}
+          initial={!questionId && imported?.kind === 'question' ? imported : null} groups={model.data.groups} topics={model.data.topics} busy={model.busy}
           save={(body) => question
             ? model.updateQuestion({ id: question.id, body })
             : model.createQuestion(body, (created) => selectQuestion(created.id))} />}
@@ -431,10 +436,40 @@ function QuestionBank({ model }) {
   </>
 }
 
-function QuestionForm({ question, initial, groups, busy, save }) {
+function QuestionTopicForm({ topics, model }) {
+  const [id, setId] = useState('')
+  const [level, setLevel] = useState('N5')
+  const [name, setName] = useState('')
+  function submit(event) {
+    event.preventDefault()
+    const topicName = name.trim()
+    if (!topicName) return
+    const done = () => { setName(''); setId('') }
+    if (id) model.renameQuestionTopic(id, { topic_name: topicName }, done)
+    else model.createQuestionTopic({ level, topic_name: topicName }, done)
+  }
+  return <form className={styles.form} onSubmit={submit}>
+    <Select label="Chủ đề" value={id} onChange={(event) => {
+      const topic = topics.find((item) => item.id === event.target.value)
+      setId(event.target.value); setName(topic?.topic_name ?? '')
+      if (topic) setLevel(topic.level)
+    }}>
+      <option value="">Tạo chủ đề mới</option>
+      {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.level} · {topic.topic_name}</option>)}
+    </Select>
+    <Select label="Cấp JLPT" value={level} disabled={Boolean(id)} onChange={(event) => setLevel(event.target.value)}>
+      <option>N5</option><option>N4</option>
+    </Select>
+    <TextField label="Tên chủ đề" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} />
+    <Button type="submit" disabled={model.busy || !name.trim()}>{id ? 'Đổi tên chủ đề' : 'Tạo chủ đề'}</Button>
+  </form>
+}
+
+function QuestionForm({ question, initial, groups, topics, busy, save }) {
   const values = initial ?? question
   const [level, setLevel] = useState(values?.level ?? 'N5')
   const [section, setSection] = useState(values?.section ?? 'VOCABULARY')
+  const [topicId, setTopicId] = useState(values?.question_topic_id ?? '')
   const [source, setSource] = useState(values?.source ?? 'SELF')
   const [validationError, setValidationError] = useState('')
   const options = values?.options ?? Array.from({ length: 4 }, (_, index) => ({ content: '', is_correct: index === 0 }))
@@ -443,7 +478,7 @@ function QuestionForm({ question, initial, groups, busy, save }) {
     const fields = new FormData(event.currentTarget)
     const groupId = String(fields.get('question_group_id') ?? '') || null
     const body = {
-      level, section, type: String(fields.get('type') ?? 'SINGLE_CHOICE'),
+      level, section, question_topic_id: topicId || null, type: String(fields.get('type') ?? 'SINGLE_CHOICE'),
       prompt: String(fields.get('prompt') ?? '').trim(),
       question_group_id: groupId,
       sort_order: groupId ? Number(fields.get('sort_order')) : null,
@@ -457,13 +492,13 @@ function QuestionForm({ question, initial, groups, busy, save }) {
         is_correct: Number(fields.get('correct_option')) === index + 1,
       })),
     }
-    if (!body.prompt || body.options.some(({ content }) => !content)
+    if (!topicId || !topics.some((topic) => topic.id === topicId && topic.level === level) || !body.prompt || body.options.some(({ content }) => !content)
       || body.options.filter(({ is_correct }) => is_correct).length !== 1
       || groupId && (!body.sort_order || groups.find(({ id }) => id === groupId)?.level !== level
         || groups.find(({ id }) => id === groupId)?.section !== section)
       || section === 'LISTENING' && !body.audio_key && !groups.find(({ id }) => id === groupId)?.audio_key
       || source === 'REFERENCE' && !body.source_note) {
-      setValidationError('Kiểm tra câu hỏi, bốn lựa chọn, đáp án đúng, nguồn và thông tin nhóm/audio.')
+      setValidationError('Kiểm tra chủ đề cùng cấp, câu hỏi, bốn lựa chọn, đáp án đúng, nguồn và nhóm/audio.')
       return
     }
     setValidationError('')
@@ -472,9 +507,14 @@ function QuestionForm({ question, initial, groups, busy, save }) {
   return <form className={styles.form} onSubmit={submit}>
     {validationError && <p role="alert">{validationError}</p>}
     <div className={styles.grid}>
-      <Select label="Cấp JLPT" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
+      <Select label="Cấp JLPT" value={level} onChange={(event) => { setLevel(event.target.value); setTopicId('') }}><option>N5</option><option>N4</option></Select>
       <SectionSelect value={section} onChange={(event) => setSection(event.target.value)} />
     </div>
+    <Select label="Chủ đề câu hỏi" value={topicId} required onChange={(event) => setTopicId(event.target.value)}>
+      <option value="">Chọn chủ đề</option>
+      {topics.filter((topic) => topic.level === level).map((topic) => <option key={topic.id} value={topic.id}>{topic.topic_name}</option>)}
+    </Select>
+    {!topics.some((topic) => topic.level === level) && <p role="status">Tạo chủ đề cho cấp này trước khi lưu câu hỏi.</p>}
     <Select label="Nhóm dùng chung" name="question_group_id" defaultValue={initial?.group_id ?? question?.question_group_id ?? ''}>
       <option value="">Câu đứng riêng</option>
       {groups.filter((item) => item.level === level && item.section === section).map((item) =>
@@ -592,24 +632,72 @@ function ExamEditor({ model }) {
   </>
 }
 
-function QuestionPicker({ code, name, standalone, groups, selectedItems }) {
+function QuestionPicker({ code, name, standalone, groups, selectedItems, topics, maxQuestions }) {
+  const [topicId, setTopicId] = useState('')
   const [query, setQuery] = useState('')
+  const [checked, setChecked] = useState(() => new Set(selectedItems))
+  const [randomCount, setRandomCount] = useState('5')
+  const [randomMessage, setRandomMessage] = useState('')
   const normalize = (text) => String(text).toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
   const matches = (text) => normalize(text).includes(normalize(query.trim()))
-  const questions = standalone.map((question) => ({ value: 'Q:' + question.id, label: question.prompt, search: question.id }))
+  const questions = standalone.map((question) => ({ value: 'Q:' + question.id, label: question.prompt, search: question.id, topics: [question.question_topic_id] }))
   const groupItems = groups.map((group) => ({
     value: 'G:' + group.id,
     label: 'Nhóm ' + group.id + ' · ' + group.questions.length + ' câu' + (group.passage ? ' · ' + group.passage : ''),
     search: group.questions.map((question) => question.prompt).join(' '),
+    topics: group.questions.map((question) => question.question_topic_id),
   }))
   const items = [...questions, ...groupItems]
-  const visible = (item) => matches(item.label + ' ' + item.search)
+  const visible = (item) => (!topicId || item.topics.includes(topicId)) && matches(item.label + ' ' + item.search)
+  function selectRandom() {
+    const count = Number(randomCount)
+    if (!/^[1-9]\d*$/.test(randomCount) || !Number.isSafeInteger(count)) {
+      setRandomMessage({ error: true, text: 'Nhập số câu nguyên lớn hơn 0.' })
+      return
+    }
+    const currentCount = items.reduce((total, item) => total + (checked.has(item.value) ? item.topics.length : 0), 0)
+    if (maxQuestions && currentCount + count > maxQuestions) {
+      setRandomMessage({ error: true, text: 'Phần này chỉ còn chỗ cho ' + Math.max(0, maxQuestions - currentCount) + ' câu.' })
+      return
+    }
+    const values = chooseRandomQuestions(items, checked, topicId, count)
+    if (!values) {
+      setRandomMessage({ error: true, text: 'Không đủ câu chưa chọn để thêm đúng số lượng. Nhóm cùng chủ đề phải được chọn nguyên nhóm.' })
+      return
+    }
+    setChecked((previous) => new Set([...previous, ...values]))
+    setRandomMessage({ error: false, text: 'Đã chọn thêm ' + count + ' câu ngẫu nhiên.' })
+  }
   return <>
+    <Select label={'Chủ đề · ' + name} value={topics.some((topic) => topic.id === topicId) ? topicId : ''} onChange={(event) => {
+      setTopicId(event.target.value); setRandomMessage('')
+    }}>
+      <option value="">Tất cả chủ đề</option>
+      {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.topic_name}</option>)}
+    </Select>
+    <div className={styles.row} style={{ alignItems: 'end' }}>
+      <TextField label="Số câu chọn ngẫu nhiên" inputMode="numeric" value={randomCount} onChange={(event) => {
+        setRandomCount(event.target.value); setRandomMessage('')
+      }} />
+      <Button variant="secondary" disabled={!topicId} onClick={selectRandom}>Chọn ngẫu nhiên</Button>
+    </div>
+    <p>Chọn chủ đề trước. Nút thêm câu chưa chọn trong phần này, gồm cả nhóm có mọi câu cùng chủ đề.</p>
+    {randomMessage && <p role={randomMessage.error ? 'alert' : 'status'}
+      style={randomMessage.error ? { color: 'var(--color-danger)' } : undefined}>{randomMessage.text}</p>}
     <TextField type="search" label={'Tìm câu hoặc nhóm · ' + name} value={query}
       onChange={(event) => setQuery(event.target.value)} />
     <div className={styles.questionPicker} role="group" aria-label={'Chọn câu cho phần ' + name} tabIndex={0}>
       {items.map((item) => <label className={styles.radio} key={item.value} style={visible(item) ? undefined : { display: 'none' }}>
-        <input type="checkbox" name={'items_' + code} value={item.value} defaultChecked={selectedItems.has(item.value)} />
+        <input type="checkbox" name={'items_' + code} value={item.value} checked={checked.has(item.value)} onChange={(event) => {
+          const isChecked = event.target.checked
+          setChecked((previous) => {
+            const next = new Set(previous)
+            if (isChecked) next.add(item.value)
+            else next.delete(item.value)
+            return next
+          })
+          setRandomMessage('')
+        }} />
         <span>{item.label}</span>
       </label>)}
       {!items.some(visible) && <p role="status">{query ? 'Không tìm thấy câu hoặc nhóm phù hợp.' : 'Chưa có câu hoặc nhóm phù hợp với cấp và phần này.'}</p>}
@@ -671,7 +759,8 @@ function ExamDraftForm({ exam, data, busy, save }) {
         {type === 'FULL' && <p>Mục tiêu {fullStructure[level][code][0]} câu · {fullStructure[level][code][1]} phút</p>}
         <TextField key={type + level} name={'minutes_' + code} type="number" label="Số phút" readOnly={type === 'FULL'}
           defaultValue={type === 'FULL' ? fullStructure[level][code][1] : exam?.sections.find((item) => item.code === code)?.minutes ?? minutes} min="1" max="32767" required />
-        <QuestionPicker code={code} name={name} standalone={standalone} groups={availableGroups} selectedItems={selectedItems} />
+        <QuestionPicker key={level + code} code={code} name={name} standalone={standalone} groups={availableGroups} selectedItems={selectedItems}
+          topics={data.topics.filter((topic) => topic.level === level)} maxQuestions={type === 'FULL' ? fullStructure[level][code][0] : undefined} />
       </fieldset>
     })}
     <Button type="submit" disabled={busy}>{exam ? 'Lưu đề nháp' : 'Tạo đề nháp'}</Button>

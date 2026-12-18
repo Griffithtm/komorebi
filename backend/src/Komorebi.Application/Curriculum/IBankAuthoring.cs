@@ -2,7 +2,10 @@ namespace Komorebi.Application.Curriculum;
 
 public interface IBankAuthoring
 {
-    Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level, string? section, long? groupId, bool includeHidden, CancellationToken cancellationToken);
+    Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level, string? section, long? groupId, bool includeHidden, CancellationToken cancellationToken, long? topicId = null);
+    Task<IReadOnlyList<QuestionTopic>> ListTopicsAsync(string? level, CancellationToken cancellationToken);
+    Task<QuestionTopic> CreateTopicAsync(string level, string name, CancellationToken cancellationToken);
+    Task<QuestionTopic?> RenameTopicAsync(long id, string name, CancellationToken cancellationToken);
     Task<BankQuestion> CreateQuestionAsync(BankQuestionWrite command, long actorId, CancellationToken cancellationToken);
     Task<BankQuestion?> GetQuestionAsync(long questionId, CancellationToken cancellationToken);
     Task<BankQuestion?> UpdateQuestionAsync(long questionId, BankQuestionWrite command, CancellationToken cancellationToken);
@@ -35,13 +38,13 @@ public sealed record BankOptionWrite(string Content, bool IsCorrect);
 public sealed record BankQuestionWrite(
     string Level, string Section, string Type, string Prompt, long? QuestionGroupId, short? SortOrder,
     string? AudioKey, string? ImageKey, string? Explanation, string Source, string? SourceNote,
-    IReadOnlyList<BankOptionWrite> Options);
+    IReadOnlyList<BankOptionWrite> Options, long? QuestionTopicId = null);
 
 public sealed record BankOption(short OptionNo, string Content, bool IsCorrect);
 public sealed record BankQuestion(
     string Id, string Level, string Section, string Type, string Prompt, long? QuestionGroupId, short? SortOrder,
     string? AudioKey, string? ImageKey, string? Explanation, string Source, string? SourceNote,
-    IReadOnlyList<BankOption> Options, bool TakenDown, bool Locked, string? ClonedFromId);
+    IReadOnlyList<BankOption> Options, bool TakenDown, bool Locked, string? ClonedFromId, string? QuestionTopicId = null);
 
 public sealed record QuestionGroupWrite(
     string Level, string Section, string? Passage, string? AudioKey, string? ImageKey, string Source, string? SourceNote);
@@ -72,3 +75,5 @@ public static class FullExamStructure
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 }
+
+public sealed record QuestionTopic(string Id, string Level, string TopicName);

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAccount, getUnreadNotificationCount, listNotifications, readAllNotifications } from '../../features/account/index.js'
 import { AsyncState, Button, ButtonLink } from '../../shared/ui/index.js'
-import { roles } from '../roles.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
 import { portalHref, portalNavigation, isPortalItemCurrent } from '../portalRoutes.js'
 import styles from './PortalLayout.module.css'
@@ -336,14 +335,6 @@ function WorkspaceLayout({ role, flow, screen, children }) {
               </section>
             ))}
           </nav>
-          {!mustChangePassword && (
-            <div className={styles.rolePicker}>
-              <label htmlFor="portal-role">Vai trò xem trước</label>
-              <select id="portal-role" value={roleId} onChange={menu.switchRole}>
-                {roles.map(({ name, theme }) => <option value={theme} key={theme}>{name}</option>)}
-              </select>
-            </div>
-          )}
         </aside>
         <main className={styles.content} id="main-content" tabIndex={-1}>
           {mustChangePassword && !onChangePassword ? (

@@ -40,10 +40,11 @@ export const publishGrammarVersion = ({ id, versionNo }) =>
 export const archiveGrammarVersion = ({ id, versionNo }) =>
   httpClient(root + '/grammar/' + encoded(id) + '/versions/' + encoded(versionNo) + '/archive', { method: 'POST' })
 
-export const listQuestions = ({ level, section, questionGroupId, includeHidden, signal } = {}) =>
+export const listQuestions = ({ level, section, questionGroupId, questionTopicId, includeHidden, signal } = {}) =>
   items(query(root + '/questions', {
     level,
     section,
+    question_topic_id: questionTopicId,
     question_group_id: questionGroupId,
     include_hidden: includeHidden ? true : undefined,
   }), signal)
@@ -85,3 +86,7 @@ export const publishExam = (id) =>
   httpClient(root + '/exams/' + encoded(id) + '/publish', { method: 'POST' })
 export const archiveExam = (id) =>
   httpClient(root + '/exams/' + encoded(id) + '/archive', { method: 'POST' })
+
+export const listQuestionTopics = ({ level, signal } = {}) => items(query(root + '/question-topics', { level }), signal)
+export const createQuestionTopic = (body) => httpClient(root + '/question-topics', json('POST', body))
+export const renameQuestionTopic = ({ id, body }) => httpClient(root + '/question-topics/' + encoded(id), json('PUT', body))

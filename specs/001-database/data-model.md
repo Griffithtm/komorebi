@@ -1,4 +1,4 @@
-# Data model — CSDL phase 1 (bản gọn 25 bảng)
+# Data model — CSDL phase 1 (bản gọn 26 bảng)
 
 **Dự án:** Komorebi — Ứng dụng học tiếng Nhật JLPT N5–N4 (SWP391-G6)
 **Nguồn yêu cầu:** Đặc tả requirement v1.3 (08/12/2026), phạm vi Must + Should
@@ -11,6 +11,7 @@ File nguồn sự thật (DB first, không sinh bảng từ code):
 |---|---|
 | `db/migration/V001__init.sql` | 25 bảng, 7 view, 2 hàm, không trigger |
 | `db/migration/V002__seed_kana.sql` | 142 kana học (46 cơ bản + 25 có dấu, mỗi bảng) + 66 âm ghép |
+| `db/migration/V003__question_topics.sql` | Thêm chủ đề câu hỏi BF-04, câu cũ có thể chưa gán |
 | `db/roles.sql` | Tài khoản ứng dụng `jlpt_app` quyền hẹp |
 | `db/test_schema.sql` | 107 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
 | `specs/001-database/erd/` | ERD tổng quan + 4 ERD theo luồng (PNG, SVG) |
@@ -75,7 +76,7 @@ Không lấy từ bản tham khảo: bảng cho tính năng Could (huy hiệu, t
 
 ---
 
-## 3. Danh mục 25 bảng
+## 3. Danh mục 26 bảng
 
 ### BF-01 Tài khoản, thông báo, nhật ký (3 bảng)
 
@@ -98,13 +99,14 @@ Không lấy từ bản tham khảo: bảng cho tính năng Could (huy hiệu, t
 | `practice_attempt` | Lượt viết, câu quiz, lượt ôn ngữ pháp | `client_attempt_id` chống ghi trùng (NFR-03); lượt viết đạt chỉ khi nét sai ≤ 2 và không xem gợi ý (BR-14); lượt Tô không xét đạt (BR-35) |
 | `content_report` | Báo lỗi nội dung (BR-21) | Đúng một nội dung; tối đa một báo lỗi OPEN mỗi người mỗi nội dung; xử lý phải có ghi chú |
 
-### BF-04 Ngữ pháp, ngân hàng câu hỏi, đề, làm đề (8 bảng)
+### BF-04 Ngữ pháp, ngân hàng câu hỏi, đề, làm đề (9 bảng)
 
 | Bảng | Vai trò | Ràng buộc chính |
 |---|---|---|
 | `grammar_version` | Phiên bản điểm ngữ pháp (BR-27) | Tối đa một DRAFT và một bản đang dùng mỗi điểm; nguồn Tham khảo phải ghi rõ (BR-22); gỡ phải có người, lúc, lý do (BR-24) |
+| `question_topic` | Chủ đề câu hỏi BF-04 theo cấp | Tên không trùng trong cấp; khóa ngoại ghép bảo đảm câu cùng cấp. Câu cũ có thể chưa gán. |
 | `question_group` | Đoạn văn, audio, hình dùng chung (BR-22) | Có ít nhất một tài liệu; ghi nguồn nhân bản (FR-605) |
-| `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm |
+| `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm; chủ đề câu hỏi cùng cấp, không áp dụng cho bài tập ngữ pháp |
 | `question_option` | 4 lựa chọn | Số 1–4; đúng 1 lựa chọn đúng |
 | `exam` | Đề FULL, SHORT, GENERATED | Mỗi phần > 0 phút (BR-23); đề GENERATED không có trạng thái (BR-32) và không nhân bản; ghi nguồn nhân bản (FR-605) |
 | `exam_question` | Câu trong đề | Câu cùng cấp với đề, đúng phần của nó (BR-23) — khóa ngoại ghép |
@@ -231,7 +233,7 @@ Các phần service phải làm (gợi ý tên lớp):
 - `erd/erd-overview.png` — 25 bảng, 60 khóa ngoại, tô màu theo luồng.
 - `erd/erd-bf01.png` · `erd/erd-bf02.png` · `erd/erd-bf04.png` · `erd/erd-bf05.png` — đủ cột, kiểu, PK/FK; bảng ngoài luồng vẽ nét đứt. Cột in nghiêng là cột cho phép NULL.
 
-ERD được sinh từ CSDL thật bằng script, nên luôn khớp với `V001__init.sql`.
+Ảnh ERD hiện mô tả bản V001. Bổ sung `question_topic` và khóa ngoại từ V003 khi xuất lại ERD.
 
 ---
 

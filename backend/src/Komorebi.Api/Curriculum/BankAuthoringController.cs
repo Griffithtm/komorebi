@@ -14,6 +14,33 @@ namespace Komorebi.Api.Curriculum;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<BankAuthoringController> logger) : ControllerBase
 {
+    [HttpGet("question-topics")]
+    public Task<IActionResult> ListTopics(CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        var level = ReadQuery("level");
+        if (level is not (null or "N5" or "N4")) throw Invalid("Cấp chủ đề không hợp lệ.");
+        return Ok(new { Items = await authoring.ListTopicsAsync(level, ct) });
+    });
+
+    [HttpPost("question-topics")]
+    public Task<IActionResult> CreateTopic(QuestionTopicWriteRequest request, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (request is null || request.Level is not ("N5" or "N4")) throw Invalid("Cấp chủ đề không hợp lệ.");
+        var result = await authoring.CreateTopicAsync(request.Level, TopicName(request.TopicName), ct);
+        return StatusCode(201, result);
+    });
+
+    [HttpPut("question-topics/{topic_id}")]
+    public Task<IActionResult> RenameTopic([FromRoute(Name = "topic_id")] string id, TopicNameRequest request, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (request is null) throw Invalid("Thiếu tên chủ đề.");
+        var result = await authoring.RenameTopicAsync(ReadId(id, "Mã chủ đề"), TopicName(request.TopicName), ct);
+        return result is null ? throw Missing("Chủ đề") : Ok(result);
+    });
+
+    private static string TopicName(string? name) => ValidText(name, 100)
+        ? name!.Trim() : throw Invalid("Tên chủ đề phải có từ 1 đến 100 ký tự.");
+
     [HttpGet("questions")]
     public Task<IActionResult> ListQuestions(CancellationToken cancellationToken) => ExecuteAsync(async () =>
     {
@@ -30,7 +57,8 @@ public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<Ba
         if (includeText is not null && !bool.TryParse(includeText, out _))
             throw Invalid("Giá trị include_hidden không hợp lệ.");
         var includeHidden = bool.TryParse(includeText, out var include) && include;
-        return Ok(new QuestionList(await authoring.ListQuestionsAsync(level, section, groupId, includeHidden, cancellationToken)));
+        long? topicId = ReadQuery("question_topic_id") is { } topic ? ReadId(topic, "Mã chủ đề") : null;
+        return Ok(new QuestionList(await authoring.ListQuestionsAsync(level, section, groupId, includeHidden, cancellationToken, topicId)));
     });
 
     [HttpPost("questions")]
@@ -187,6 +215,7 @@ public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<Ba
     private static BankQuestionWrite ValidateQuestion(BankQuestionWriteRequest request)
     {
         if (request is null) throw Invalid("Thiếu câu hỏi.");
+        var topicId = ReadId(request.QuestionTopicId, "Chủ đề câu hỏi");
         if (request.Level is not ("N5" or "N4") || request.Section is not ("VOCABULARY" or "GRAMMAR_READING" or "LISTENING") ||
             request.Type is not ("SINGLE_CHOICE" or "STAR_ORDER") || !ValidText(request.Prompt, int.MaxValue) ||
             request.Source is not ("SELF" or "AI_ASSISTED" or "REFERENCE") ||
@@ -204,7 +233,7 @@ public sealed class BankAuthoringController(IBankAuthoring authoring, ILogger<Ba
         long? groupId = request.QuestionGroupId is null ? null : ReadId(request.QuestionGroupId, "Mã nhóm câu hỏi");
         return new BankQuestionWrite(request.Level, request.Section, request.Type, request.Prompt.Trim(), groupId, request.SortOrder,
             request.AudioKey, request.ImageKey, request.Explanation, request.Source, request.SourceNote,
-            request.Options.Select(o => new BankOptionWrite(o.Content.Trim(), o.IsCorrect)).ToArray());
+            request.Options.Select(o => new BankOptionWrite(o.Content.Trim(), o.IsCorrect)).ToArray(), topicId);
     }
     private static QuestionGroupWrite ValidateGroup(QuestionGroupWriteRequest request)
     {
@@ -246,7 +275,7 @@ public sealed record BankOptionWriteRequest { public required string Content { g
 public sealed record BankQuestionWriteRequest
 {
     public required string Level { get; init; } public required string Section { get; init; } public required string Type { get; init; }
-    public required string Prompt { get; init; } public string? QuestionGroupId { get; init; } public short? SortOrder { get; init; }
+    public required string Prompt { get; init; } public string? QuestionTopicId { get; init; } public string? QuestionGroupId { get; init; } public short? SortOrder { get; init; }
     public string? AudioKey { get; init; } public string? ImageKey { get; init; } public string? Explanation { get; init; }
     public required string Source { get; init; } public string? SourceNote { get; init; }
     public required BankOptionWriteRequest[] Options { get; init; }
@@ -261,3 +290,6 @@ public sealed record ExamSelectionRequest { public required string Kind { get; i
 public sealed record ExamSectionWriteRequest { public required string Code { get; init; } public required short Minutes { get; init; } public required ExamSelectionRequest[] Items { get; init; } }
 public sealed record ExamDraftWriteRequest { public required string Title { get; init; } public required string Level { get; init; } public required string ExamType { get; init; } public required ExamSectionWriteRequest[] Sections { get; init; } }
 public sealed record ExamCloneRequest { public string? Title { get; init; } }
+
+public sealed record QuestionTopicWriteRequest { public required string Level { get; init; } public required string TopicName { get; init; } }
+public sealed record TopicNameRequest { public required string TopicName { get; init; } }

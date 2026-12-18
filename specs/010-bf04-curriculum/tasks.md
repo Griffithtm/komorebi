@@ -13,6 +13,9 @@
 - [x] T011. Mở soạn, nhân bản, đăng và lưu trữ đề FULL N5/N4 theo cấu trúc đã chốt; thêm kiểm thử kiểm quyền và cấu trúc. Kiểm thử PostgreSQL cần `KOMOREBI_TEST_ADMIN`.
 - [x] T012. Kiểm tra báo lỗi đề, câu hỏi, ngữ pháp qua BF-03; nối hàng chờ từ màn hậu kiểm BF-04 và kiểm thử tích hợp PostgreSQL.
 
+- [x] T013. Quản lý chủ đề câu hỏi theo cấp, gán và lọc khi soạn đề; giữ câu cũ chưa gán, kiểm tra và nhân bản theo chủ đề.
+- [x] T014. Chọn ngẫu nhiên số câu theo chủ đề khi soạn đề, giữ nguyên nhóm và lựa chọn hiện có; kiểm thử trường hợp thiếu câu.
+
 ## Thứ tự và điều kiện
 
 - T001–T004 là các task backend; T003 cần T002 để liên kết câu/nhóm; T004 cần T002–T003.
