@@ -15,12 +15,17 @@ export const getAdminDashboard = (days = 7, signal) =>
 export const listAdminAccounts = (params = {}, signal) =>
   httpClient(api + '/accounts' + buildQuery(params), { signal })
 
-export async function getAdminAccountDetail(userId, signal) {
-  const [{ items }, logs] = await Promise.all([
-    listAdminAccounts({ page: 1, page_size: 50 }, signal),
-    listAuditLogs({ target_user_id: userId, page: 1, page_size: 10 }, signal),
-  ])
-  const account = items.find((u) => u.user_id === userId)
+export async function getAdminAccountDetail(userId, signal, knownAccount = null) {
+  const logsPromise = listAuditLogs({ target_user_id: userId, page: 1, page_size: 10 }, signal)
+  if (knownAccount && !knownAccount.email) {
+    const logs = await logsPromise
+    return { account: knownAccount, recent_audit_logs: logs.items }
+  }
+  const listParams = knownAccount?.email
+    ? { q: knownAccount.email, page: 1, page_size: 20 }
+    : { page: 1, page_size: 50 }
+  const [{ items }, logs] = await Promise.all([listAdminAccounts(listParams, signal), logsPromise])
+  const account = items.find((u) => u.user_id === userId) ?? knownAccount
   if (!account) {
     throw Object.assign(new Error('Không tìm thấy tài khoản yêu cầu.'), { status: 404, error_code: 'ACCOUNT_NOT_FOUND' })
   }
