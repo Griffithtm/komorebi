@@ -138,7 +138,7 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
             if (versionId is null)
                 return null;
             if (!await IsDraftAsync(connection, transaction, versionId.Value, cancellationToken))
-                throw Conflict();
+                throw Conflict("Chỉ sửa được phiên bản nháp.");
 
             await using var update = Command(connection, transaction, """
                 UPDATE public.grammar_version
@@ -173,7 +173,7 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
             if (versionId is null)
                 return false;
             if (!await IsDraftAsync(connection, transaction, versionId.Value, cancellationToken))
-                throw Conflict();
+                throw Conflict("Chỉ xóa được phiên bản nháp.");
 
             await using var delete = Command(connection, transaction,
                 "DELETE FROM public.grammar_version WHERE grammar_version_id = @version_id",
@@ -192,7 +192,7 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
             if (versionId is null)
                 return null;
             if (!await IsDraftAsync(connection, transaction, versionId.Value, cancellationToken))
-                throw Conflict();
+                throw Conflict("Phiên bản không còn là bản nháp. Hãy tải lại danh sách trước khi đăng.");
             if (!await IsPublishableAsync(connection, transaction, versionId.Value, cancellationToken))
                 throw new GrammarAuthoringException(GrammarAuthoringFailure.Conflict,
                     "Cần ít nhất một ví dụ và hai bài tập hợp lệ trước khi đăng.");
@@ -224,7 +224,7 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
             if (versionId is null)
                 return null;
             if (!await IsPublishedAsync(connection, transaction, versionId.Value, cancellationToken))
-                throw Conflict();
+                throw Conflict("Chỉ lưu trữ được phiên bản đang đăng.");
 
             await using (var archive = Command(connection, transaction, """
                 UPDATE public.grammar_version SET status = 'ARCHIVED'
@@ -502,7 +502,15 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw Conflict();
+            throw Conflict(error.ConstraintName switch
+            {
+                "ux_study_item_point_code" => "Mã điểm ngữ pháp đã tồn tại. Hãy dùng mã khác hoặc chọn điểm hiện có.",
+                "ux_study_item_lesson" => "Số thứ tự bài đã tồn tại trong cấp JLPT này. Hãy chọn số bài khác.",
+                "ux_grammar_version_draft" => "Điểm ngữ pháp đã có bản nháp. Hãy mở bản nháp hiện có để sửa.",
+                "ux_grammar_version_current" => "Điểm ngữ pháp đã có phiên bản đang dùng. Hãy tải lại và thử đăng bản nháp.",
+                "uq_grammar_version_no" => "Số phiên bản đã tồn tại. Hãy tải lại điểm ngữ pháp.",
+                _ => "Dữ liệu ngữ pháp bị trùng. Hãy tải lại và kiểm tra mã điểm, cấp và số bài."
+            });
         }
         catch (Exception error) when (error is NpgsqlException or TimeoutException or ArgumentException)
         {
@@ -532,6 +540,6 @@ internal sealed class PostgresGrammarAuthoring(string? connectionString) : IGram
     private static string? ReadText(NpgsqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
-    private static GrammarAuthoringException Conflict() =>
-        new(GrammarAuthoringFailure.Conflict, "Nội dung đã tồn tại hoặc trạng thái hiện tại không cho phép thao tác này.");
+    private static GrammarAuthoringException Conflict(string message) =>
+        new(GrammarAuthoringFailure.Conflict, message);
 }

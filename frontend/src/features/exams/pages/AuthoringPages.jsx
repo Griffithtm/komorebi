@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AsyncState, Badge, Button, Dialog, Select, TextField } from '../../../shared/ui/index.js'
 import { Furigana } from '../../../shared/ui/Furigana.jsx'
 import { useAuthoring } from '../model/useAuthoring.js'
+import { readWorkbook, templateWorkbook, grammarFromWorkbook, bankFromWorkbook } from '../model/authoringExcel.js'
 import styles from './ExamsFlowPage.module.css'
 
 const sections = [
@@ -117,7 +118,7 @@ function GrammarEditor({ model, href }) {
     <section className={styles.panel}>
       <h2>{!model.grammarId ? 'Tạo điểm và bản nháp đầu tiên' : draft ? 'Sửa bản nháp' : 'Tạo phiên bản nháp mới'}</h2>
       {!point && model.grammarId && <AsyncState state="loading" title="Đang tải điểm ngữ pháp…" />}
-      {(!model.grammarId || point) && <GrammarVersionForm key={key} point={point} version={draft}
+      {(!model.grammarId || point) && <GrammarVersionForm key={key} point={point} version={draft} grammar={model.data.grammar}
         busy={model.busy} save={(payload) => {
           if (!point) return model.createGrammarPoint(payload)
           return draft
@@ -135,10 +136,78 @@ function GrammarEditor({ model, href }) {
   </>
 }
 
-function GrammarVersionForm({ point, version, busy, save }) {
-  const [examples, setExamples] = useState(version?.examples ?? [])
-  const [exercises, setExercises] = useState(version?.exercises ?? [])
-  const [source, setSource] = useState(version?.source ?? 'SELF')
+function ExcelImport({ kind, busy, onApply }) {
+  const [rows, setRows] = useState([])
+  const [selected, setSelected] = useState('0')
+  const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(false)
+  const request = useRef(0)
+  function download() {
+    const url = URL.createObjectURL(templateWorkbook(kind))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'bf04-' + kind + '.xlsx'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  async function load(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const id = ++request.current
+    setRows([])
+    setMessage('')
+    setSelected('0')
+    setLoading(true)
+    try {
+      const sheets = await readWorkbook(file)
+      const result = kind === 'grammar' ? [grammarFromWorkbook(sheets)] : bankFromWorkbook(sheets)
+      if (id === request.current) { setRows(result); setMessage('Đã đọc ' + result.length + ' mục. Chọn mục để điền form.') }
+    } catch (error) {
+      if (id === request.current) setMessage(error.message || 'Không đọc được Excel.')
+    } finally { if (id === request.current) setLoading(false) }
+  }
+  return <section className={styles.panel}>
+    <h2>Nhập Excel</h2>
+    <p>Tải mẫu, điền dữ liệu rồi chọn tệp .xlsx. Nội dung chỉ được điền vào form.</p>
+    <Button type="button" variant="secondary" disabled={busy} onClick={download}>Tải file mẫu .xlsx</Button>
+    <label>Chọn file Excel <input type="file" accept=".xlsx" disabled={busy} onChange={load} /></label>
+    {loading && <p role="status">Đang đọc Excel…</p>}
+    {message && <p role="status">{message}</p>}
+    {rows.length > 0 && <>
+      <Select label="Mục cần điền" value={selected} onChange={(event) => setSelected(event.target.value)}>
+        {rows.map((row, index) => <option key={index} value={String(index)}>{row.label ?? row.title}</option>)}
+      </Select>
+      <Button type="button" disabled={busy} onClick={() => {
+        if (window.confirm('Thay nội dung form hiện tại bằng dữ liệu Excel?')) {
+          try { onApply(rows[Number(selected)]); setMessage('Đã điền form. Kiểm tra rồi lưu nháp hoặc lưu nội dung.') }
+          catch (error) { setMessage(error.message) }
+        }
+      }}>Điền vào form</Button>
+    </>}
+  </section>
+}
+
+function GrammarVersionForm(props) {
+  const [imported, setImported] = useState(null)
+  const [revision, setRevision] = useState(0)
+  return <>
+    <ExcelImport kind="grammar" busy={props.busy} onApply={(row) => {
+      if (props.point && row.point_code !== props.point.point_code) throw new Error('Mã điểm Excel phải khớp điểm ngữ pháp đang chọn.')
+      setImported(row)
+      setRevision((n) => n + 1)
+    }} />
+    <GrammarFields key={revision} {...props} initial={imported} />
+  </>
+}
+
+function GrammarFields({ point, version, busy, save, initial, grammar }) {
+  const values = initial ?? version
+  const [level, setLevel] = useState(initial?.level ?? 'N5')
+  const nextLesson = Math.max(0, ...grammar.filter((item) => item.level === level).map((item) => item.lesson_no)) + 1
+  const [examples, setExamples] = useState(values?.examples ?? [])
+  const [exercises, setExercises] = useState(values?.exercises ?? [])
+  const [source, setSource] = useState(values?.source ?? 'SELF')
   const [validationError, setValidationError] = useState('')
 
   function submit(event) {
@@ -202,17 +271,18 @@ function GrammarVersionForm({ point, version, busy, save }) {
   return <form className={styles.form} key={point?.id ?? 'new'} onSubmit={submit}>
     {validationError && <p role="alert">{validationError}</p>}
     {!point && <>
-      <TextField name="point_code" label="Mã điểm ngữ pháp" required maxLength={20} />
-      <TextField name="title" label="Tên điểm ngữ pháp" required maxLength={100} />
-      <Select label="Cấp JLPT" name="level" defaultValue="N5"><option>N5</option><option>N4</option></Select>
-      <TextField name="lesson_no" label="Số thứ tự bài" type="number" min="1" max="32767" required />
+      <TextField name="point_code" label="Mã điểm ngữ pháp" defaultValue={initial?.point_code ?? ''} required maxLength={20} />
+      <TextField name="title" label="Tên điểm ngữ pháp" defaultValue={initial?.title ?? ''} required maxLength={100} />
+      <Select label="Cấp JLPT" name="level" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
+      <TextField name="lesson_no" label="Số thứ tự bài (tự động)" type="number" value={nextLesson}
+        readOnly min="1" max="32767" required />
     </>}
-    <TextField name="structure" label="Cấu trúc" defaultValue={version?.structure} required maxLength={300} />
-    <TextField name="explanation" label="Giải thích" defaultValue={version?.explanation} required />
+    <TextField name="structure" label="Cấu trúc" defaultValue={values?.structure} required maxLength={300} />
+    <TextField name="explanation" label="Giải thích" defaultValue={values?.explanation} required />
     <Select label="Nguồn" value={source} onChange={(event) => setSource(event.target.value)}>
       {sources.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
     </Select>
-    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={version?.source_note ?? ''} required maxLength={300} />}
+    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={values?.source_note ?? ''} required maxLength={300} />}
     <div className={styles.entry}>
       <h3>Ví dụ</h3>
       {examples.map((item, index) => <fieldset className={styles.choices} key={index}>
@@ -305,51 +375,69 @@ function QuestionDropdown({ questions, value, onSelect, disabled }) {
 function QuestionBank({ model }) {
   const [questionId, setQuestionId] = useState('')
   const [groupId, setGroupId] = useState('')
+  const [imported, setImported] = useState(null)
+  const [revision, setRevision] = useState(0)
   const question = model.data.questions.find(({ id }) => id === questionId)
   const group = model.data.groups.find(({ id }) => id === groupId)
+  function selectQuestion(id) { setImported(null); setQuestionId(id) }
+  function selectGroup(id) { setImported(null); setGroupId(id) }
   return <>
+    <ExcelImport kind="bank" busy={model.busy} onApply={(row) => {
+      if (row.kind === 'question' && row.group_id) {
+        const target = model.data.groups.find((item) => item.id === row.group_id)
+        if (!target || target.level !== row.level || target.section !== row.section || target.locked)
+          throw new Error('Mã nhóm phải tồn tại, cùng cấp và phần, chưa khóa sửa.')
+      }
+      if (row.kind === 'group') setGroupId('')
+      else setQuestionId('')
+      setImported(row)
+      setRevision((n) => n + 1)
+    }} />
     <section className={styles.panel}>
       <h2>{question ? 'Sửa câu hỏi' : 'Tạo câu hỏi'}</h2>
-      <QuestionDropdown questions={model.data.questions} value={questionId} onSelect={setQuestionId} disabled={model.busy} />
+      <QuestionDropdown questions={model.data.questions} value={questionId} onSelect={selectQuestion} disabled={model.busy} />
       {question && <Button variant="secondary" disabled={model.busy}
         onClick={() => model.cloneQuestion({ id: question.id, body: { question_group_id: null, sort_order: null } },
-          (created) => setQuestionId(created.id))}>Nhân bản câu hỏi</Button>}
+          (created) => selectQuestion(created.id))}>Nhân bản câu hỏi</Button>}
       {question?.locked
         ? <div className={styles.row}><p>Câu này thuộc đề đã đăng, bị gỡ hoặc lưu trữ; cần nhân bản trước khi sửa.</p>
           </div>
-        : <QuestionForm key={question?.id ?? 'new'} question={question} groups={model.data.groups} busy={model.busy}
+        : <QuestionForm key={(question?.id ?? 'new') + ':' + revision} question={question}
+          initial={!questionId && imported?.kind === 'question' ? imported : null} groups={model.data.groups} busy={model.busy}
           save={(body) => question
             ? model.updateQuestion({ id: question.id, body })
-            : model.createQuestion(body, (created) => setQuestionId(created.id))} />}
+            : model.createQuestion(body, (created) => selectQuestion(created.id))} />}
       {model.data.questions.length === 0 && <AsyncState state="empty" title="Chưa có câu hỏi" description="Tạo câu hỏi đầu tiên để đưa vào đề JLPT." />}
     </section>
     <section className={styles.panel}>
       <h2>{group ? 'Sửa nhóm câu hỏi' : 'Tạo nhóm câu hỏi'}</h2>
-      <Select label="Nhóm câu hỏi" value={groupId} onChange={(event) => setGroupId(event.target.value)} disabled={model.busy}>
+      <Select label="Nhóm câu hỏi" value={groupId} onChange={(event) => selectGroup(event.target.value)} disabled={model.busy}>
         <option value="">Tạo nhóm mới</option>
         {model.data.groups.map((item) => <option key={item.id} value={item.id}>Nhóm {item.id} · {item.level} · {item.section}</option>)}
       </Select>
       {group && <Button variant="secondary" disabled={model.busy}
-        onClick={() => model.cloneQuestionGroup(group.id, (created) => setGroupId(created.id))}>Nhân bản nhóm và câu</Button>}
+        onClick={() => model.cloneQuestionGroup(group.id, (created) => selectGroup(created.id))}>Nhân bản nhóm và câu</Button>}
       {group?.locked
         ? <div className={styles.row}><p>Nhóm thuộc đề đã đăng, bị gỡ hoặc lưu trữ; cần nhân bản trước khi sửa.</p>
           </div>
-        : <QuestionGroupForm key={group?.id ?? 'new'} group={group} busy={model.busy}
+        : <QuestionGroupForm key={(group?.id ?? 'new') + ':' + revision} group={group}
+          initial={!groupId && imported?.kind === 'group' ? imported : null} busy={model.busy}
           save={(body) => group
             ? model.updateQuestionGroup({ id: group.id, body })
-            : model.createQuestionGroup(body, (created) => setGroupId(created.id))} />}
+            : model.createQuestionGroup(body, (created) => selectGroup(created.id))} />}
       {group && <p>{group.questions.length} câu trong nhóm. Thành viên được tạo hoặc nhân bản riêng ở mục Ngân hàng câu hỏi.</p>}
       {model.data.groups.length === 0 && <AsyncState state="empty" title="Chưa có nhóm câu hỏi" description="Nhóm cần có đoạn văn, audio hoặc hình ảnh dùng chung." />}
     </section>
   </>
 }
 
-function QuestionForm({ question, groups, busy, save }) {
-  const [level, setLevel] = useState(question?.level ?? 'N5')
-  const [section, setSection] = useState(question?.section ?? 'VOCABULARY')
-  const [source, setSource] = useState(question?.source ?? 'SELF')
+function QuestionForm({ question, initial, groups, busy, save }) {
+  const values = initial ?? question
+  const [level, setLevel] = useState(values?.level ?? 'N5')
+  const [section, setSection] = useState(values?.section ?? 'VOCABULARY')
+  const [source, setSource] = useState(values?.source ?? 'SELF')
   const [validationError, setValidationError] = useState('')
-  const options = question?.options ?? Array.from({ length: 4 }, (_, index) => ({ content: '', is_correct: index === 0 }))
+  const options = values?.options ?? Array.from({ length: 4 }, (_, index) => ({ content: '', is_correct: index === 0 }))
   function submit(event) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
@@ -387,21 +475,21 @@ function QuestionForm({ question, groups, busy, save }) {
       <Select label="Cấp JLPT" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
       <SectionSelect value={section} onChange={(event) => setSection(event.target.value)} />
     </div>
-    <Select label="Nhóm dùng chung" name="question_group_id" defaultValue={question?.question_group_id ?? ''}>
+    <Select label="Nhóm dùng chung" name="question_group_id" defaultValue={initial?.group_id ?? question?.question_group_id ?? ''}>
       <option value="">Câu đứng riêng</option>
       {groups.filter((item) => item.level === level && item.section === section).map((item) =>
         <option value={item.id} key={item.id}>Nhóm {item.id}</option>)}
     </Select>
-    <TextField name="sort_order" label="Thứ tự trong nhóm" type="number" min="1" defaultValue={question?.sort_order ?? 1} />
-    <Select label="Dạng câu hỏi" name="type" defaultValue={question?.type ?? 'SINGLE_CHOICE'}>
+    <TextField name="sort_order" label="Thứ tự trong nhóm" type="number" min="1" defaultValue={values?.sort_order || 1} />
+    <Select label="Dạng câu hỏi" name="type" defaultValue={values?.type ?? 'SINGLE_CHOICE'}>
       <option value="SINGLE_CHOICE">Chọn đáp án</option><option value="STAR_ORDER">Sắp xếp thành phần</option>
     </Select>
-    <TextField name="prompt" label="Nội dung câu hỏi" lang="ja" defaultValue={question?.prompt} required />
-    <TextField name="audio_key" label="Khóa audio" defaultValue={question?.audio_key ?? ''} maxLength={300} />
-    <TextField name="image_key" label="Khóa hình ảnh" defaultValue={question?.image_key ?? ''} maxLength={300} />
-    <TextField name="explanation" label="Giải thích" defaultValue={question?.explanation ?? ''} />
+    <TextField name="prompt" label="Nội dung câu hỏi" lang="ja" defaultValue={values?.prompt} required />
+    <TextField name="audio_key" label="Khóa audio" defaultValue={values?.audio_key ?? ''} maxLength={300} />
+    <TextField name="image_key" label="Khóa hình ảnh" defaultValue={values?.image_key ?? ''} maxLength={300} />
+    <TextField name="explanation" label="Giải thích" defaultValue={values?.explanation ?? ''} />
     <SourceSelect value={source} onChange={(event) => setSource(event.target.value)} />
-    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={question?.source_note ?? ''} required maxLength={300} />}
+    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={values?.source_note ?? ''} required maxLength={300} />}
     <fieldset className={styles.choices}><legend>Bốn lựa chọn</legend>
       {options.map((option, index) => <TextField key={index} name={'option_' + index} label={'Lựa chọn ' + (index + 1)}
         lang="ja" defaultValue={option.content} required maxLength={500} />)}
@@ -413,10 +501,11 @@ function QuestionForm({ question, groups, busy, save }) {
   </form>
 }
 
-function QuestionGroupForm({ group, busy, save }) {
-  const [level, setLevel] = useState(group?.level ?? 'N5')
-  const [section, setSection] = useState(group?.section ?? 'VOCABULARY')
-  const [source, setSource] = useState(group?.source ?? 'SELF')
+function QuestionGroupForm({ group, initial, busy, save }) {
+  const values = initial ?? group
+  const [level, setLevel] = useState(values?.level ?? 'N5')
+  const [section, setSection] = useState(values?.section ?? 'VOCABULARY')
+  const [source, setSource] = useState(values?.source ?? 'SELF')
   const [validationError, setValidationError] = useState('')
   function submit(event) {
     event.preventDefault()
@@ -442,11 +531,11 @@ function QuestionGroupForm({ group, busy, save }) {
       <Select label="Cấp JLPT" value={level} onChange={(event) => setLevel(event.target.value)}><option>N5</option><option>N4</option></Select>
       <SectionSelect value={section} onChange={(event) => setSection(event.target.value)} />
     </div>
-    <TextField name="passage" label="Đoạn văn dùng chung" lang="ja" defaultValue={group?.passage ?? ''} />
-    <TextField name="audio_key" label="Khóa audio dùng chung" defaultValue={group?.audio_key ?? ''} maxLength={300} />
-    <TextField name="image_key" label="Khóa hình ảnh dùng chung" defaultValue={group?.image_key ?? ''} maxLength={300} />
+    <TextField name="passage" label="Đoạn văn dùng chung" lang="ja" defaultValue={values?.passage ?? ''} />
+    <TextField name="audio_key" label="Khóa audio dùng chung" defaultValue={values?.audio_key ?? ''} maxLength={300} />
+    <TextField name="image_key" label="Khóa hình ảnh dùng chung" defaultValue={values?.image_key ?? ''} maxLength={300} />
     <SourceSelect value={source} onChange={(event) => setSource(event.target.value)} />
-    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={group?.source_note ?? ''} required maxLength={300} />}
+    {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={values?.source_note ?? ''} required maxLength={300} />}
     <Button type="submit" disabled={busy}>{group ? 'Lưu nhóm' : 'Tạo nhóm'}</Button>
   </form>
 }
