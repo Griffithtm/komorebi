@@ -19,7 +19,7 @@ Stack: PostgreSQL 16 · C# ASP.NET Core · React + Vite · GitHub Actions.
 | Phần | File |
 |---|---|
 | Requirement v1.3 | `docs/requirements/` |
-| CSDL: 26 bảng, 7 view, 2 hàm; seed 208 dòng kana; tài khoản ứng dụng; 116 ca test ràng buộc | `db/`, `specs/001-database/` |
+| CSDL: 26 bảng, 7 view, 2 hàm; seed 208 dòng kana; tài khoản ứng dụng; 122 ca test ràng buộc | `db/`, `specs/001-database/` |
 | CI CSDL | `.github/workflows/db.yml` |
 | Nền móng: hiến pháp, AGENTS.md, CLAUDE.md, mẫu PR | gốc repo, `.specify/`, `.github/` |
 | Thiết kế và kiến trúc frontend | `docs/frontend/` |

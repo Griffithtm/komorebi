@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-# Data model — CSDL phase 1 (bản gọn 26 bảng)
-=======
 # Data model — CSDL phase 1 (26 bảng sau V003)
->>>>>>> 3736e2896d2e91baf556b021f553355e0f60abdd
 
 **Dự án:** Komorebi — Ứng dụng học tiếng Nhật JLPT N5–N4 (SWP391-G6)
 **Nguồn yêu cầu:** Đặc tả requirement v1.3 (08/12/2026), phạm vi Must + Should
@@ -15,10 +11,9 @@ File nguồn sự thật (DB first, không sinh bảng từ code):
 |---|---|
 | `db/migration/V001__init.sql` | 25 bảng, 7 view, 2 hàm, không trigger |
 | `db/migration/V002__seed_kana.sql` | 142 kana học (46 cơ bản + 25 có dấu, mỗi bảng) + 66 âm ghép |
-| `db/migration/V003__question_topics.sql` | Thêm chủ đề câu hỏi BF-04, câu cũ có thể chưa gán |
 | `db/roles.sql` | Tài khoản ứng dụng `jlpt_app` quyền hẹp |
 | `db/migration/V003__question_topics.sql` | Thêm chủ đề câu hỏi theo cấp và khóa ngoại ghép vào ngân hàng đề |
-| `db/test_schema.sql` | 116 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
+| `db/test_schema.sql` | 122 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
 | `specs/001-database/erd/` | ERD tổng quan + 4 ERD theo luồng (PNG, SVG) |
 
 ---
@@ -109,14 +104,9 @@ Không lấy từ bản tham khảo: bảng cho tính năng Could (huy hiệu, t
 | Bảng | Vai trò | Ràng buộc chính |
 |---|---|---|
 | `grammar_version` | Phiên bản điểm ngữ pháp (BR-27) | Tối đa một DRAFT và một bản đang dùng mỗi điểm; nguồn Tham khảo phải ghi rõ (BR-22); gỡ phải có người, lúc, lý do (BR-24) |
-| `question_topic` | Chủ đề câu hỏi BF-04 theo cấp | Tên không trùng trong cấp; khóa ngoại ghép bảo đảm câu cùng cấp. Câu cũ có thể chưa gán. |
 | `question_group` | Đoạn văn, audio, hình dùng chung (BR-22) | Có ít nhất một tài liệu; ghi nguồn nhân bản (FR-605) |
-<<<<<<< HEAD
-| `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm; chủ đề câu hỏi cùng cấp, không áp dụng cho bài tập ngữ pháp |
-=======
 | `question_topic` | Chủ đề câu hỏi N5 hoặc N4 (BR-22 mở rộng) | Tên không rỗng và duy nhất theo cấp sau khi bỏ khoảng trắng hai đầu và chuyển chữ thường. Không xóa khi còn câu tham chiếu. |
 | `question` | Câu ngân hàng đề hoặc bài tập ngữ pháp. `question_topic_id` có thể NULL. Chỉ câu ngân hàng mới được gán một chủ đề cùng cấp (BR-27). | Câu ngân hàng có cấp, phần, nguồn; bài tập thì không (và không nhân bản, sửa bằng phiên bản mới); câu Nghe đứng riêng có audio; câu trong nhóm cùng cấp, cùng phần với nhóm |
->>>>>>> 3736e2896d2e91baf556b021f553355e0f60abdd
 | `question_option` | 4 lựa chọn | Số 1–4; đúng 1 lựa chọn đúng |
 | `exam` | Đề FULL, SHORT, GENERATED | Mỗi phần > 0 phút (BR-23); đề GENERATED không có trạng thái (BR-32) và không nhân bản; ghi nguồn nhân bản (FR-605) |
 | `exam_question` | Câu trong đề | Câu cùng cấp với đề, đúng phần của nó (BR-23) — khóa ngoại ghép |

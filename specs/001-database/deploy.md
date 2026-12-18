@@ -107,7 +107,7 @@ Giữ nguyên các nguyên tắc:
 
 ## 5. CI
 
-Chép `db.yml` vào `.github/workflows/db.yml` rồi push. CI dựng PostgreSQL tạm, chạy migration → `roles.sql` → `test_schema.sql` (116 ca). CI không cần mật khẩu, không chạm server Azure.
+Chép `db.yml` vào `.github/workflows/db.yml` rồi push. CI dựng PostgreSQL tạm, chạy migration → `roles.sql` → `test_schema.sql` (122 ca). CI không cần mật khẩu, không chạm server Azure.
 
 ---
 
