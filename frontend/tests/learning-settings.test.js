@@ -91,3 +91,13 @@ test('pronunciation prefers the API media URL over a bundled MP3, and keeps bund
   const backup = render(AudioCue, { ...props, audioUrl: null })
   assert.match(backup, /src="[^"]*word-04eba[^\"]*\.mp3/)
 })
+
+test('BF-02 R2: cloud-only vocabulary never uses bundled audio or a device voice when the URL is absent', () => {
+  const props = { remoteOnly: true, item: { kind: 'word', glyph: '人', speechText: 'ひと' } }
+  const missing = render(AudioCue, props)
+  assert.match(missing, /chưa có âm thanh/)
+  assert.doesNotMatch(missing, /<audio|<button|word-04eba|giọng Nhật/)
+  const ready = render(AudioCue, { ...props, audioUrl: 'https://media.example.test/word-04eba.mp3' })
+  assert.match(ready, /src="https:\/\/media\.example\.test\/word-04eba\.mp3"/)
+  assert.doesNotMatch(ready, /<button/)
+})

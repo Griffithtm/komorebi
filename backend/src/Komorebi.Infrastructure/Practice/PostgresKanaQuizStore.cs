@@ -31,7 +31,8 @@ public sealed class PostgresKanaQuizStore(NpgsqlDataSource dataSource) : IKanaQu
         await using var db = await dataSource.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             SELECT s.item_id,s.item_text,s.level_code,s.reading,
-                ARRAY(SELECT v.meaning_vi FROM public.item_meaning v WHERE v.item_id=s.item_id ORDER BY v.sort_order)
+                ARRAY(SELECT v.meaning_vi FROM public.item_meaning v WHERE v.item_id=s.item_id ORDER BY v.sort_order),
+                s.audio_key
             FROM public.study_item s LEFT JOIN public.mastery m ON m.item_id=s.item_id AND m.learner_id=@learner
             WHERE s.item_type=@kind
             ORDER BY CASE WHEN m.due_on<=public.vn_date(now()) THEN 0 WHEN m.mastery_level<4 THEN 1
@@ -44,7 +45,8 @@ public sealed class PostgresKanaQuizStore(NpgsqlDataSource dataSource) : IKanaQu
         var items = new List<VocabularyQuizItem>();
         while (await r.ReadAsync(ct))
             items.Add(new VocabularyQuizItem(r.GetInt64(0), r.GetString(1), r.GetString(2),
-                r.IsDBNull(3) ? null : r.GetString(3), r.GetFieldValue<string[]>(4)));
+                r.IsDBNull(3) ? null : r.GetString(3), r.GetFieldValue<string[]>(4),
+                r.IsDBNull(5) ? null : r.GetString(5)));
         return items;
     }
 

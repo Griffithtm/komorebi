@@ -9,7 +9,7 @@ const gradeError = { message: 'Máy chủ trả kết quả quiz không hợp l�
 const settings = (kind, count = 5) => kind === 'kana'
   ? { script: 'HIRAGANA', mode: 'READ', count } : { level: 'N5', mode: 'WORD_MEANING', count }
 const question = (kind) => ({ token: 'opaque fixture', prompt: '  学  ', audio_glyph: null,
-  options: ['a', 'i', 'u', 'e'], ...(kind === 'vocabulary' ? { audio_reading: null } : {}) })
+  options: ['a', 'i', 'u', 'e'], ...(kind === 'vocabulary' ? { audio_reading: null, audio_key: null } : {}) })
 
 // Explicit test-only page; no production API mocks or testing dependencies.
 // Run from frontend: node tests/quiz-response.test.js --browser
@@ -18,6 +18,7 @@ if (process.argv.includes('--browser')) {
   const server = await createServer({
     configFile: false, root: fileURLToPath(new URL('../', import.meta.url)),
     oxc: { jsx: { runtime: 'automatic' } },
+    define: { 'import.meta.env.VITE_PUBLIC_MEDIA_BASE_URL': JSON.stringify('https://media.example.test/') },
     server: { host: '127.0.0.1', port: 5175, strictPort: true },
     plugins: [{
       name: 'a04-component-tests',
@@ -204,7 +205,7 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
   const modes = ['KANJI_MEANING', 'WORD_READING', 'WORD_MEANING', 'MEANING_WORD', 'LISTEN_WORD']
   const makeBatch = (kind, count = 5, override = {}) => ({ questions: Array.from({ length: count }, (_, i) => ({
     token: 'ticket:' + i, prompt: '学', audio_glyph: null, options: ['a', 'i', 'u', 'e'],
-    ...(kind === 'vocabulary' ? { audio_reading: null } : {}), ...override,
+    ...(kind === 'vocabulary' ? { audio_reading: null, audio_key: null } : {}), ...override,
   })) })
   let root, model, requests
   async function cleanup() { if (root) await step(() => root.unmount()); root = null }
@@ -255,10 +256,10 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
           check(fixture.textContent.includes('Câu 1/' + count) && !fixture.querySelector('[role="alert"]'), 'Valid quiz did not render')
         }
       }
-      await mount({ kind: 'vocabulary', mode: 'WORD_READING', count: 10, query: 'mode=word-meaning&level=N5' })
+      await mount({ kind: 'vocabulary', mode: 'MEANING_WORD', count: 10, query: 'mode=word-meaning&level=N5' })
       fixture.querySelector('select[name="level"]').value = 'N4'
       await start()
-      check(JSON.stringify(requests[0].body) === JSON.stringify({ level: 'N4', mode: 'WORD_READING', count: 10 }), 'Legacy preset overrode current form')
+      check(JSON.stringify(requests[0].body) === JSON.stringify({ level: 'N4', mode: 'MEANING_WORD', count: 10 }), 'Legacy preset overrode current form')
       await reply(makeBatch('vocabulary', 10))
     }],
     ['QC02 Malformed start rejects before state updates and unlocks pending', async () => {
@@ -326,8 +327,8 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
         await step(() => button('Câu tiếp theo').click())
         await step(() => button('a').click()); await reply({ passed: true, correct_index: 0, xp_awarded: '10' })
         check(fixture.textContent.includes('Câu 2/5') && fixture.querySelector('[role="alert"]') &&
-          !fixture.querySelector('[role="status"]') && !button('a').disabled,
-        'Bad answer crashed the real page, displayed a grade, or locked answer controls')
+          !fixture.querySelector('[role="status"]') && button('a').disabled && !button('Thử lại câu trả lời').disabled,
+        'Bad answer crashed the real page, displayed a grade, or prevented retrying the original answer')
       }
     }],
     ['QC06 Full quiz aggregates only server grades/XP; no finish request', async () => {
@@ -353,7 +354,9 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
         else await reply(issue === 'schema' ? { questions: [null] } : issue === 'count' ? { questions: [] } :
           issue === 'display' ? makeBatch('kana', 5, { prompt: null, audio_glyph: null }) :
             { error_code: 'FIXTURE_ERROR', message: 'Lỗi fixture A04.', request_id: 'a04-fixture' }, typeof issue === 'number' ? issue : 200)
-        check(!button('Bắt đầu quiz').disabled && !fixture.textContent.includes('Kết quả'), 'Failure started/finished quiz or locked pending')
+        check(!fixture.textContent.includes('Kết quả'), 'Failure finished quiz')
+        if ([401, 403].includes(issue)) check(!fixture.querySelector('form'), 'Unauthorized quiz form remained active')
+        else check(!button('Bắt đầu quiz').disabled, 'Failure left pending locked')
         if (issue === 401) check(fixture.querySelector('a[href="/guest/account/login"]'), 'Missing login handling')
         else check(fixture.querySelector('[role="alert"]')?.textContent, 'Missing existing error alert')
       }
@@ -370,6 +373,36 @@ async function browserTests(React, createRoot, useKanaQuiz, KanaQuizPage) {
         await start(); await reply(makeBatch(kind, 5, override))
         check(fixture.textContent.includes('Câu 1/5') && !fixture.querySelector('[role="alert"]'), 'Projected audio question did not render')
       }
+    }],
+    ['QC09 Vocabulary listening uses R2 only; errors retry without fallback and navigation pauses audio', async () => {
+      await mount({ kind: 'vocabulary', mode: 'LISTEN_WORD' })
+      await start()
+      await reply(makeBatch('vocabulary', 5, { prompt: null, audio_glyph: '学校', audio_reading: 'がっこう',
+        audio_key: 'word-05b66-06821.mp3' }))
+      const audio = fixture.querySelector('audio')
+      check(audio?.src === 'https://media.example.test/word-05b66-06821.mp3', 'Quiz did not resolve the database key against its media base URL')
+      let pauses = 0
+      audio.pause = () => { pauses += 1 }
+      await step(() => audio.dispatchEvent(new Event('error')))
+      check(!fixture.querySelector('audio') && fixture.querySelector('[role="alert"]')?.textContent.includes('Không tải được'), 'Failed R2 silently fell back')
+      check(pauses > 0, 'Failed player did not stop')
+      await step(() => button('Thử lại âm thanh').click())
+      const retried = fixture.querySelector('audio')
+      check(retried?.src === audio.src, 'Retry changed the audio source')
+      retried.pause = () => { pauses += 1 }
+      await step(() => button('a').click())
+      await reply({ passed: true, correct_index: 0, xp_awarded: 0 })
+      const beforeNext = pauses
+      await step(() => button('Câu tiếp theo').click())
+      check(pauses > beforeNext && fixture.textContent.includes('Câu 2/5'), 'Next question did not stop the previous audio')
+      await mount({ kind: 'vocabulary', mode: 'LISTEN_WORD' })
+      await start()
+      await reply(makeBatch('vocabulary', 5, { prompt: null, audio_glyph: '学校', audio_key: null }))
+      check(!fixture.querySelector('audio') && fixture.textContent.includes('chưa có âm thanh'), 'Missing key used a bundled file or device voice')
+      await mount({ kind: 'kana', mode: 'LISTEN' })
+      await start()
+      await reply(makeBatch('kana', 5, { prompt: null, audio_glyph: 'あ' }))
+      check(fixture.querySelector('audio')?.src.includes('/src/features/practice/assets/audio/kana-'), 'Kana stopped using frontend MP3')
     }],
   ]
   let failures = 0

@@ -39,3 +39,20 @@ test('blocked quiz storage returns a failure without crashing', (t) => {
   assert.equal(writeQuizDraft('test', {}), false)
   assert.equal(writeQuizDraft('test', null), false)
 })
+
+test('BF-02: vocabulary draft preserves cloud audio keys and rejects legacy or invalid audio metadata', (t) => {
+  let stored
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => stored } })
+  t.after(() => { if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous); else delete globalThis.sessionStorage })
+  const draft = { mode: 'LISTEN_WORD', index: 0, answers: [null, null, null, null, null],
+    questions: Array.from({ length: 5 }, (_, i) => ({ token: 'ticket-' + i, prompt: null,
+      audio_glyph: '学校', audio_reading: 'がっこう', audio_key: i ? null : 'word-05b66-06821.mp3',
+      options: ['学校', '先生', '学生', '入口'] })) }
+  stored = JSON.stringify(draft)
+  assert.deepEqual(readQuizDraft('r2-test', 'vocabulary'), draft)
+  for (const value of [undefined, 42, {}, false]) {
+    stored = JSON.stringify({ ...draft, questions: draft.questions.map((q) => ({ ...q, audio_key: value })) })
+    assert.equal(readQuizDraft('r2-test', 'vocabulary'), null)
+  }
+})
