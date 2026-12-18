@@ -155,6 +155,13 @@
   padding-inline: var(--space-2);
 }
 
+.questionNumbers .answered { font-weight: 800; }
+.questionNumbers .answered:not([aria-current]) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

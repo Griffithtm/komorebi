@@ -526,7 +526,7 @@ function QuestionForm({ question, initial, groups, topics, busy, save }) {
     </Select>
     <TextField name="prompt" label="Nội dung câu hỏi" lang="ja" defaultValue={values?.prompt} required />
     <TextField name="audio_key" label="Khóa audio" defaultValue={values?.audio_key ?? ''} maxLength={300} />
-    <TextField name="image_key" label="Khóa hình ảnh" defaultValue={values?.image_key ?? ''} maxLength={300} />
+    <input type="hidden" name="image_key" value={values?.image_key ?? ''} />
     <TextField name="explanation" label="Giải thích" defaultValue={values?.explanation ?? ''} />
     <SourceSelect value={source} onChange={(event) => setSource(event.target.value)} />
     {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={values?.source_note ?? ''} required maxLength={300} />}
@@ -573,7 +573,7 @@ function QuestionGroupForm({ group, initial, busy, save }) {
     </div>
     <TextField name="passage" label="Đoạn văn dùng chung" lang="ja" defaultValue={values?.passage ?? ''} />
     <TextField name="audio_key" label="Khóa audio dùng chung" defaultValue={values?.audio_key ?? ''} maxLength={300} />
-    <TextField name="image_key" label="Khóa hình ảnh dùng chung" defaultValue={values?.image_key ?? ''} maxLength={300} />
+    <input type="hidden" name="image_key" value={values?.image_key ?? ''} />
     <SourceSelect value={source} onChange={(event) => setSource(event.target.value)} />
     {source === 'REFERENCE' && <TextField name="source_note" label="Ghi chú nguồn" defaultValue={values?.source_note ?? ''} required maxLength={300} />}
     <Button type="submit" disabled={busy}>{group ? 'Lưu nhóm' : 'Tạo nhóm'}</Button>
