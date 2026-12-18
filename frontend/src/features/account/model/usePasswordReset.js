@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { confirmPasswordReset, requestPasswordReset } from '../api/accountApi.js'
+import { useOtpCooldown } from './otpCooldown.js'
 
 export function usePasswordReset() {
   const [email, setEmail] = useState('')
@@ -8,6 +9,7 @@ export function usePasswordReset() {
   const [pending, setPending] = useState(false)
   const [complete, setComplete] = useState(false)
   const inFlight = useRef(false)
+  const cooldown = useOtpCooldown('reset', email)
 
   async function run(action) {
     if (inFlight.current) return
@@ -27,11 +29,12 @@ export function usePasswordReset() {
 
   function send(event) {
     event.preventDefault()
-    const address = new FormData(event.currentTarget).get('email')
+    const address = String(new FormData(event.currentTarget).get('email') ?? '').trim()
     return run(async () => {
       const result = await requestPasswordReset(address)
       setEmail(address)
       setMessage(result.message)
+      cooldown.trigger(60, address)
     })
   }
 
@@ -44,5 +47,5 @@ export function usePasswordReset() {
     })
   }
 
-  return { email, message, error, pending, complete, send, confirm }
+  return { email, message, error, pending, complete, cooldown: cooldown.remaining, send, confirm }
 }

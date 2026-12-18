@@ -422,10 +422,12 @@ public sealed class AccountController(
     {
         UserId = account.UserId.ToString(CultureInfo.InvariantCulture), account.Email, account.Role,
         IsTeacher = account.Role == "TEACHER", HasPassword = account.PasswordHash is not null,
+        HasGoogle = account.GoogleSub is not null,
         AvatarUrl = account.AvatarKey is null ? null : $"/avatars/{account.AvatarKey}",
         account.EmailVerified, account.MustChangePassword, account.Settings.FullName, account.Settings.CurrentLevel,
         account.Settings.DailyGoal, account.Settings.ShowFurigana, account.Settings.ShowHanViet,
         account.Settings.WritingGrid, account.Settings.ShowStrokeHint, account.Settings.SoundEnabled,
+        account.LastLoginAt, account.CreatedAt,
     };
 
     private static ApiFailureException Invalid(string message) => new(400, "INVALID_ACCOUNT_INPUT", message);

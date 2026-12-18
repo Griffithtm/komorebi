@@ -52,6 +52,8 @@ frontend/                         Khung React + Vite và trang mẫu UI
 
 ## Quyết định
 
+- 18/12/2026 · BF-02: kana giữ MP3 frontend; Phát âm từ vựng và Quiz LISTEN_WORD chỉ dùng audio_key từ API kết hợp VITE_PUBLIC_MEDIA_BASE_URL, không fallback sang MP3 từ vựng local/giọng thiết bị. API quiz BF-02 thêm audio_key nullable từ study_item. Không đổi schema, Content Manager hoặc cơ chế chấm/XP. Danh sách upload đối chiếu Neon: docs/reviews/bf02-r2-upload-manifest-2026-12-18.csv.
+
 - BF-04 nhập Excel tại trình duyệt bằng mẫu `.xlsx`; chỉ điền form, người dùng tự lưu qua API hiện có. Nhóm cần lưu trước khi dùng mã nhóm cho câu hỏi.
 
 - 16/12/2026 · BF-02 và BF-05 dùng kết quả chấm Nhớ viết trên máy chủ để tự nộp bộ chữ theo BR-31. Bộ chữ và bộ ngữ pháp dùng chung bước xét trạng thái bài giao đang mở. Các script dựng database thủ công nằm ở tools/local-db, tách khỏi bộ migration PostgreSQL gốc.

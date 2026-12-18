@@ -51,7 +51,9 @@ export function PasswordResetPage({ href }) {
       {verification && !model.complete ? (
         <form className={styles.controls} onSubmit={(event) => { setResendCount((n) => n + 1); model.send(event) }}>
           <input type="hidden" name="email" value={model.email} />
-          <Button variant="text" type="submit" disabled={model.pending}>Gửi mã mới</Button>
+          <Button variant="text" type="submit" disabled={model.pending || model.cooldown > 0}>
+            {model.cooldown > 0 ? `Gửi lại mã sau ${model.cooldown}s` : 'Gửi mã mới'}
+          </Button>
           <a href={href('account', 'recover', 'guest')}>Dùng email khác</a>
         </form>
       ) : (

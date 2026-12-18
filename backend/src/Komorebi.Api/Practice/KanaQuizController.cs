@@ -155,16 +155,17 @@ public sealed class KanaQuizController(IServiceProvider services, IDataProtectio
         var choices = distractors.OfType<string>().Where(choice => !compare.Equals(choice, correct))
             .Distinct(compare).Take(3).ToArray();
         return choices.Length == 3 ? Question(learner, item.Id, correct, choices, prompt,
-            sound is null ? null : item.Glyph, "VOCABULARY", sound) : null;
+            sound is null ? null : item.Glyph, "VOCABULARY", sound,
+            mode == "LISTEN_WORD" ? item.AudioKey : null) : null;
     }
 
     private object Question(long learner, long itemId, string correct, IEnumerable<string> distractors,
-        string? prompt, string? sound, string scope, string? audioReading = null)
+        string? prompt, string? sound, string scope, string? audioReading = null, string? audioKey = null)
     {
         var options = distractors.Append(correct).ToArray();
         Random.Shared.Shuffle(options);
         var ticket = new QuizTicket(learner, itemId, Guid.NewGuid(), Array.IndexOf(options, correct), scope);
-        return new
+        var question = new
         {
             Token = _tickets.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(20)),
             Prompt = prompt,
@@ -172,6 +173,11 @@ public sealed class KanaQuizController(IServiceProvider services, IDataProtectio
             AudioReading = audioReading,
             Options = options,
         };
+        return scope == "VOCABULARY" ? (object)new
+        {
+            question.Token, question.Prompt, question.AudioGlyph, question.AudioReading,
+            AudioKey = audioKey, question.Options,
+        } : question;
     }
 
     private static ApiFailureException InvalidQuestion() =>

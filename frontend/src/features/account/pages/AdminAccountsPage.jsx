@@ -1,19 +1,10 @@
-import { useRef } from 'react'
 import { AsyncState, Badge, Button, ButtonLink, Dialog, Select, Table, TextField } from '../../../shared/ui/index.js'
 import { formatVietnamDateTime } from '../../../shared/lib/formatDate.js'
-import { downloadCsv } from '../model/csvExport.js'
+import { buildAdminDeepLink } from '../model/useAdminDashboard.js'
 import {
-  accountStatusLabels, accountTypeLabels, isTemporarilyLocked, useAdminAccounts,
+  accountStatusLabels, accountTypeLabels, getDeletionCountdown, isTemporarilyLocked, useAdminAccounts,
 } from '../model/useAdminAccounts.js'
 import styles from './AccountFlow.module.css'
-
-const accountColumns = [
-  { key: 'name', label: 'Họ tên' },
-  { key: 'email', label: 'Email' },
-  { key: 'role', label: 'Vai trò' },
-  { key: 'status', label: 'Trạng thái' },
-  { key: 'actions', label: 'Thao tác' },
-]
 
 const auditColumns = [
   { key: 'created_at', label: 'Thời gian' },
@@ -28,10 +19,15 @@ const actionCopy = {
   unlock: { title: 'Mở khóa tạm thời', submit: 'Mở khóa tài khoản', variant: 'primary' },
 }
 
+const bulkCopy = {
+  deactivate: { title: 'Vô hiệu hóa hàng loạt', submit: 'Vô hiệu hóa đã chọn', variant: 'danger' },
+  reactivate: { title: 'Kích hoạt lại hàng loạt', submit: 'Kích hoạt đã chọn', variant: 'primary' },
+  unlock: { title: 'Mở khóa tạm hàng loạt', submit: 'Mở khóa đã chọn', variant: 'primary' },
+}
+
 export function AdminAccountsPage({ href }) {
   const model = useAdminAccounts()
-  const csvInputRef = useRef(null)
-  const hasFilters = Boolean(model.query || model.accountType || model.status || model.lockedOnly)
+  const hasFilters = Boolean(model.query || model.accountType || (model.tab === 'all' && (model.status || model.lockedOnly)))
 
   if (model.failure?.status === 401 || model.failure?.status === 403) {
     return (
@@ -42,56 +38,77 @@ export function AdminAccountsPage({ href }) {
     )
   }
 
+  const tabs = [
+    ['all', 'Tất cả'],
+    ['locked', `Tạm khóa 15p (${model.tabCounts.locked})`],
+    ['inactive', `Bị khóa INACTIVE (${model.tabCounts.inactive})`],
+    ['first-login', `Chưa đổi MK (${model.tabCounts.firstLogin})`],
+    ['pending-deletion', `Chờ xóa 30 ngày (${model.tabCounts.pendingDeletion})`],
+  ]
+
   const items = model.listState?.items ?? []
   const selectedAccount = model.detail?.account
   const dialogMeta = model.actionDialog ? actionCopy[model.actionDialog.kind] : null
+  const bulkMeta = model.bulkDialog ? bulkCopy[model.bulkDialog.kind] : null
+  const allOnPageSelected = items.length > 0 && items.every((u) => model.selectedIds.has(u.user_id))
 
-  function exportAccountsCsv() {
-    downloadCsv(
-      'komorebi-accounts.csv',
-      ['ID', 'Họ và tên', 'Email', 'Vai trò', 'Trạng thái', 'Xác minh email', 'Đổi MK lần đầu', 'Khóa tạm đến', 'Ngày tạo'],
-      items.map((u) => [
-        u.user_id, u.full_name ?? '', u.email ?? '', u.account_type, u.status,
-        u.email_verified ? 'Đã xác minh' : 'Chưa xác minh',
-        u.must_change_password ? 'Bắt buộc' : 'Không',
-        u.locked_until ?? '', u.created_at ?? '',
-      ]),
-    )
-  }
+  const accountColumns = [
+    { key: 'select', label: 'Chọn' },
+    { key: 'name', label: 'Họ tên' },
+    { key: 'email', label: 'Email' },
+    { key: 'role', label: 'Vai trò' },
+    ...(model.tab === 'locked' ? [{ key: 'locked_info', label: 'Khóa tạm (lần sai · đến)' }] : []),
+    ...(model.tab === 'pending-deletion' ? [{ key: 'deletion_info', label: 'Hạn xóa 30 ngày' }] : []),
+    { key: 'status', label: 'Trạng thái' },
+    { key: 'actions', label: 'Thao tác' },
+  ]
 
   return (
     <div className={styles.flow}>
       {model.notice && <p role="status" className={styles.success}>{model.notice}</p>}
 
+      {model.bulkReport && model.bulkReport.failures.length > 0 && (
+        <div role="alert" className={styles.error}>
+          <div className={styles.toolbar}>
+            <strong>Một số tài khoản không thực hiện được ({model.bulkReport.failures.length}/{model.bulkReport.total}):</strong>
+            <Button type="button" variant="text" onClick={model.dismissBulkReport}>Đóng</Button>
+          </div>
+          <ul>
+            {model.bulkReport.failures.map((f, idx) => (
+              <li key={idx}>{f.label}: {f.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <nav className={styles.tabs} aria-label="Nhóm quản lý tài khoản và bảo mật">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" className={styles.tab}
+            aria-current={model.tab === id ? 'page' : undefined}
+            onClick={() => model.setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
       <section className={styles.panel} aria-label="Danh sách tài khoản">
         <div className={styles.toolbar}>
           <div>
             <h2>Danh sách tài khoản ({model.listState?.total ?? 0})</h2>
-            <p className={styles.meta}>Bấm vào họ tên để xem chi tiết tài khoản, trạng thái đơn giáo viên và lịch sử thao tác.</p>
+            <p className={styles.meta}>Bấm họ tên để xem chi tiết; đánh dấu nhiều dòng để thao tác hàng loạt.</p>
           </div>
           <div className={styles.controls}>
-            <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={model.importCsv} />
-            <Button type="button" variant="secondary" onClick={exportAccountsCsv} disabled={!items.length}>Xuất CSV</Button>
-            <Button type="button" variant="secondary" onClick={model.downloadCsvTemplate}>Tải file mẫu (.csv)</Button>
-            <Button type="button" disabled={model.importPending}
-              onClick={() => csvInputRef.current?.click()}>
-              {model.importPending ? 'Đang nhập CSV…' : 'Nhập Biên tập viên (.csv)'}
+            {model.tab === 'locked' && items.length > 0 && (
+              <Button type="button" variant="secondary" onClick={model.unlockAllLocked} disabled={model.bulkPending}>
+                Mở khóa tất cả ({model.tabCounts.locked})
+              </Button>
+            )}
+            <Button type="button" variant="secondary" onClick={model.exportAllCsv}
+              disabled={model.exportingCsv || !(model.listState?.total > 0)}>
+              {model.exportingCsv ? 'Đang xuất CSV…' : 'Xuất CSV (toàn bộ lọc)'}
             </Button>
           </div>
         </div>
-
-        {model.importError && (
-          <div role="alert" className={styles.error}>
-            <p>{model.importError}</p>
-            {model.importErrors.length > 0 && (
-              <ul>
-                {model.importErrors.map((err, idx) => (
-                  <li key={idx}>Dòng {err.row} ({err.field}): {err.message}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
 
         <div className={styles.filterGrid}>
           <TextField label="Tìm theo tên hoặc email" value={model.query}
@@ -103,58 +120,87 @@ export function AdminAccountsPage({ href }) {
               <option key={code} value={code}>{label}</option>
             ))}
           </Select>
-          <Select label="Trạng thái" value={model.status}
-            onChange={(event) => model.setStatus(event.currentTarget.value)}>
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(accountStatusLabels).map(([code, label]) => (
-              <option key={code} value={code}>{label}</option>
-            ))}
-          </Select>
-          <label className={styles.option}>
-            <input type="checkbox" checked={model.lockedOnly}
-              onChange={(event) => model.setLockedOnly(event.currentTarget.checked)} />
-            Chỉ tài khoản đang khóa tạm
-          </label>
+          {model.tab === 'all' && (
+            <>
+              <Select label="Trạng thái" value={model.status}
+                onChange={(event) => model.setStatus(event.currentTarget.value)}>
+                <option value="">Tất cả trạng thái</option>
+                {Object.entries(accountStatusLabels).map(([code, label]) => (
+                  <option key={code} value={code}>{label}</option>
+                ))}
+              </Select>
+              <label className={styles.option}>
+                <input type="checkbox" checked={model.lockedOnly}
+                  onChange={(event) => model.setLockedOnly(event.currentTarget.checked)} />
+                Chỉ tài khoản tạm khóa 15p
+              </label>
+            </>
+          )}
         </div>
 
-        {hasFilters && (
+        <div className={styles.toolbar}>
           <div className={styles.controls}>
-            <Button type="button" variant="text" onClick={model.clearFilters}>Xóa bộ lọc</Button>
+            {hasFilters && <Button type="button" variant="text" onClick={model.clearFilters}>Xóa bộ lọc</Button>}
+            {items.length > 0 && (
+              <Button type="button" variant="text" onClick={() => model.toggleSelectAll(items)}>
+                {allOnPageSelected ? 'Bỏ chọn trang này' : 'Chọn cả trang này'}
+              </Button>
+            )}
           </div>
-        )}
+          {model.selectedIds.size > 0 && (
+            <div className={styles.bulkBar}>
+              <Badge>Đã chọn: {model.selectedIds.size}</Badge>
+              <Button type="button" variant="secondary" onClick={() => model.openBulkAction('unlock')}>Mở khóa hàng loạt</Button>
+              <Button type="button" variant="secondary" onClick={() => model.openBulkAction('reactivate')}>Kích hoạt hàng loạt</Button>
+              <Button type="button" variant="danger" onClick={() => model.openBulkAction('deactivate')}>Vô hiệu hóa hàng loạt</Button>
+              <Button type="button" variant="text" onClick={model.clearSelection}>Bỏ chọn</Button>
+            </div>
+          )}
+        </div>
 
         {model.failure && <AsyncState state="error" description={model.failure.message}
           action={<Button variant="secondary" onClick={model.refresh}>Thử lại</Button>} />}
         {!model.failure && !model.listState && <AsyncState state="loading" />}
         {!model.failure && model.listState && items.length === 0 && (
-          <AsyncState state="empty" title="Không có tài khoản khớp bộ lọc."
+          <AsyncState state="empty" title="Không có tài khoản nào trong mục này."
             action={hasFilters ? <Button variant="secondary" onClick={model.clearFilters}>Xóa bộ lọc</Button> : undefined} />
         )}
         {!model.failure && items.length > 0 && (
           <>
-            <Table caption="Danh sách tài khoản hệ thống" columns={accountColumns} rows={items.map((user) => ({
-              id: user.user_id,
-              name: <Button type="button" variant="text" onClick={() => model.setSelectedId(user.user_id)}>{user.full_name}</Button>,
-              email: user.email ?? '—',
-              role: accountTypeLabels[user.account_type] ?? user.account_type,
-              status: <div className={styles.controls}>
-                <Badge tone={user.status === 'ACTIVE' ? 'success' : user.status === 'INACTIVE' ? 'danger' : 'warning'}>
-                  {accountStatusLabels[user.status] ?? user.status}
-                </Badge>
-                {isTemporarilyLocked(user) && <Badge tone="warning">Khóa tạm</Badge>}
-              </div>,
-              actions: <div className={styles.controls}>
-                {user.status === 'ACTIVE' && (
-                  <Button type="button" variant="secondary" onClick={() => model.openAction('deactivate', user)}>Vô hiệu hóa</Button>
-                )}
-                {user.status === 'INACTIVE' && (
-                  <Button type="button" variant="secondary" onClick={() => model.openAction('reactivate', user)}>Kích hoạt</Button>
-                )}
-                {isTemporarilyLocked(user) && (
-                  <Button type="button" variant="secondary" onClick={() => model.openAction('unlock', user)}>Mở khóa tạm</Button>
-                )}
-              </div>,
-            }))} />
+            <Table caption="Danh sách tài khoản hệ thống" columns={accountColumns} rows={items.map((user) => {
+              const countdown = getDeletionCountdown(user.deletion_requested_at)
+              return {
+                id: user.user_id,
+                select: <input type="checkbox" className={styles.rowCheckbox} aria-label={`Chọn ${user.full_name || user.email}`}
+                  checked={model.selectedIds.has(user.user_id)}
+                  onChange={() => model.toggleSelect(user.user_id)} />,
+                name: <Button type="button" variant="text" onClick={() => model.setSelectedId(user.user_id)}>{user.full_name}</Button>,
+                email: user.email ?? '—',
+                role: accountTypeLabels[user.account_type] ?? user.account_type,
+                locked_info: `${user.failed_login_count} lần · ${formatVietnamDateTime(user.locked_until)}`,
+                deletion_info: <Badge tone={countdown.urgent ? 'danger' : 'warning'}>
+                  {countdown.urgent ? `Sắp xóa · ${countdown.label}` : countdown.label}
+                </Badge>,
+                status: <div className={styles.controls}>
+                  <Badge tone={user.status === 'ACTIVE' ? 'success' : user.status === 'INACTIVE' ? 'danger' : 'warning'}>
+                    {user.status === 'INACTIVE' ? 'Bị khóa (INACTIVE)' : accountStatusLabels[user.status] ?? user.status}
+                  </Badge>
+                  {isTemporarilyLocked(user) && <Badge tone="warning">Tạm khóa 15p</Badge>}
+                  {user.must_change_password && <Badge tone="neutral">Chưa đổi MK</Badge>}
+                </div>,
+                actions: <div className={styles.controls}>
+                  {user.status === 'ACTIVE' && (
+                    <Button type="button" variant="secondary" onClick={() => model.openAction('deactivate', user)}>Vô hiệu hóa</Button>
+                  )}
+                  {user.status === 'INACTIVE' && (
+                    <Button type="button" variant="secondary" onClick={() => model.openAction('reactivate', user)}>Kích hoạt</Button>
+                  )}
+                  {isTemporarilyLocked(user) && (
+                    <Button type="button" variant="secondary" onClick={() => model.openAction('unlock', user)}>Mở khóa tạm</Button>
+                  )}
+                </div>,
+              }
+            })} />
 
             <div className={styles.pagination}>
               <span className={styles.meta}>Trang {model.page} / {model.totalPages}</span>
@@ -173,7 +219,15 @@ export function AdminAccountsPage({ href }) {
         <section className={styles.panel} aria-label="Chi tiết tài khoản">
           <div className={styles.toolbar}>
             <h2>Chi tiết tài khoản</h2>
-            <Button type="button" variant="text" onClick={() => model.setSelectedId('')}>Đóng chi tiết</Button>
+            <div className={styles.controls}>
+              {selectedAccount && (
+                <ButtonLink variant="secondary"
+                  href={buildAdminDeepLink(href, 'audit', { target_user_id: selectedAccount.user_id })}>
+                  Xem toàn bộ nhật ký tài khoản này
+                </ButtonLink>
+              )}
+              <Button type="button" variant="text" onClick={() => model.setSelectedId('')}>Đóng chi tiết</Button>
+            </div>
           </div>
           {model.detailLoading && <AsyncState state="loading" title="Đang tải chi tiết tài khoản…" />}
           {model.detailError && <AsyncState state="error" description={model.detailError.message} />}
@@ -233,6 +287,21 @@ export function AdminAccountsPage({ href }) {
             <Button type="button" variant="secondary" onClick={model.closeAction} disabled={model.mutationPending}>Hủy</Button>
             <Button type="submit" variant={dialogMeta?.variant ?? 'primary'} disabled={model.mutationPending}>
               {dialogMeta?.submit ?? 'Thực hiện'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog open={Boolean(model.bulkDialog)} onClose={model.closeBulkAction}
+        title={bulkMeta?.title ?? ''}
+        description={`Áp dụng cho ${model.selectedIds.size} tài khoản đã chọn (bảo toàn BR-09 chặn khóa Admin cuối).`}>
+        <form className={styles.form} onSubmit={model.submitBulkAction}>
+          <TextField name="reason" label="Lý do chung cho cả nhóm" maxLength={1000}
+            required={model.bulkDialog?.kind === 'deactivate'} />
+          <div className={styles.controls}>
+            <Button type="button" variant="secondary" onClick={model.closeBulkAction} disabled={model.bulkPending}>Hủy</Button>
+            <Button type="submit" variant={bulkMeta?.variant ?? 'primary'} disabled={model.bulkPending}>
+              {bulkMeta?.submit ?? 'Thực hiện'}
             </Button>
           </div>
         </form>

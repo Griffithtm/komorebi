@@ -9,11 +9,14 @@ public sealed class PostgresPasswordResetStore(NpgsqlDataSource dataSource) : IP
 {
     public async Task<string?> IssueCodeAsync(string email, string hash, CancellationToken ct)
     {
+        // Chặn gửi lại OTP trong 60 giây đầu (TTL 10 phút -> còn > 9 phút), vẫn trả 202 để giữ BR-05
         await using var db = await dataSource.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             UPDATE public.user_account
             SET reset_otp_hash=@hash, reset_otp_expires_at=now()+interval '10 minutes', reset_otp_failed_count=0
-            WHERE lower(email)=lower(@email) AND status='ACTIVE' RETURNING email
+            WHERE lower(email)=lower(@email) AND status='ACTIVE'
+              AND (reset_otp_expires_at IS NULL OR reset_otp_expires_at <= now() + interval '9 minutes')
+            RETURNING email
             """, db);
         cmd.Parameters.AddWithValue("email", email);
         cmd.Parameters.AddWithValue("hash", hash);

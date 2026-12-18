@@ -3,7 +3,7 @@
 **Dự án:** Komorebi — JLPT N5–N4 (SWP391-G6) · **Thiết kế CSDL:** Lê Thành Tuyên · **Cập nhật:** 09/12/2026
 **Người làm:** bạn phụ trách deploy · **Thời gian:** khoảng 45–60 phút
 
-Đọc thêm khi cần: `specs/001-database/data-model.md` (thiết kế 25 bảng), `specs/001-database/erd/erd-overview.png`.
+Đọc thêm khi cần: `specs/001-database/data-model.md` (thiết kế 26 bảng), `specs/001-database/erd/erd-overview.png`.
 
 ---
 
@@ -13,11 +13,12 @@
 |---|---|
 | `db/migration/V001__init.sql` | Tạo 25 bảng, 7 view |
 | `db/migration/V002__seed_kana.sql` | Nạp 208 dòng kana |
+| `db/migration/V003__question_topics.sql` | Chủ đề câu hỏi theo cấp, 26 bảng sau nâng cấp |
 | `db/roles.sql` | Tạo tài khoản ứng dụng `jlpt_app` quyền hẹp |
 | `db/test_schema.sql` | Chỉ cho CI và máy cá nhân. **Không chạy trên Azure** |
 | `.github/workflows/db.yml` | CI tự chạy migration + test ở mỗi PR |
 
-Không sửa `V001`, `V002` sau khi đã chạy trên Azure. Thay đổi sau này là file mới `V003__<mô tả>.sql`.
+Giữ nguyên các migration đã chạy. CSDL đang ở V002 chỉ chạy V003 một lần. Nếu đã chạy thủ công đến V003, đặt baseline Flyway ở V003 khi khởi tạo lịch sử lần đầu.
 
 ---
 
@@ -56,6 +57,7 @@ CREATE DATABASE jlpt;
 BEGIN;
 \i db/migration/V001__init.sql
 \i db/migration/V002__seed_kana.sql
+\i db/migration/V003__question_topics.sql
 \i db/roles.sql
 COMMIT;
 \password jlpt_app
@@ -100,12 +102,12 @@ Giữ nguyên các nguyên tắc:
 
 - Hai tài khoản: ứng dụng chạy bằng `jlpt_app`; công cụ chạy migration mới (Flyway CLI) dùng tài khoản admin.
 - Mật khẩu và chuỗi kết nối đặt bằng **biến môi trường** hoặc `dotnet user-secrets`, không ghi vào `appsettings.json`, không commit.
-- V001, V002 đã chạy tay ở bước 2, nên công cụ migration phải coi tới V002 là đã có (baseline), chỉ chạy V003 trở đi.
+- Khi cài mới theo bước 2, baseline ở V003. Với hệ thống đã dùng Flyway, giữ lịch sử hiện tại và chạy migrate.
 - EF Core chỉ ánh xạ bảng, không tạo hay sửa bảng.
 
 ## 5. CI
 
-Chép `db.yml` vào `.github/workflows/db.yml` rồi push. CI dựng PostgreSQL tạm, chạy migration → `roles.sql` → `test_schema.sql` (107 ca). CI không cần mật khẩu, không chạm server Azure.
+Chép `db.yml` vào `.github/workflows/db.yml` rồi push. CI dựng PostgreSQL tạm, chạy migration → `roles.sql` → `test_schema.sql` (116 ca). CI không cần mật khẩu, không chạm server Azure.
 
 ---
 
@@ -136,7 +138,7 @@ Cột `study_item.stroke_svg_key` ghi tên file nét, ví dụ `kanjivg/03042.sv
 | Kết nối bị treo rồi timeout | IP chưa có trong firewall (bước 1.2, Networking) |
 | `no pg_hba.conf entry … no encryption` | Thiếu `sslmode=require` |
 | `password authentication failed` | Sai tên tài khoản admin hoặc mật khẩu |
-| Công cụ migration báo CSDL đã có bảng nhưng chưa có lịch sử migration | Chưa đặt baseline ở V002 (mục 4) |
+| Công cụ migration báo CSDL đã có bảng nhưng chưa có lịch sử migration | Chưa đặt baseline đúng phiên bản đã chạy (mục 4) |
 | Test so model EF Core với CSDL báo thiếu cột | Model C# lệch bảng: sửa model theo `V001`, không sửa CSDL |
 
 ---

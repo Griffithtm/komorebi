@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Komorebi - BF-01 Minimal Resource-Oriented REST API
-  version: 3.0.0
+  version: 3.1.0
   description: >
     Thiết kế tối giản kịch trần theo sách Google AIP (AIP-121, 131–135, 157, 158, 160, 164, 193) và OWASP API Top 10:
-    chỉ 12 URL paths · 18 HTTP operations thuần GET / POST / PATCH / DELETE (0 custom verb),
-    bao phủ trọn 60 DB transactions (T01–T60).
+    13 URL paths · 20 HTTP operations chuẩn GET / POST / PATCH / DELETE (giữ các alias tương thích cũ khi cần),
+    bao phủ trọn 60 DB transactions (T01–T60) kèm nhập hàng loạt CSV Staging & cooldown OTP 60 giây.
 servers:
   - url: /
 paths:
@@ -42,7 +42,7 @@ paths:
         '429': { $ref: '#/components/responses/Error' }
     patch:
       operationId: verifyAccountEmail
-      summary: Xác minh email bằng mã OTP 6 số (truyền email + otp) hoặc gửi lại mã OTP mới (email + resend=true).
+      summary: Xác minh email bằng mã OTP 6 số (truyền email + otp) hoặc gửi lại mã OTP mới với cooldown 60 giây (email + resend=true).
       parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
       requestBody:
         required: true
@@ -113,7 +113,7 @@ paths:
   /api/v1/auth/password-reset:
     post:
       operationId: createPasswordReset
-      summary: Yêu cầu cấp mới hoặc gửi lại OTP 6 số qua email; không lộ tài khoản (T11, T12).
+      summary: Yêu cầu cấp mới hoặc gửi lại OTP 6 số qua email (cooldown 60 giây không gửi trùng SMTP); không lộ tài khoản (T11, T12).
       parameters: [{ $ref: '#/components/parameters/RequestMarker' }]
       requestBody:
         required: true
@@ -345,6 +345,38 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /api/v1/admin/accounts/import:
+    post:
+      operationId: importContentManagers
+      summary: Kiểm tra trước (?dry_run=true) hoặc nhập hàng loạt tài khoản CONTENT_MANAGER từ tệp CSV (tối đa 100 dòng, ≤ 1 MB), bỏ qua email trùng.
+      security: [{ Session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestMarker'
+        - { name: dry_run, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Kết quả kiểm tra dry-run hoặc đợt nhập không phát sinh tài khoản mới (trùng toàn bộ).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CsvImportResponse' }
+        '201':
+          description: Đã tạo hàng loạt CONTENT_MANAGER mới (bỏ qua email trùng) và ghi audit_log CREATE_ACCOUNT.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CsvImportResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
   /api/v1/admin/accounts/{id}:
     patch:
       operationId: updateAdminAccount
@@ -474,6 +506,27 @@ components:
               - $ref: '#/components/schemas/Error'
               - type: object
                 properties: { deletion_requested_at: { type: string, format: date-time } }
+    CsvImportRow:
+      type: object
+      required: [row, full_name, email, status]
+      properties:
+        row: { type: integer, minimum: 2 }
+        full_name: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [VALID, SKIPPED, ERROR] }
+        error: { type: string, nullable: true }
+    CsvImportResponse:
+      type: object
+      properties:
+        total_rows: { type: integer, minimum: 0 }
+        valid_count: { type: integer, minimum: 0 }
+        created_count: { type: integer, minimum: 0 }
+        skipped_count: { type: integer, minimum: 0 }
+        error_count: { type: integer, minimum: 0 }
+        can_import: { type: boolean }
+        skipped_emails: { type: array, items: { type: string } }
+        rows: { type: array, items: { $ref: '#/components/schemas/CsvImportRow' } }
+        items: { type: array, items: { $ref: '#/components/schemas/AdminAccount' } }
     Error:
       description: Lỗi chuẩn ARCH-01 & AIP-193.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -512,6 +565,7 @@ components:
         role: { type: string, enum: [LEARNER, TEACHER, CONTENT_MANAGER, ADMIN] }
         is_teacher: { type: boolean }
         has_password: { type: boolean }
+        has_google: { type: boolean }
         avatar_url: { type: string, nullable: true }
         email_verified: { type: boolean }
         must_change_password: { type: boolean }
@@ -522,6 +576,8 @@ components:
         writing_grid: { type: string, enum: [CROSS, PLAIN] }
         show_stroke_hint: { type: boolean }
         sound_enabled: { type: boolean }
+        last_login_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time, nullable: true }
     AccountFullExport:
       type: object
       required: [exported_at, account, mastery, practice_attempts, exam_attempts, submissions]
@@ -635,6 +691,27 @@ components:
         total: { type: integer, minimum: 0 }
         page: { type: integer, minimum: 1 }
         page_size: { type: integer, minimum: 1, maximum: 50 }
+    CsvImportRow:
+      type: object
+      required: [row, full_name, email, status]
+      properties:
+        row: { type: integer, minimum: 2 }
+        full_name: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [VALID, SKIPPED, ERROR] }
+        error: { type: string, nullable: true }
+    CsvImportResponse:
+      type: object
+      properties:
+        total_rows: { type: integer, minimum: 0 }
+        valid_count: { type: integer, minimum: 0 }
+        created_count: { type: integer, minimum: 0 }
+        skipped_count: { type: integer, minimum: 0 }
+        error_count: { type: integer, minimum: 0 }
+        can_import: { type: boolean }
+        skipped_emails: { type: array, items: { type: string } }
+        rows: { type: array, items: { $ref: '#/components/schemas/CsvImportRow' } }
+        items: { type: array, items: { $ref: '#/components/schemas/AdminAccount' } }
     Error:
       type: object
       required: [error_code, message, request_id]

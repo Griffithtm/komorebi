@@ -123,6 +123,24 @@ public class PracticeQuizTests
             Assert.Null(ReviewPosition.Decode(cursor, 7));
     }
 
+    [Theory]
+    [InlineData("LISTEN_WORD", "20", "word-20.mp3")]
+    [InlineData("LISTEN_WORD", "21", null)]
+    [InlineData("WORD_READING", "20", null)]
+    [InlineData("WORD_MEANING", "20", null)]
+    [InlineData("MEANING_WORD", "20", null)]
+    [InlineData("KANJI_MEANING", "20", null)]
+    public async Task VocabularyAudioUsesTheQuestionItemKeyOnlyForListening(string mode, string target, string? expected)
+    {
+        var question = Body(await Controller().StartVocabulary(new("N5", mode, 5, target), default))
+            .GetProperty("questions")[0];
+        Assert.Equal(long.Parse(target), Ticket(question).GetProperty("Item").GetInt64());
+        Assert.Equal(expected, question.GetProperty("audio_key").GetString());
+        var kana = Body(await Controller().Start(new("HIRAGANA", "LISTEN", 5), default)).GetProperty("questions")[0];
+        Assert.False(kana.TryGetProperty("audio_key", out _));
+        Assert.Equal(0, store.Records);
+    }
+
     private sealed class QuizStore : IKanaQuizStore
     {
         public bool Small;
@@ -134,7 +152,8 @@ public class PracticeQuizTests
                 .Select(i => new KanaQuizItem(i, "字" + i, "romaji" + i, "BASIC", i < 3 ? "confusable" : null)).ToArray());
         public Task<IReadOnlyList<VocabularyQuizItem>> GetVocabularyAsync(long learner, string kind, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<VocabularyQuizItem>>(Enumerable.Range(1, 25)
-                .Select(i => new VocabularyQuizItem(i, "字" + i, "N5", "reading" + i, ["meaning" + i, "alternate-meaning"]))
+                .Select(i => new VocabularyQuizItem(i, "字" + i, "N5", "reading" + i, ["meaning" + i, "alternate-meaning"],
+                    i == 21 ? null : $"word-{i}.mp3"))
                 .Append(new VocabularyQuizItem(100, "字20", "N4", "alternate-reading", ["meaning20"]))
                 .Append(new VocabularyQuizItem(101, "他", "N5", "alternate-reading", ["alternate-meaning"]))
                 .ToArray());

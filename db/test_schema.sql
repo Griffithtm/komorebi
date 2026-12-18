@@ -243,6 +243,30 @@ BEGIN
     FROM unnest(ARRAY['VOCABULARY', 'GRAMMAR_READING', 'LISTENING']) s, generate_series(1, 5) n;
     PERFORM t.make_question('N4', 'VOCABULARY', 'q-n4');
 END $$;
+-- BF-04, BR-22 mở rộng và BR-27 (V003)
+INSERT INTO question_topic (level_code, topic_name) VALUES ('N4', 'JLPT Test');
+SELECT t.expect_ok('BR-22 cùng tên khác cấp',
+    $q$INSERT INTO question_topic (level_code, topic_name) VALUES ('N5', 'JLPT Test')$q$);
+SELECT t.expect_error('BR-22 tên trùng sau chuẩn hóa',
+    $q$INSERT INTO question_topic (level_code, topic_name) VALUES ('N4', ' jlpt TEST ')$q$, '23505', 'ux_question_topic_name');
+SELECT t.expect_error('BR-22 cấm chủ đề trống',
+    $q$INSERT INTO question_topic (level_code, topic_name) VALUES ('N5', '   ')$q$, '23514', 'ck_question_topic_name');
+SELECT t.expect_error('BR-22 chủ đề chỉ hỗ trợ N4 và N5',
+    $q$INSERT INTO question_topic (level_code, topic_name) VALUES ('N3', 'Test')$q$, '23514', 'ck_question_topic_level');
+SELECT t.expect_error('BR-22 không gán khác cấp',
+    $q$UPDATE question SET question_topic_id = (SELECT question_topic_id FROM question_topic WHERE level_code = 'N5' AND topic_name = 'JLPT Test')
+       WHERE prompt = 'q-n4'$q$, '23503', 'fk_question_topic');
+SELECT t.expect_error('BR-27 bài ngữ pháp không nhận chủ đề đề thi',
+    $q$UPDATE question SET question_topic_id = (SELECT question_topic_id FROM question_topic WHERE level_code = 'N4' AND topic_name = 'JLPT Test')
+       WHERE grammar_version_id IS NOT NULL$q$, '23514', 'ck_question_topic_bank_only');
+SELECT t.expect_ok('BR-22 gán chủ đề cùng cấp',
+    $q$UPDATE question SET question_topic_id = (SELECT question_topic_id FROM question_topic WHERE level_code = 'N4' AND topic_name = 'JLPT Test')
+       WHERE prompt = 'q-n4'$q$);
+SELECT t.expect_error('BR-22 không xóa chủ đề đang dùng',
+    $q$DELETE FROM question_topic WHERE level_code = 'N4' AND topic_name = 'JLPT Test'$q$, '23503', 'fk_question_topic');
+SELECT t.expect_ok('BR-22 gỡ chủ đề để giữ câu trong kho',
+    $q$UPDATE question SET question_topic_id = NULL WHERE prompt = 'q-n4'$q$);
+
 SELECT t.expect_error('BR-22 câu Nghe đứng riêng phải có audio',
     $q$INSERT INTO question (level_code, section_code, question_type, prompt, source, created_by)
        VALUES ('N5', 'LISTENING', 'SINGLE_CHOICE', 'Nghe không audio', 'SELF', t.uid('cm1@test.vn'))$q$,

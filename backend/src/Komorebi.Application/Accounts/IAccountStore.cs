@@ -4,7 +4,8 @@ public sealed record AccountSettings(string FullName, string? CurrentLevel, int 
     bool ShowHanViet, string WritingGrid, bool ShowStrokeHint, bool SoundEnabled);
 
 public sealed record Account(long UserId, string Email, string Role, bool EmailVerified, bool MustChangePassword,
-    string Status, string? PasswordHash, AccountSettings Settings, string? GoogleSub = null, string? AvatarKey = null);
+    string Status, string? PasswordHash, AccountSettings Settings, string? GoogleSub = null, string? AvatarKey = null,
+    DateTime? LastLoginAt = null, DateTime? CreatedAt = null);
 
 public enum AuthOutcome
 {

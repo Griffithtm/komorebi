@@ -4,7 +4,10 @@ import {
   login, loginGoogle, logout, register, requestDeletion, resendVerificationOtp,
   updateAccount, uploadAvatar, verifyEmailOtp,
 } from '../api/accountApi.js'
+import { useOtpCooldown } from './otpCooldown.js'
 import { dashboardHref } from './routes.js'
+
+export { notificationPath } from './notificationGuards.js'
 
 export const liveScreens = ['login', 'register', 'profile', 'onboarding', 'change-password']
 
@@ -16,10 +19,6 @@ export const toggleSettings = [
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/png']
-
-export function notificationPath(value) {
-  return typeof value === 'string' && /^\/[A-Za-z0-9]/.test(value) && !/[\\\s]/.test(value) ? value : null
-}
 
 export function useLiveAccount(screen, href) {
   const needsAccount = screen === 'profile' || screen === 'onboarding' || screen === 'change-password'
@@ -34,6 +33,7 @@ export function useLiveAccount(screen, href) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [avatarError, setAvatarError] = useState('')
   const [jsonPreview, setJsonPreview] = useState(null)
+  const otpCooldown = useOtpCooldown('verify', verificationEmail)
 
   useEffect(() => {
     if (!needsAccount) return undefined
@@ -93,6 +93,7 @@ export function useLiveAccount(screen, href) {
         const res = await register(fields)
         if (res?.email_verification_required) {
           setVerificationEmail(fields.email)
+          otpCooldown.trigger(60, fields.email)
           setSuccess(res.message || 'Kiểm tra email để lấy mã xác nhận 6 số.')
         } else {
           globalThis.location.assign(href('account', 'login', 'guest') + '?registered=1')
@@ -168,6 +169,7 @@ export function useLiveAccount(screen, href) {
   function resendEmailOtp() {
     return perform(async () => {
       const res = await resendVerificationOtp(verificationEmail)
+      otpCooldown.trigger(60, verificationEmail)
       setSuccess(res?.message || 'Đã gửi lại mã xác nhận 6 số vào email của bạn.')
     })
   }
@@ -258,7 +260,7 @@ export function useLiveAccount(screen, href) {
 
   return {
     result, failure, success, pending, passwordVisible, pendingDeletion,
-    verificationEmail, confirmDeleteOpen, avatarError, jsonPreview,
+    verificationEmail, otpCooldown: otpCooldown.remaining, confirmDeleteOpen, avatarError, jsonPreview,
     submit, submitEmailOtp, resendEmailOtp, refresh, navigate, signInGoogle, restorePendingAccount,
     selectAvatar, removeAvatar, exportJson, openJsonPreview, resetStudyDefaults, confirmDeletion,
     closeJsonPreview: () => setJsonPreview(null),

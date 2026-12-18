@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAccount, getUnreadNotificationCount, listNotifications, readAllNotifications } from '../../features/account/index.js'
+import {
+  getAccount, getUnreadNotificationCount, listNotifications,
+  readAllNotifications, readNotification, safeNotificationLink,
+} from '../../features/account/index.js'
 import { AsyncState, Button, ButtonLink } from '../../shared/ui/index.js'
 import { usePortalMenu } from '../model/usePortalMenu.js'
 import { portalHref, portalNavigation, isPortalItemCurrent } from '../portalRoutes.js'
@@ -44,6 +47,7 @@ const footerGroups = [
 const iconsForScreen = {
   kana: 'languages', writing: 'write', review: 'clock', progress: 'chart', search: 'search',
   notifications: 'bell', teachers: 'teachers', 'manage-teachers': 'teachers', profile: 'user',
+  privacy: 'user', import: 'file',
   roster: 'teachers', resources: 'book', credits: 'info', assignments: 'list', history: 'clock',
   dashboard: 'chart', gradebook: 'chart', login: 'login', 'question-bank': 'folder', 'exam-editor': 'write',
 }
@@ -147,6 +151,7 @@ function WorkspaceLayout({ role, flow, screen, children }) {
   const [bellItems, setBellItems] = useState(null)
   const [bellBusy, setBellBusy] = useState(false)
   const bellRef = useRef(null)
+  const wasAuthenticatedRef = useRef(false)
   const roleId = role.theme
   const mustChangePassword = Boolean(account?.must_change_password)
   const onChangePassword = flow === 'account' && screen === 'change-password'
@@ -164,17 +169,31 @@ function WorkspaceLayout({ role, flow, screen, children }) {
   useEffect(() => {
     const controller = new AbortController()
     getAccount(controller.signal).then(
-      (data) => { if (!controller.signal.aborted) { setAccount(data); setAvatarFailed(false) } },
+      (data) => {
+        if (!controller.signal.aborted) {
+          wasAuthenticatedRef.current = true
+          setAccount(data)
+          setAvatarFailed(false)
+        }
+      },
       () => { if (!controller.signal.aborted) setAccount(null) },
     )
     const reload = () => setAccountRev((value) => value + 1)
     const onPageShow = (event) => { if (event.persisted) reload() }
+    const onUnauthorized = () => {
+      if (wasAuthenticatedRef.current) {
+        wasAuthenticatedRef.current = false
+        globalThis.location.assign(portalHref('guest', 'account', 'login') + '?expired=1')
+      }
+    }
     globalThis.addEventListener?.('komorebi:account-updated', reload)
     globalThis.addEventListener?.('pageshow', onPageShow)
+    globalThis.addEventListener?.('komorebi:unauthorized', onUnauthorized)
     return () => {
       controller.abort()
       globalThis.removeEventListener?.('komorebi:account-updated', reload)
       globalThis.removeEventListener?.('pageshow', onPageShow)
+      globalThis.removeEventListener?.('komorebi:unauthorized', onUnauthorized)
     }
   }, [accountRev])
 
@@ -190,11 +209,20 @@ function WorkspaceLayout({ role, flow, screen, children }) {
       return undefined
     }
     const controller = new AbortController()
-    getUnreadNotificationCount(controller.signal).then(
-      (count) => { if (!controller.signal.aborted) setUnreadCount(Number(count) || 0) },
-      () => {},
-    )
-    return () => controller.abort()
+    const fetchCount = () => {
+      if (globalThis.document?.visibilityState === 'hidden') return
+      getUnreadNotificationCount(controller.signal).then(
+        (count) => { if (!controller.signal.aborted) setUnreadCount(Number(count) || 0) },
+        () => {},
+      )
+    }
+    fetchCount()
+    // Tự động làm mới badge thông báo mỗi 60 giây khi tab đang mở
+    const pollId = globalThis.setInterval(fetchCount, 60_000)
+    return () => {
+      controller.abort()
+      globalThis.clearInterval(pollId)
+    }
   }, [account, mustChangePassword, accountRev])
 
   useEffect(() => {
@@ -271,13 +299,23 @@ function WorkspaceLayout({ role, flow, screen, children }) {
                       <p className={styles.bellEmpty}>Không có thông báo chưa đọc.</p>
                     ) : (
                       <ul className={styles.bellList}>
-                        {bellItems.map((entry) => (
-                          <li key={entry.notification_id}>
-                            <a href={entry.link_path || portalHref(roleId, 'account', 'notifications')} onClick={() => setBellOpen(false)}>
-                              {entry.message}
-                            </a>
-                          </li>
-                        ))}
+                        {bellItems.map((entry) => {
+                          const safeLink = safeNotificationLink(entry.link_path, roleId, Boolean(account?.is_teacher))
+                          const targetHref = safeLink?.href ?? portalHref(roleId, 'account', 'notifications')
+                          return (
+                            <li key={entry.notification_id}>
+                              <a href={targetHref} onClick={(event) => {
+                                event.preventDefault()
+                                setBellOpen(false)
+                                readNotification(entry.notification_id)
+                                  .catch(() => {})
+                                  .finally(() => globalThis.location.assign(targetHref))
+                              }}>
+                                {entry.message}
+                              </a>
+                            </li>
+                          )
+                        })}
                       </ul>
                     )}
                     <div className={styles.bellFooter}>

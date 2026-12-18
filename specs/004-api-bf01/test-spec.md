@@ -31,7 +31,7 @@ frontend/tests/
 
 ---
 
-## 3. Ma trận Ca kiểm thử chi tiết (48 Test Cases: `TC-BF01-01` → `TC-BF01-48`)
+## 3. Ma trận Ca kiểm thử chi tiết (51 Test Cases: `TC-BF01-01` → `TC-BF01-51`)
 
 ### Lớp 1 — Kiến trúc & Domain Unit Tests (`TC-BF01-01` .. `06`)
 
@@ -91,6 +91,9 @@ frontend/tests/
 | `TC-BF01-36` | `NFR-08` | Normal | Chạy `AuditLogPurgeJob.PurgeOnceAsync` qua `KomorebiAdmin` với log 181 ngày và log hôm nay | Xóa đúng dòng 181 ngày, giữ nguyên dòng trong hạn 180 ngày | Đã có |
 | `TC-BF01-37` | `ARCH-02` | Boundary | Ghi `practice_attempt` và `audit_log` tại `2026-12-14T17:30:00Z` (`00:30` sáng `15/12` giờ VN UTC+7) | `GetDashboardAsync(7)` và `ListAuditLogsAsync(from: 2026-12-15, to: 2026-12-15)` tính đúng vào ngày **`2026-12-15`**, không lọt sang `14/12` | Đã có |
 | `TC-BF01-48` | `BR-10, BR-28, ARCH-04` | Abnormal | (a) Teacher đang có lớp `classroom.status = 'ACTIVE'` gọi xóa tài khoản (`SoftDeleteAsync`); (b) Admin duyệt lại đơn GV không còn `PENDING` | (a) Bị chặn `409 TEACHER_HAS_ACTIVE_CLASSES`, tài khoản giữ `ACTIVE`; (b) Bị chặn `409 APPLICATION_NOT_PENDING` | Đã có |
+| `TC-BF01-49` | `FR-110, BR-01, BR-34` | Normal/Abn | Admin nhập danh sách Biên tập viên (`BulkCreateContentManagersAsync`) gồm email mới + email đã tồn tại trong DB | Tạo hàng loạt email mới bằng `unnest` (`must_change_password = true`), bỏ qua email đã có (`DuplicateEmails`), ghi `audit_log` đủ số dòng tạo mới | Đã có |
+| `TC-BF01-50` | `FR-101, FR-105, BR-05` | Boundary | Gọi cấp lại OTP quên MK (`IssueCodeAsync`) và OTP xác minh (`IssueEmailVerificationOtpAsync`) lần 2 ngay trong 60 giây đầu | Lần 2 trả `null` (không ghi đè OTP, không gửi lại SMTP), API vẫn trả `202 Accepted` chống dò email | Đã có |
+| `TC-BF01-51` | `FR-107` | Normal | Đăng nhập hợp lệ qua HTTP và gọi `GET /api/v1/account/me` | Trả đủ `has_password`, `has_google`, `last_login_at`, `created_at` khác rỗng đúng thực tế DB | Đã có |
 
 ---
 
@@ -118,8 +121,8 @@ frontend/tests/
 
 ## 4. Điều kiện hoàn tất (Definition of Done cho phần Test BF-01)
 
-- [x] Tất cả **45 ca tự động (`TC-BF01-01` .. `42`, `46` .. `48`)** chạy xanh 100% qua 2 lệnh:
-  1. `dotnet test backend/Komorebi.sln` (0 warning, 0 failed — **31/31 pass**, 0 bản ghi rác còn lại trong DB sau khi chạy).
-  2. `cd frontend && npm run lint && npm run check:architecture && npm test && npm run build` (**22/22 pass**).
+- [x] Tất cả **48 ca tự động (`TC-BF01-01` .. `42`, `46` .. `51`)** chạy xanh 100% qua 2 lệnh:
+  1. `dotnet test backend/Komorebi.sln` (riêng cụm `Accounts`: **31/31 pass**, 0 bản ghi rác còn lại trong DB sau khi chạy).
+  2. `cd frontend && npm run lint && npm run check:architecture && npm test && npm run build` (**186/186 pass**, gồm **8/8 ca BF-01** trong `frontend/tests/account-bf01.test.js`).
 - [x] Vá đồng thời 1 dòng SQL `BR-08(c)` trong `PostgresAccountStore.LoginWithGoogleAsync` và kiểm tra lớp `ACTIVE` của Teacher (`BR-10`) trong `PostgresAccountStore.SoftDeleteAsync` để `TC-BF01-23` và `TC-BF01-48` PASS thực chất.
 - [x] In báo cáo **Self-check theo Hiến pháp 1.0.0** đạt `PASS` toàn bộ Lớp 1, Lớp 2, Lớp 3.

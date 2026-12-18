@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { listNotifications, readAllNotifications, readNotification } from '../api/accountApi.js'
+import { getAccount, listNotifications, readAllNotifications, readNotification } from '../api/accountApi.js'
 
 export const notificationEventLabels = {
   APPLICATION_APPROVED: 'Đơn giáo viên được duyệt',
@@ -18,11 +18,22 @@ export const notificationEventLabels = {
 export function useNotifications() {
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [eventType, setEventType] = useState('')
+  const [search, setSearch] = useState('')
   const [items, setItems] = useState(null)
   const [failure, setFailure] = useState(null)
   const [success, setSuccess] = useState('')
   const [pending, setPending] = useState(false)
   const [reload, setReload] = useState(0)
+  const [isTeacher, setIsTeacher] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAccount(controller.signal).then(
+      (account) => { if (!controller.signal.aborted) setIsTeacher(Boolean(account?.is_teacher)) },
+      () => {},
+    )
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -51,6 +62,7 @@ export function useNotifications() {
       await action()
       setSuccess(message)
       setReload((n) => n + 1)
+      globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
     } catch (error) {
       setFailure(error)
     } finally {
@@ -58,16 +70,30 @@ export function useNotifications() {
     }
   }
 
+  async function openNotification(note, targetHref) {
+    if (!note.read_at) {
+      try {
+        await readNotification(note.notification_id)
+        globalThis.dispatchEvent?.(new Event('komorebi:account-updated'))
+      } catch {
+        // Bỏ qua lỗi tạm để vẫn điều hướng tới nội dung
+      }
+    }
+    globalThis.location.assign(targetHref)
+  }
+
   const unreadCount = (items ?? []).filter((item) => !item.read_at).length
 
   return {
-    items, failure, success, pending, unreadOnly, eventType, unreadCount,
-    setUnreadOnly, setEventType, refresh,
+    items, failure, success, pending, unreadOnly, eventType, search, unreadCount, isTeacher,
+    setUnreadOnly, setEventType, setSearch, refresh,
     clearFilters: () => {
       setUnreadOnly(false)
       setEventType('')
+      setSearch('')
     },
     markRead: (id) => run(() => readNotification(id), 'Đã đánh dấu đã đọc.'),
     markAllRead: () => run(() => readAllNotifications(), 'Đã đánh dấu tất cả thông báo đã đọc.'),
+    openNotification,
   }
 }

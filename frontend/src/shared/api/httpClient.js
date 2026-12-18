@@ -59,7 +59,13 @@ export async function httpClient(path, { token, ...options } = {}) {
     }
   }
 
-  if (!response.ok) throw apiError(response.status, 'Không thể hoàn tất yêu cầu.', body)
+  if (!response.ok) {
+    // Tự phát hiện phiên hết hạn hoặc tài khoản bị vô hiệu hóa khi đang dùng hệ thống
+    if (response.status === 401 && body?.error_code === 'AUTHENTICATION_REQUIRED') {
+      globalThis.dispatchEvent?.(new Event('komorebi:unauthorized'))
+    }
+    throw apiError(response.status, 'Không thể hoàn tất yêu cầu.', body)
+  }
   if (body === undefined) throw apiError(response.status, 'Máy chủ trả dữ liệu không hợp lệ.')
 
   return body

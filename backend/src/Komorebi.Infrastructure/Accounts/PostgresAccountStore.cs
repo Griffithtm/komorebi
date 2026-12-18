@@ -15,7 +15,7 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
              ELSE a.account_type END,
         a.email_verified, a.must_change_password, a.status, a.password_hash, a.full_name, a.current_level,
         a.daily_goal, a.show_furigana, a.show_han_viet, a.writing_grid, a.show_stroke_hint, a.sound_enabled,
-        a.google_sub, a.avatar_key
+        a.google_sub, a.avatar_key, a.last_login_at, a.created_at
         """;
     private const string AccountQuery = "SELECT " + Columns +
         " FROM public.user_account a LEFT JOIN public.v_teacher t ON t.teacher_id = a.user_id";
@@ -38,11 +38,13 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
 
     public async Task<string?> IssueEmailVerificationOtpAsync(string email, string hash, CancellationToken ct)
     {
+        // Chặn gửi lại OTP xác minh trong 60 giây đầu (TTL 10 phút -> còn > 9 phút), vẫn trả 202 theo BR-05
         await using var db = await ConnectAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             UPDATE public.user_account
             SET reset_otp_hash = @hash, reset_otp_expires_at = now() + interval '10 minutes', reset_otp_failed_count = 0
             WHERE lower(email) = lower(@email) AND status = 'ACTIVE' AND NOT email_verified
+              AND (reset_otp_expires_at IS NULL OR reset_otp_expires_at <= now() + interval '9 minutes')
             RETURNING email
             """, db);
         cmd.Parameters.AddWithValue("email", email);
@@ -119,9 +121,9 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
             if (await reader.ReadAsync(ct))
             {
                 account = Read(reader);
-                failures = reader.GetInt16(17);
-                until = reader.IsDBNull(18) ? null : reader.GetDateTime(18);
-                deletionRequestedAt = reader.IsDBNull(19) ? null : reader.GetDateTime(19);
+                failures = reader.GetInt16(19);
+                until = reader.IsDBNull(20) ? null : reader.GetDateTime(20);
+                deletionRequestedAt = reader.IsDBNull(21) ? null : reader.GetDateTime(21);
             }
         }
 
@@ -166,7 +168,7 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
         ok.Parameters.AddWithValue("id", account.UserId);
         ok.Parameters.AddWithValue("now", now);
         await ok.ExecuteNonQueryAsync(ct);
-        var active = account.Status == "ACTIVE" ? account : await FindAsync(account.UserId, db, tx, ct);
+        var active = account.Status == "ACTIVE" ? account with { LastLoginAt = now } : await FindAsync(account.UserId, db, tx, ct);
         await tx.CommitAsync(ct);
         return new AuthResult(AuthOutcome.Ok, active);
     }
@@ -192,8 +194,8 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
             if (await reader.ReadAsync(ct))
             {
                 account = Read(reader);
-                until = reader.IsDBNull(17) ? null : reader.GetDateTime(17);
-                deletionRequestedAt = reader.IsDBNull(18) ? null : reader.GetDateTime(18);
+                until = reader.IsDBNull(19) ? null : reader.GetDateTime(19);
+                deletionRequestedAt = reader.IsDBNull(20) ? null : reader.GetDateTime(20);
             }
         }
 
@@ -536,6 +538,8 @@ public sealed class PostgresAccountStore(NpgsqlDataSource? dataSource) : IAccoun
             new AccountSettings(name, r.IsDBNull(8) ? null : r.GetString(8), r.GetInt16(9), r.GetBoolean(10),
                 r.GetBoolean(11), r.GetString(12), r.GetBoolean(13), r.GetBoolean(14)),
             r.IsDBNull(15) ? null : r.GetString(15),
-            r.IsDBNull(16) ? null : r.GetString(16));
+            r.IsDBNull(16) ? null : r.GetString(16),
+            r.IsDBNull(17) ? null : r.GetDateTime(17),
+            r.IsDBNull(18) ? null : r.GetDateTime(18));
     }
 }

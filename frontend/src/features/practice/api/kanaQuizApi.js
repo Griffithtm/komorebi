@@ -18,7 +18,7 @@ function isNullableString(value) {
 function isQuestion(value, vocabulary) {
   return isObject(value) && typeof value.token === 'string' &&
     isNullableString(value.prompt) && isNullableString(value.audio_glyph) &&
-    (!vocabulary || isNullableString(value.audio_reading)) &&
+    (!vocabulary || (isNullableString(value.audio_reading) && isNullableString(value.audio_key))) &&
     Array.isArray(value.options) && value.options.length === 4 &&
     value.options.every((option) => typeof option === 'string')
 }
@@ -30,8 +30,8 @@ export async function startQuiz(kind, settings) {
     !result.questions.every((question) => isQuestion(question, vocabulary)))
     throw new Error('Máy chủ trả câu hỏi quiz không hợp lệ.')
 
-  return { questions: result.questions.map(({ token, prompt, audio_glyph, audio_reading, options }) => ({
-    token, prompt, audio_glyph, options, ...(vocabulary ? { audio_reading } : {}),
+  return { questions: result.questions.map(({ token, prompt, audio_glyph, audio_reading, audio_key, options }) => ({
+    token, prompt, audio_glyph, options, ...(vocabulary ? { audio_reading, audio_key } : {}),
   })) }
 }
 

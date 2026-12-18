@@ -78,6 +78,7 @@ public interface IAdminStore
         int page, int pageSize, CancellationToken ct);
     Task<AdminAccountItem?> CreateStaffAccountAsync(long actorId, string fullName, string email, string accountType,
         string temporaryPassword, CancellationToken ct);
+    Task<IReadOnlyList<string>> FindExistingEmailsAsync(IReadOnlyList<string> emails, CancellationToken ct);
     Task<BulkImportResult> BulkCreateContentManagersAsync(long actorId, IReadOnlyList<BulkContentManagerInput> items,
         CancellationToken ct);
     Task<AdminPatchResult> UpdateAccountAsync(long actorId, long targetId, string? status, bool unlock,

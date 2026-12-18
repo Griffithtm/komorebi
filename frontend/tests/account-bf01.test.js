@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cancelDeletion, getUnreadNotificationCount, login, loginGoogle, readAllNotifications, resendVerificationOtp, verifyEmailOtp } from '../src/features/account/api/accountApi.js'
 import { createStaffAccount, deactivateAccount } from '../src/features/account/api/adminApi.js'
+import { collectAllPages } from '../src/features/account/model/csvExport.js'
+import { buildCsvTextFromRows, groupCsvImportBatches, parseCsvContent } from '../src/features/account/model/csvImportHelpers.js'
+import { getAllowedNotificationEvents, matchesNotificationSearch, safeNotificationLink } from '../src/features/account/model/notificationGuards.js'
+import { getDeletionCountdown } from '../src/features/account/model/useAdminAccounts.js'
+import { buildAdminDeepLink } from '../src/features/account/model/useAdminDashboard.js'
 import { notificationPath } from '../src/features/account/model/useLiveAccount.js'
 import { listTeacherApplicationsForReview } from '../src/features/classes/api/teacherApplicationsApi.js'
 
@@ -119,4 +124,60 @@ test('xác minh email đăng ký bằng OTP 6 số và gửi lại mã qua PATCH
 
   assert.deepEqual(calls[0], { url: '/api/v1/accounts', method: 'PATCH', body: { email: 'learner@komorebi.test', otp: '123456' } })
   assert.deepEqual(calls[1], { url: '/api/v1/accounts', method: 'PATCH', body: { email: 'learner@komorebi.test', resend: true } })
+})
+
+test('lọc thông báo theo vai trò, chặn nhảy sai vai trò và chuẩn hóa đường dẫn an toàn', () => {
+  assert.equal(getAllowedNotificationEvents('admin').includes('APPLICATION_APPROVED'), true)
+  assert.equal(getAllowedNotificationEvents('admin').includes('ASSIGNMENT_CREATED'), false)
+  assert.equal(getAllowedNotificationEvents('learner').includes('CONTENT_TAKEN_DOWN'), false)
+
+  assert.deepEqual(safeNotificationLink('/learner/classes/assignments', 'learner', false), {
+    href: '/learner/classes/assignments',
+    label: 'Mở nội dung',
+    switchesRole: false,
+  })
+  assert.equal(safeNotificationLink('/teacher/classes/1', 'admin', false), null)
+  assert.equal(safeNotificationLink('/learner/classes/1', 'content-manager', false), null)
+  assert.deepEqual(safeNotificationLink('/teacher/classes/1', 'learner', true), {
+    href: '/teacher/classes/1',
+    label: 'Mở ở chế độ Giáo viên',
+    switchesRole: true,
+  })
+  assert.equal(safeNotificationLink('javascript:alert(1)', 'learner', false), null)
+
+  assert.equal(matchesNotificationSearch({ message: 'Đơn giáo viên đã được duyệt', event_type: 'APPLICATION_APPROVED' }, 'giao vien'), true)
+  assert.equal(matchesNotificationSearch({ message: 'Bài tập mới', event_type: 'ASSIGNMENT_CREATED' }, 'quyen'), false)
+})
+
+test('Staging Import CSV parse, dựng lại CSV và gom đợt nhập từ audit_log', () => {
+  const rows = parseCsvContent('\uFEFFfull_name,email,temporary_password\r\n"Nguyễn, An",an@komorebi.local,Komorebi123!\r\n')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].full_name, 'Nguyễn, An')
+  const rebuilt = buildCsvTextFromRows(rows)
+  assert.match(rebuilt, /"Nguyễn, An",an@komorebi\.local,Komorebi123!/)
+  assert.throws(() => parseCsvContent('name,email\na,b@test.local'))
+
+  const batches = groupCsvImportBatches([
+    { audit_log_id: '1', actor_id: '10', actor_name: 'Admin', action: 'CREATE_ACCOUNT', reason: 'Tạo tài khoản biên tập viên từ tệp CSV', created_at: '2026-12-17T10:15:01Z' },
+    { audit_log_id: '2', actor_id: '10', actor_name: 'Admin', action: 'CREATE_ACCOUNT', reason: 'Tạo tài khoản biên tập viên từ tệp CSV', created_at: '2026-12-17T10:15:09Z' },
+    { audit_log_id: '3', actor_id: '10', actor_name: 'Admin', action: 'UNLOCK', reason: 'Mở khóa', created_at: '2026-12-17T10:15:10Z' },
+  ])
+  assert.equal(batches.length, 1)
+  assert.equal(batches[0].count, 2)
+})
+
+test('gom trang CSV nhiều trang, đếm ngược xóa 30 ngày và dựng deep-link Dashboard', async () => {
+  const pages = {
+    1: { items: [{ id: 1 }, { id: 2 }], total: 3 },
+    2: { items: [{ id: 3 }], total: 3 },
+  }
+  const all = await collectAllPages(async (page) => pages[page], 2)
+  assert.deepEqual(all, [{ id: 1 }, { id: 2 }, { id: 3 }])
+
+  const now = Date.parse('2026-12-30T00:00:00Z')
+  assert.equal(getDeletionCountdown('2026-12-02T00:00:00Z', now).urgent, true)
+  assert.equal(getDeletionCountdown('2026-12-20T00:00:00Z', now).urgent, false)
+
+  const url = buildAdminDeepLink((_, screen, role) => `/${role}/account/${screen}`, 'admin', { locked_only: true, status: '' })
+  assert.equal(url, '/admin/account/admin?locked_only=true')
 })
