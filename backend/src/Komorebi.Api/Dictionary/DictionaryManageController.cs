@@ -193,6 +193,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> CreateTopic([FromBody] CreateTopicRequest? request, CancellationToken cancellationToken)
     {
@@ -212,6 +213,7 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RenameTopic([FromRoute(Name = "topic_id")] string topicId, [FromBody] RenameTopicRequest? request,
         CancellationToken cancellationToken)
@@ -362,7 +364,8 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
     }
 
     private static string TopicName(string? value) =>
-        value?.Trim() is { Length: >= 1 and <= 100 } name ? name : throw InvalidEdit("Tên chủ đề cần từ 1 đến 100 ký tự.");
+        DictionaryFieldRules.Clean(value ?? "") is { Length: >= 1 and <= 100 } name && name.Any(char.IsLetter) && !name.Any(char.IsControl)
+            ? name : throw InvalidEdit("Tên chủ đề cần từ 1 đến 100 ký tự và phải có chữ.");
 
     private static string Level(string? value) =>
         value is "N5" or "N4" ? value : throw InvalidEdit("level chỉ nhận N5 hoặc N4.");
@@ -388,6 +391,10 @@ public sealed class DictionaryManageController(IDictionaryImport import, IDictio
         catch (DictionaryTopicNotEmptyException)
         {
             throw new ApiFailureException(409, "TOPIC_NOT_EMPTY", "Chủ đề vẫn còn mục. Gỡ các mục trước khi xóa.");
+        }
+        catch (DictionaryTopicExistsException)
+        {
+            throw new ApiFailureException(409, "TOPIC_EXISTS", "Cấp này đã có chủ đề cùng tên.");
         }
         catch (DictionaryTopicNotFoundException)
         {

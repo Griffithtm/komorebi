@@ -252,6 +252,7 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
                          WHERE meaning.item_id = item.item_id ORDER BY meaning.sort_order),
                    ARRAY(SELECT DISTINCT change.field_name FROM public.item_change AS change
                          WHERE change.item_id = item.item_id AND change.change_source = 'MANUAL'),
+                   item.item_text,
                    {string.Join(", ", valueColumns.Select(column => $"item.{column}::text"))}
             FROM public.study_item AS item
             WHERE item.item_type IN ('KANJI', 'WORD') AND {condition}
@@ -263,10 +264,10 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 
-        var values = valueColumns.Select((column, index) => (column, value: OptionalText(reader, 6 + index)))
+        var values = valueColumns.Select((column, index) => (column, value: OptionalText(reader, 7 + index)))
             .ToDictionary(pair => pair.column, pair => pair.value);
         return new ExistingItem(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3),
-            reader.GetFieldValue<string[]>(4), reader.GetFieldValue<string[]>(5).ToHashSet(), values);
+            reader.GetFieldValue<string[]>(4), reader.GetFieldValue<string[]>(5).ToHashSet(), reader.GetString(6), values);
     }
 
     /// <summary>Ghi các cột đã đổi của study_item trong một câu UPDATE (khóa = tên cột).</summary>
@@ -339,5 +340,5 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryImport
     private sealed record Change(string Field, string? OldValue, string? NewValue);
 
     private sealed record ExistingItem(long Id, string Kind, string Level, bool MeaningVerified, string[] Meanings,
-        HashSet<string> ManualFields, Dictionary<string, string?> Values);
+        HashSet<string> ManualFields, string Text, Dictionary<string, string?> Values);
 }

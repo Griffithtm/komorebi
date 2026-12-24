@@ -40,6 +40,7 @@ public static class DictionaryImportFile
         {
             ".csv" => ReadCsv(file),
             ".json" => ReadJson(file),
+            ".xlsx" or ".xls" => throw new InvalidImportFileException("Chưa đọc được file Excel. Trong Excel chọn Save As → CSV UTF-8 rồi nhập file .csv."),
             _ => throw new InvalidImportFileException("Chỉ nhận file .csv hoặc .json."),
         };
         if (records.Count == 0) throw new InvalidImportFileException("File không có dòng dữ liệu.");
@@ -47,16 +48,19 @@ public static class DictionaryImportFile
 
         var rows = new List<DictionaryImportRow>();
         var errors = new List<DictionaryImportError>();
-        var keysSeen = new HashSet<string>();
-        for (var index = 0; index < records.Count; index++)
+        var firstRows = new Dictionary<string, int>();   // khóa của mục → dòng đầu tiên có mục đó
+        foreach (var (rowNumber, record) in records)
         {
-            var rowNumber = index + 1;
             DictionaryImportRow? row = null;
-            var error = records[index] is { } record
+            var error = record is not null
                 ? CheckRow(rowNumber, record, out row)
                 : new DictionaryImportError(rowNumber, "MISSING_FIELD", "Số cột của dòng khác dòng tiêu đề.");
-            if (error is null && !keysSeen.Add($"{row!.Kind}|{row.Text}|{row.Reading}"))
-                error = new DictionaryImportError(rowNumber, "DUPLICATE_IN_FILE", "Mục này đã xuất hiện ở dòng trước trong file.");
+            if (error is null)
+            {
+                var key = $"{row!.Kind}|{row.Text}|{row.Reading}";
+                if (!firstRows.TryAdd(key, rowNumber))
+                    error = new DictionaryImportError(rowNumber, "DUPLICATE_IN_FILE", $"{row.Text} trùng với dòng {firstRows[key]}. Chỉ dòng {firstRows[key]} được dùng.");
+            }
 
             if (error is null) rows.Add(row!);
             else errors.Add(error);
@@ -92,7 +96,7 @@ public static class DictionaryImportFile
         out DictionaryImportRow? row)
     {
         string? Get(string column) =>
-            record.TryGetValue(column, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+            record.TryGetValue(column, out var value) && !string.IsNullOrWhiteSpace(value) ? DictionaryFieldRules.Clean(value) : null;
 
         var kind = Get("kind")?.ToUpperInvariant();
         var text = Get("text");
@@ -121,6 +125,14 @@ public static class DictionaryImportFile
         if (tooLong is not null)
             return Error(rowNumber, "TEXT_TOO_LONG", $"Cột {tooLong} dài quá {MaxLengths.GetValueOrDefault(tooLong, 200)} ký tự.", out row);
 
+        if (meanings.Length > 10) return Error(rowNumber, "INVALID_TEXT", "Tối đa 10 nghĩa.", out row);
+        var invalid = MaxLengths.Keys.Where(column => Get(column) is not null).Select(column => DictionaryFieldRules.Check(column, Get(column)!))
+            .Concat(meanings.Select(meaning => DictionaryFieldRules.Check("meaning_vi", meaning)))
+            .FirstOrDefault(message => message is not null);
+        if (invalid is not null) return Error(rowNumber, "INVALID_TEXT", invalid, out row);
+        if (Get("furigana") is { } furigana && DictionaryFieldRules.WithoutReading(furigana) != text)
+            return Error(rowNumber, "INVALID_TEXT", $"Furigana phải ghép lại đúng thành {text}.", out row);
+
         var optional = OptionalColumns.Where(column => Get(column) is not null).ToDictionary(column => column, column => Get(column)!);
         if (optional.TryGetValue("stroke_count", out var strokes))
         {
@@ -141,9 +153,9 @@ public static class DictionaryImportFile
         return null;
     }
 
-    // Một ký tự, không phải kana (U+3040–U+30FF) và không phải chữ Latin. Nhờ vậy khóa file nét tính đúng chữ.
+    // Đúng một chữ trong các khối chữ Hán của Unicode, nên emoji, chữ Hàn, chữ Latin toàn khổ đều bị chặn.
     private static bool IsSingleKanji(string text) =>
-        text.EnumerateRunes().ToArray() is [var letter] && letter.Value > 0x30FF;
+        text.EnumerateRunes().ToArray() is [{ Value: (>= 0x3400 and <= 0x4DBF) or (>= 0x4E00 and <= 0x9FFF) or (>= 0xF900 and <= 0xFAFF) or (>= 0x20000 and <= 0x3FFFF) }];
 
     private static DictionaryImportError Error(int rowNumber, string code, string message, out DictionaryImportRow? row)
     {
@@ -151,8 +163,9 @@ public static class DictionaryImportFile
         return new DictionaryImportError(rowNumber, code, message);
     }
 
-    // Mỗi phần tử là một dòng dữ liệu; null = dòng có số cột khác dòng tiêu đề.
-    private static List<IReadOnlyDictionary<string, string>?> ReadCsv(Stream file)
+    // Mỗi phần tử là số dòng như Excel hiện (dòng tiêu đề là 1, dòng trống vẫn tính) và dữ liệu của dòng;
+    // dữ liệu null = dòng có số cột khác dòng tiêu đề.
+    private static List<(int Row, IReadOnlyDictionary<string, string>? Record)> ReadCsv(Stream file)
     {
         string content;
         try
@@ -165,18 +178,19 @@ public static class DictionaryImportFile
             throw new InvalidImportFileException("File CSV phải lưu dạng UTF-8.");
         }
 
-        var lines = SplitCsv(content).Where(line => line.Any(cell => cell.Trim() != "")).ToList();
+        var lines = SplitCsv(content).Select((cells, index) => (Row: index + 1, Cells: cells))
+            .Where(line => line.Cells.Any(cell => cell.Trim() != "")).ToList();
         if (lines.Count == 0) return [];
 
-        var header = lines[0].Select(cell => cell.Trim().ToLowerInvariant()).ToArray();
+        var header = lines[0].Cells.Select(cell => cell.Trim().ToLowerInvariant()).ToArray();
         CheckColumns(header);
         if (!new[] { "kind", "text", "level" }.All(header.Contains))
             throw new InvalidImportFileException("Dòng tiêu đề phải có cột kind, text, level.");
 
         return lines.Skip(1)
-            .Select(line => line.Count == header.Length
-                ? (IReadOnlyDictionary<string, string>?)header.Zip(line).ToDictionary(pair => pair.First, pair => pair.Second)
-                : null)
+            .Select(line => (line.Row, line.Cells.Count == header.Length
+                ? (IReadOnlyDictionary<string, string>?)header.Zip(line.Cells).ToDictionary(pair => pair.First, pair => pair.Second)
+                : null))
             .ToList();
     }
 
@@ -206,7 +220,8 @@ public static class DictionaryImportFile
         return lines;
     }
 
-    private static List<IReadOnlyDictionary<string, string>?> ReadJson(Stream file)
+    // JSON không có dòng tiêu đề: số dòng là thứ tự phần tử trong mảng, tính từ 1.
+    private static List<(int Row, IReadOnlyDictionary<string, string>? Record)> ReadJson(Stream file)
     {
         try
         {
@@ -214,7 +229,7 @@ public static class DictionaryImportFile
             if (document.RootElement.ValueKind != JsonValueKind.Array)
                 throw new InvalidImportFileException("File JSON phải là một mảng object.");
 
-            var records = new List<IReadOnlyDictionary<string, string>?>();
+            var records = new List<(int Row, IReadOnlyDictionary<string, string>? Record)>();
             foreach (var item in document.RootElement.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Object)
@@ -228,14 +243,14 @@ public static class DictionaryImportFile
                         _ => throw new InvalidImportFileException($"Giá trị của {property.Name} phải là chữ hoặc số."),
                     });
                 CheckColumns(record.Keys);
-                records.Add(record);
+                records.Add((records.Count + 1, record));
             }
 
             return records;
         }
-        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
         {
-            throw new InvalidImportFileException("File JSON không đúng cú pháp hoặc có cột lặp.");
+            throw new InvalidImportFileException("File JSON không đúng cú pháp, có cột lặp hoặc có ký tự hỏng.");
         }
     }
 

@@ -17,7 +17,8 @@ export function DictionaryImportPage() {
     event.preventDefault()
     if (state.pending) return
     const dryRun = event.nativeEvent.submitter.value === 'dry'
-    const file = new FormData(event.currentTarget).get('file')
+    const form = event.currentTarget
+    const file = new FormData(form).get('file')
     if (!file?.size) {
       setState({ error: 'Chọn một tệp CSV hoặc JSON.' })
       return
@@ -28,6 +29,14 @@ export function DictionaryImportPage() {
       return
     }
     setState({ pending: true })
+    // Trình duyệt không cho đọc tệp đã bị sửa (ví dụ lưu lại trong Excel) sau khi chọn; phải chọn lại.
+    try {
+      await file.arrayBuffer()
+    } catch {
+      form.reset()
+      setState({ error: 'Tệp đã được sửa sau khi chọn nên không đọc được. Hãy lưu tệp rồi chọn lại.' })
+      return
+    }
     try {
       const report = dryRun ? await dryRunDictionaryFile(file) : await importDictionaryFile(file)
       setState({ report, dryRun })
@@ -127,7 +136,7 @@ function ImportReport({ report, dryRun }) {
         Kanji mới: {report.new_kanji.join(', ')}. Nét chữ chỉ hiện khi máy chứa media có tệp <code>kanjivg/&lt;mã Unicode&gt;.svg</code> của chữ đó.
       </p>}
       {report.failed.length > 0 && <Table caption="Dòng lỗi" columns={[
-        { key: 'row', label: 'Dòng', numeric: true }, { key: 'message', label: 'Lỗi' },
+        { key: 'row', label: 'Dòng trong tệp', numeric: true }, { key: 'message', label: 'Lỗi' },
       ]} rows={report.failed.map((failure) => ({ ...failure, id: failure.row }))} />}
     </>
   )

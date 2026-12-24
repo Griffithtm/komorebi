@@ -47,6 +47,15 @@ public sealed class DictionaryReportRulesTests
     }
 
     [Theory]
+    [InlineData("123")]
+    [InlineData("học; đọc")]   // nghĩa sửa là một nghĩa, dấu ; sẽ bị tách thành hai ở màn biên tập
+    public async Task CorrectedMeaningFollowsDictionaryRules(string meaning)
+    {
+        var handle = () => Controller("CONTENT_MANAGER", new FakeReports("KANJI")).Review("1", new HandleDictionaryReportRequest("RESOLVED", "ghi chú", meaning), default);
+        Assert.Equal("INVALID_REPORT_REVIEW_INPUT", (await Assert.ThrowsAsync<ApiFailureException>(handle)).ErrorCode);
+    }
+
+    [Theory]
     [InlineData(null, null, null)]   // không chọn nội dung nào
     [InlineData("1", "2", null)]     // chọn hai nội dung
     [InlineData(null, "abc", null)]  // mã không hợp lệ

@@ -22,6 +22,7 @@ internal sealed partial class PostgresDictionaryStore
                 """;
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             await LockTopicOrderAsync(connection, transaction, cancellationToken);
+            await RejectDuplicateTopicNameAsync(connection, transaction, level, name, 0, cancellationToken);
             await using var command = Command(connection, sql);
             command.Transaction = transaction;
             Parameter(command, "level", NpgsqlDbType.Text, level);
@@ -37,11 +38,32 @@ internal sealed partial class PostgresDictionaryStore
     public Task<bool> RenameTopicAsync(long topicId, string name, CancellationToken cancellationToken) =>
         ReadAsync(async connection =>
         {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await LockTopicOrderAsync(connection, transaction, cancellationToken);
+            if (await TopicLevelAsync(connection, transaction, topicId, cancellationToken) is not { } level) return false;
+            await RejectDuplicateTopicNameAsync(connection, transaction, level, name, topicId, cancellationToken);
             await using var command = Command(connection, "UPDATE public.topic SET topic_name = @name WHERE topic_id = @id");
+            command.Transaction = transaction;
             Parameter(command, "id", NpgsqlDbType.Bigint, topicId);
             Parameter(command, "name", NpgsqlDbType.Text, name);
-            return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
         }, cancellationToken);
+
+    // Hai chủ đề cùng cấp không được trùng tên (không phân biệt hoa thường). Gọi sau LockTopicOrderAsync
+    // nên hai yêu cầu cùng lúc cũng không tạo được hai tên giống nhau. exceptId là chủ đề đang đổi tên.
+    private static async Task RejectDuplicateTopicNameAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string level,
+        string name, long exceptId, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection,
+            "SELECT 1 FROM public.topic WHERE level_code = @level AND lower(topic_name) = lower(@name) AND topic_id <> @id LIMIT 1");
+        command.Transaction = transaction;
+        Parameter(command, "level", NpgsqlDbType.Text, level);
+        Parameter(command, "name", NpgsqlDbType.Text, name);
+        Parameter(command, "id", NpgsqlDbType.Bigint, exceptId);
+        if (await command.ExecuteScalarAsync(cancellationToken) is not null) throw new DictionaryTopicExistsException();
+    }
 
     public Task<bool> ReorderTopicsAsync(string level, IReadOnlyList<long> topicIds, CancellationToken cancellationToken) =>
         ReadAsync(async connection =>

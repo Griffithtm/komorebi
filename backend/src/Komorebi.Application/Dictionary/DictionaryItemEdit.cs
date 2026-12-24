@@ -105,9 +105,10 @@ public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Col
     {
         if (value.ValueKind == JsonValueKind.Null) return null;
         if (value.ValueKind != JsonValueKind.String) throw Invalid($"{name} phải là chữ.");
-        var text = value.GetString()!.Trim();
+        var text = DictionaryFieldRules.Clean(value.GetString()!);
         if (text.Length > maxLength) throw Invalid($"{name} dài quá {maxLength} ký tự.");
-        return text == "" ? null : text;
+        if (text == "") return null;
+        return DictionaryFieldRules.Check(name, text) is { } error ? throw Invalid(error) : text;
     }
 
     private static string Id(JsonElement value) =>
@@ -121,6 +122,7 @@ public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Col
         var meanings = value.EnumerateArray().Select(meaning => Text(meaning, "Nghĩa", 200) ?? throw Invalid("Nghĩa không được rỗng.")).ToList();
         if (meanings.Count is < 1 or > 10) throw Invalid("Cần từ 1 đến 10 nghĩa.");
         if (meanings.Distinct().Count() != meanings.Count) throw Invalid("Các nghĩa không được trùng nhau.");
+        if (meanings.Select(meaning => DictionaryFieldRules.Check("meaning_vi", meaning)).FirstOrDefault(error => error is not null) is { } invalid) throw Invalid(invalid);
         return meanings;
     }
 
@@ -130,14 +132,14 @@ public sealed record DictionaryItemEdit(IReadOnlyDictionary<string, string?> Col
         return value.EnumerateArray().Select(example =>
         {
             if (example.ValueKind != JsonValueKind.Object) throw Invalid("Mỗi câu ví dụ phải là một object.");
-            string? Field(string name, int maxLength) => example.TryGetProperty(name, out var property) ? Text(property, name, maxLength) : null;
+            string? Field(string name, int maxLength, string? rule = null) => example.TryGetProperty(name, out var property) ? Text(property, rule ?? name, maxLength) : null;
 
-            var sentence = Field("sentence_ja", 500) ?? throw Invalid("Câu ví dụ cần sentence_ja.");
+            var sentence = Field("sentence_ja", 500) ?? throw Invalid("Câu ví dụ phải có câu tiếng Nhật.");
             var source = Field("source", 20);
             var sourceRef = Field("source_ref", 50);
             if (source is not ("TATOEBA" or "SELF" or "AI_ASSISTED")) throw Invalid("source chỉ nhận TATOEBA, SELF hoặc AI_ASSISTED.");
             if (source == "TATOEBA" && sourceRef is null) throw Invalid("Câu lấy từ Tatoeba cần source_ref để ghi nguồn.");
-            return new DictionaryExample(sentence, Field("meaning_vi", 500), source, sourceRef);
+            return new DictionaryExample(sentence, Field("meaning_vi", 500, "example_meaning"), source, sourceRef);
         }).ToList();
     }
 
@@ -154,6 +156,8 @@ public sealed record DictionaryTopicStats(string Id, string Name, string Level, 
 public sealed class DictionaryTopicNotEmptyException : Exception;
 
 public sealed class DictionaryTopicNotFoundException : Exception;
+
+public sealed class DictionaryTopicExistsException : Exception;
 
 public sealed class DictionaryTopicLevelMismatchException(string message) : Exception(message);
 

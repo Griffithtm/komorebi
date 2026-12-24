@@ -30,6 +30,11 @@ test('từ giữ nguồn câu cũ, bỏ câu bị xóa trắng và thêm câu m�
   ])
 })
 
+test('hàng câu mới có nghĩa mà thiếu câu vẫn được gửi để backend báo lỗi', () => {
+  const values = { ...common, reading: 'がっこう', furigana: '', part_of_speech: '', sentence_0: ' ', example_meaning_0: 'Tôi đi học.' }
+  assert.deepEqual(itemChanges('WORD', values).examples, [{ sentence_ja: '', meaning_vi: 'Tôi đi học.', source: 'SELF', source_ref: null }])
+})
+
 test('chỉ gửi trường đã đổi so với lúc mở form', () => {
   const kanji = { ...common, verified: undefined, han_viet: 'HỌC', onyomi: 'ガク', kunyomi: 'まな.ぶ', radical: '子', stroke_count: '8' }
   const before = itemChanges('KANJI', kanji)

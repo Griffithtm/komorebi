@@ -29,6 +29,14 @@ public sealed class DictionaryItemEditTests
     [InlineData("""{"meanings_vi":["a","a"]}""")]
     [InlineData("""{"topic_id":3}""")]                          // mã là chuỗi số
     [InlineData("""{"examples":[{"sentence_ja":"猫です。","source":"TATOEBA"}]}""")]   // Tatoeba cần source_ref
+    [InlineData("""{"examples":[{"sentence_ja":"","meaning_vi":"Là mèo.","source":"SELF"}]}""")]
+    [InlineData("""{"examples":[{"sentence_ja":"cat","source":"SELF"}]}""")]
+    [InlineData("""{"reading":"Demo"}""")]                      // cách đọc phải là kana
+    [InlineData("""{"part_of_speech":"123"}""")]
+    [InlineData("""{"onyomi":"gaku"}""")]
+    [InlineData("""{"furigana":"学校"}""")]
+    [InlineData("""{"meanings_vi":["123"]}""")]
+    [InlineData("""{"meanings_vi":["học; đọc"]}""")]            // dấu ; tách nghĩa nên không nằm trong một nghĩa
     public void RejectsInvalidEdit(string json) =>
         Assert.Throws<InvalidDictionaryEditException>(() => Parse(json));
 

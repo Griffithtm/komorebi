@@ -237,7 +237,7 @@ function ItemEditor({ id, onSaved, onDirty, dirty, onBusy }) {
             <TextField name="onyomi" label="Âm On" lang="ja" defaultValue={entry.onyomi ?? ''} maxLength={100} />
             <TextField name="kunyomi" label="Âm Kun" lang="ja" defaultValue={entry.kunyomi ?? ''} maxLength={100} />
             <TextField name="radical" label="Bộ thủ" lang="ja" defaultValue={entry.radical ?? ''} maxLength={10} />
-            <TextField name="stroke_count" label="Số nét" type="number" min={1} max={30} defaultValue={entry.stroke_count ?? ''} />
+            <TextField name="stroke_count" label="Số nét" type="number" min={1} max={30} defaultValue={entry.stroke_count ?? ''} required={entry.stroke_count != null} />
           </div>
         ) : (
           <div className={styles.grid}>

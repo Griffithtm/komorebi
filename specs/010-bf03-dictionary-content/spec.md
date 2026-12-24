@@ -1,6 +1,6 @@
 # Spec: BF-03 Kanji, từ vựng và báo lỗi — CORE
 
-**Phiên bản:** 0.2.8 · **Trạng thái:** Approved · **Ngày:** 15/12/2026
+**Phiên bản:** 0.2.9 · **Trạng thái:** Approved · **Ngày:** 25/12/2026
 **Người viết:** Công Thành · **Người duyệt:** Công Thành (tự duyệt 14/12 do gấp tiến độ; spec được commit trước code để giữ thứ tự) · **Luồng:** BF-03
 **Nguồn:** requirement v1.3 mục 5 (BF-03), FR-202 đến FR-210, FR-905; BR-11, BR-12, BR-18, BR-19, BR-20, BR-21
 **Hợp đồng:** `docs/api/bf03-catalog.openapi.yaml`, `docs/api/bf03-content-reports.openapi.yaml` (đã có), `docs/api/bf03-content-admin.openapi.yaml` (spec này thêm)
@@ -42,7 +42,7 @@ Cột "Hiện trạng": **Xong** = đã nối API và CSDL; **Một phần** = �
 | R-11 | WHEN Content Manager sửa nghĩa, âm Hán-Việt, cách đọc, chủ đề hoặc câu ví dụ THE system SHALL lưu ngay (không qua duyệt) và ghi `item_change` nguồn MANUAL với giá trị trước và sau, người sửa, thời điểm. | FR-207, BR-20 | Xong (T003) |
 | R-12 | WHEN Content Manager xác nhận nghĩa THE system SHALL đặt `meaning_vi_verified = true` và bỏ nhãn "chưa kiểm". | FR-207, BR-20 | Xong (T003) |
 | R-13 | WHEN Content Manager mở lịch sử một mục THE system SHALL liệt kê thay đổi mới nhất trước. | FR-207, BR-20 | Xong (T003) |
-| R-14 | WHEN Content Manager tạo chủ đề trong một cấp THE system SHALL thêm vào cuối thứ tự của cấp đó. Tên không được rỗng. | FR-210 | Xong (T004) |
+| R-14 | WHEN Content Manager tạo chủ đề trong một cấp THE system SHALL thêm vào cuối thứ tự của cấp đó. Tên phải có chữ và không trùng tên chủ đề khác cùng cấp (không phân biệt hoa thường), kể cả khi đổi tên. | FR-210 | Xong (T004) |
 | R-15 | WHEN Content Manager đổi thứ tự chủ đề THE system SHALL lưu thứ tự mới cho cả cấp trong một giao dịch. | FR-210 | Xong (T004) |
 | R-16 | WHEN Content Manager gán kanji hoặc từ vào chủ đề THE system SHALL chỉ chấp nhận mục cùng cấp với chủ đề, và ghi `item_change` trường TOPIC. | FR-210, BR-19 | Xong (T004) |
 | R-17 | IF người gọi không phải Content Manager THEN các endpoint quản lý SHALL trả 401 (chưa đăng nhập) hoặc 403 (sai vai trò). | SEC-03 | Xong (T005) |
@@ -76,7 +76,24 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 
 ### Mã lỗi từng dòng
 
-`MISSING_FIELD`, `INVALID_KIND`, `INVALID_LEVEL`, `INVALID_NUMBER`, `TEXT_TOO_LONG` (dài hơn cột trong CSDL), `TOPIC_NOT_FOUND`, `TOPIC_LEVEL_MISMATCH`, `DUPLICATE_IN_FILE`, `FIELD_NOT_ALLOWED` (ví dụ `onyomi` ở dòng `WORD`).
+`MISSING_FIELD`, `INVALID_KIND`, `INVALID_LEVEL`, `INVALID_NUMBER`, `TEXT_TOO_LONG` (dài hơn cột trong CSDL), `TOPIC_NOT_FOUND`, `TOPIC_LEVEL_MISMATCH`, `DUPLICATE_IN_FILE`, `FIELD_NOT_ALLOWED` (ví dụ `onyomi` ở dòng `WORD`), `INVALID_TEXT` (nội dung sai kiểu chữ, bảng dưới; hoặc quá 10 nghĩa).
+
+Số dòng trong báo cáo CSV là số dòng như Excel hiện: dòng tiêu đề là 1, dòng trống vẫn tính.
+
+### Luật nội dung từng trường
+
+Dùng chung cho nhập tệp, tạo tay, sửa mục, hoàn tác và nghĩa sửa khi xử lý báo lỗi (`DictionaryFieldRules`).
+
+| Trường | Luật |
+|---|---|
+| `text` | KANJI: đúng một chữ Hán. WORD: có ít nhất một chữ Nhật |
+| `reading` | Chỉ kana |
+| `onyomi`, `kunyomi` | Chỉ kana và dấu `、` `.` `-` |
+| `radical` | Có chữ Hán hoặc bộ thủ |
+| `furigana` | Dạng `{学\|がっ}{校\|こう}`, bỏ cách đọc thì ra đúng `text` |
+| `meaning_vi` | Mỗi nghĩa có chữ, không chứa dấu `;` |
+| `han_viet`, `part_of_speech`, `meaning_en` | Có chữ, không chỉ gồm số hoặc dấu |
+| Câu ví dụ | Câu có chữ Nhật; nghĩa câu (nếu có) có chữ |
 
 ## 6. Lỗi
 
@@ -88,6 +105,7 @@ BR-19 yêu cầu mỗi kanji và từ thuộc đúng một chủ đề. CSDL cho
 | Dữ liệu sửa không hợp lệ | 400 | `INVALID_DICTIONARY_EDIT` |
 | Không tìm thấy mục hoặc chủ đề | 404 | `DICTIONARY_ITEM_NOT_FOUND`, `TOPIC_NOT_FOUND` |
 | Chủ đề khác cấp với mục | 409 | `TOPIC_LEVEL_MISMATCH` |
+| Cấp đã có chủ đề cùng tên | 409 | `TOPIC_EXISTS` |
 | Danh sách thứ tự không khớp đủ chủ đề của cấp | 409 | `TOPIC_ORDER_MISMATCH` |
 
 ## 7. Màn hình
@@ -154,3 +172,4 @@ Test backend đặt ở `backend/tests/Komorebi.Tests/Dictionary/`.
 | 0.2.6 | 14/12/2026 | Khi làm T012: R-05, R-06 xong phía API. Một báo lỗi trỏ tới đúng một trong item_id (kanji, từ, điểm ngữ pháp), question_id, exam_id; kana không nhận báo lỗi. Hàng chờ chia theo vai trò: Content Manager thấy KANJI, WORD; Admin thấy GRAMMAR, QUESTION, EXAM; mở hoặc xử lý báo lỗi của vai trò kia nhận 403. Nghĩa sửa là tùy chọn và chỉ Content Manager gửi được. Admin gỡ nội dung ở màn hậu kiểm BF-04, BF-03 không gọi API gỡ |
 | 0.2.7 | 14/12/2026 | Khi làm T013: giao diện R-02 đến R-06. Nút báo lỗi đề và câu hỏi chỉ hiện ở phần xem lại sau khi làm xong đề, để người học không rời trang khi đồng hồ đang chạy. Chủ đề mở sẵn chủ đề gợi ý. Xóa màn báo lỗi xem trước lưu trong trình duyệt vì mọi vai trò đã dùng API thật |
 | 0.2.8 | 15/12/2026 | Khi chạy cổng L2 (T009): báo cáo nhập có thêm `without_topic` (mục 5) và `new_kanji` để ghi chú file nét (câu hỏi mở 1). Sửa các dòng còn ghi màn Content Manager là bản xem trước. |
+| 0.2.9 | 25/12/2026 | Thêm luật nội dung từng trường (`INVALID_TEXT`), tên chủ đề không trùng trong một cấp (`TOPIC_EXISTS`); số dòng lỗi CSV tính như Excel |

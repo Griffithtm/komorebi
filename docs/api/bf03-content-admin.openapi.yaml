@@ -300,6 +300,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidEdit' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/TopicExists' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics/{topic_id}:
@@ -344,6 +345,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409': { $ref: '#/components/responses/TopicExists' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/dictionary/manage/topics/order:
@@ -666,10 +668,10 @@ components:
       type: object
       required: [row, error_code, message]
       properties:
-        row: { type: integer, minimum: 1, description: "Số dòng dữ liệu, không tính dòng tiêu đề", example: 3 }
+        row: { type: integer, minimum: 1, description: "CSV: số dòng như Excel hiện, dòng tiêu đề là 1, dòng trống vẫn tính. JSON: thứ tự phần tử, tính từ 1.", example: 3 }
         error_code:
           type: string
-          enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TEXT_TOO_LONG, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED]
+          enum: [MISSING_FIELD, INVALID_KIND, INVALID_LEVEL, INVALID_NUMBER, TEXT_TOO_LONG, TOPIC_NOT_FOUND, TOPIC_LEVEL_MISMATCH, DUPLICATE_IN_FILE, FIELD_NOT_ALLOWED, INVALID_TEXT]
         message: { type: string, example: Cấp chỉ nhận N5 hoặc N4. }
     Example:
       type: object
@@ -790,6 +792,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     TopicNotFound:
       description: TOPIC_NOT_FOUND.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TopicExists:
+      description: TOPIC_EXISTS. Cấp này đã có chủ đề cùng tên, không phân biệt hoa thường.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

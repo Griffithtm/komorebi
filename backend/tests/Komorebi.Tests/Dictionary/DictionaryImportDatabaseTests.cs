@@ -253,8 +253,8 @@ public sealed class DictionaryImportDatabaseTests
     {
         var import = Service<IDictionaryImport>();
         var staff = await StaffIdAsync();
-        const string existing = "dry-existing-test", added = "dry-new-test";
-        var addedExists = (bool)(await ScalarAsync("SELECT EXISTS (SELECT 1 FROM study_item WHERE item_type = 'WORD' AND item_text = 'dry-new-test' AND reading = 'てすと')"))!;
+        const string existing = "試験dry-existing", added = "試験dry-new";
+        var addedExists = (bool)(await ScalarAsync("SELECT EXISTS (SELECT 1 FROM study_item WHERE item_type = 'WORD' AND item_text = '試験dry-new' AND reading = 'てすと')"))!;
         await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
             $"kind,text,level,reading,meaning_vi\nWORD,{existing},N4,てすと,cũ")), "test.csv"), staff, default);
         var file = DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
@@ -283,7 +283,7 @@ public sealed class DictionaryImportDatabaseTests
     {
         var import = Service<IDictionaryImport>();
         var staff = await StaffIdAsync();
-        const string text = "history-test";
+        const string text = "試験history";
         // BR-19: khôi phục nghĩa nền để lần nhập được kiểm luôn ghi thay đổi, kể cả sau lần chạy lỗi.
         await import.ImportAsync(DictionaryImportFile.Parse(new MemoryStream(Encoding.UTF8.GetBytes(
             $"kind,text,level,reading,meaning_vi\nWORD,{text},N4,てすと,chuẩn bị")), "test.csv"), staff, default);
@@ -310,7 +310,7 @@ public sealed class DictionaryImportDatabaseTests
     {
         var import = Service<IDictionaryImport>();
         var suffix = Guid.NewGuid().ToString("N")[..12];
-        var text = "export-fixture-" + suffix;
+        var text = "試験export-" + suffix;
         var topic = await Service<IDictionaryEditor>().CreateTopicAsync("Test xuất " + suffix, "N4", default);
         var ids = new List<long>();
         try
@@ -374,7 +374,7 @@ public sealed class DictionaryImportDatabaseTests
         const string kanji = "鿿";   // BR-19: một chữ cố định dành cho test, không lấy thêm chữ mỗi lần chạy.
         JsonElement[] bodies = [
             JsonSerializer.SerializeToElement(new { kind = "KANJI", text = kanji, level = "N5", meaning_vi = "chữ thử", stroke_count = 4 }),
-            JsonSerializer.SerializeToElement(new { kind = "WORD", text = "manual-test", level = "N4", meaning_vi = "từ thử", reading = "てすと" }),
+            JsonSerializer.SerializeToElement(new { kind = "WORD", text = "試験manual", level = "N4", meaning_vi = "từ thử", reading = "てすと" }),
         ];
         foreach (var body in bodies)
         {
@@ -521,6 +521,55 @@ public sealed class DictionaryImportDatabaseTests
             await ScalarAsync("UPDATE study_item SET topic_id = NULL WHERE topic_id = ANY(@ids); DELETE FROM topic WHERE topic_id = ANY(@ids)",
                 null, new NpgsqlParameter("ids", topics.ToArray()));
         }
+    }
+
+    // BR-19: tên chủ đề không trùng trong một cấp, kể cả khi hai người bấm tạo cùng lúc.
+    [DatabaseFact]
+    public async Task TopicNamesAreUniqueWithinOneLevel()
+    {
+        var editor = Service<IDictionaryEditor>();
+        var controller = ManageController(await StaffIdAsync());
+        var topics = new List<long>();
+        try
+        {
+            async Task<long?> Create()
+            {
+                try { return await editor.CreateTopicAsync("Test tên trùng", "N4", default); }
+                catch (DictionaryTopicExistsException) { return null; }
+            }
+            var created = await Task.WhenAll(Create(), Create());
+            topics.AddRange(created.OfType<long>());
+            Assert.Single(topics);
+            var other = await editor.CreateTopicAsync("Test tên khác", "N4", default);
+            topics.Add(other);
+            topics.Add(await editor.CreateTopicAsync("Test tên trùng", "N5", default));   // cấp khác thì được
+
+            var duplicate = await Assert.ThrowsAsync<ApiFailureException>(() => controller.CreateTopic(new CreateTopicRequest(" TEST tên trùng ", "N4"), default));
+            Assert.Equal((409, "TOPIC_EXISTS"), (duplicate.Status, duplicate.ErrorCode));
+            await Assert.ThrowsAsync<DictionaryTopicExistsException>(() => editor.RenameTopicAsync(other, "Test tên trùng", default));
+            Assert.True(await editor.RenameTopicAsync(other, "TEST tên khác", default));   // đổi hoa thường của chính nó
+            Assert.False(await editor.RenameTopicAsync(long.MaxValue, "Test tên mới", default));
+            Assert.Equal("TEST tên khác", await ScalarAsync($"SELECT topic_name FROM topic WHERE topic_id = {other}"));
+        }
+        finally
+        {
+            await ScalarAsync("DELETE FROM topic WHERE topic_id = ANY(@ids)", null, new NpgsqlParameter("ids", topics.ToArray()));
+        }
+    }
+
+    // BR-20: furigana sửa tay phải ghép lại đúng mục từ đang sửa.
+    [DatabaseFact]
+    public async Task EditRejectsFuriganaOfAnotherWord()
+    {
+        var staff = await StaffIdAsync();
+        var editor = Service<IDictionaryEditor>();
+        var id = (long)(await ScalarAsync("""
+            INSERT INTO study_item (item_type, item_text, level_code, reading) VALUES ('WORD', '試験', 'N4', 'てすと')
+            ON CONFLICT (item_text, reading) WHERE item_type = 'WORD' DO UPDATE SET furigana = NULL RETURNING item_id
+            """))!;
+        await Assert.ThrowsAsync<InvalidDictionaryEditException>(() => editor.UpdateAsync(id, Edit("""{"furigana":"{学|がっ}{校|こう}"}"""), staff, default));
+        await editor.UpdateAsync(id, Edit("""{"furigana":"{試|し}{験|けん}"}"""), staff, default);
+        Assert.Equal("{試|し}{験|けん}", (await Service<IPublicDictionaryReader>().GetAsync(id, null, default))!.Furigana);
     }
 
     // BR-19, BR-20: bộ lọc mới phải kết hợp AND với từ khóa, loại, cấp và chủ đề.

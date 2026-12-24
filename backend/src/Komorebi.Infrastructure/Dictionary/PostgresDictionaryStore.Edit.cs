@@ -89,6 +89,8 @@ internal sealed partial class PostgresDictionaryStore : IDictionaryEditor
         var itemId = item.Id;
         if (edit.FieldNotAllowedFor(item.Kind) is { } field)
             throw new InvalidDictionaryEditException($"Trường {field} không dùng cho {item.Kind}.");
+        if (edit.Columns.GetValueOrDefault("furigana") is { } furigana && DictionaryFieldRules.WithoutReading(furigana) != item.Text)
+            throw new InvalidDictionaryEditException($"Furigana phải ghép lại đúng thành {item.Text}.");
         var level = edit.Columns.GetValueOrDefault("level_code") ?? item.Level;
         var columns = edit.Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
         // BR-19: bỏ chủ đề cấp cũ nếu người sửa chưa chọn chủ đề mới.

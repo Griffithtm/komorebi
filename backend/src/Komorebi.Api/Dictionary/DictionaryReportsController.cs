@@ -150,11 +150,13 @@ public sealed class DictionaryReportsController(IDictionaryReports reports, ILog
     {
         var status = request?.Status;
         var note = request?.HandlerNote?.Trim();
-        var correctedMeaning = string.IsNullOrWhiteSpace(request?.CorrectedMeaningVi) ? null : request.CorrectedMeaningVi.Trim();
+        var correctedMeaning = string.IsNullOrWhiteSpace(request?.CorrectedMeaningVi) ? null : DictionaryFieldRules.Clean(request.CorrectedMeaningVi);
         // Nghĩa sửa là tùy chọn, chỉ dùng khi RESOLVED một kanji hoặc từ (việc của Content Manager).
         if (!TryReadId(reportId, out var id) || status is not ("RESOLVED" or "DISMISSED") || !IsValidText(note, 1000) ||
             (correctedMeaning is not null && (status != "RESOLVED" || User.IsInRole("ADMIN") || !IsValidText(correctedMeaning, 200))))
             throw InvalidReview();
+        if (correctedMeaning is not null && DictionaryFieldRules.Check("meaning_vi", correctedMeaning) is { } error)
+            throw new ApiFailureException(400, "INVALID_REPORT_REVIEW_INPUT", error);
 
         return WithStore(async () => Ok(await reports.HandleAsync(id, HandledKinds(), AccountSession.UserId(User), status, note!,
             correctedMeaning, cancellationToken) ?? throw ReportNotFound()));

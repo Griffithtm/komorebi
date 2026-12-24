@@ -83,6 +83,8 @@ public sealed class DictionaryManageAccessTests
         { "INVALID_DICTIONARY_EDIT", () => Controller.ImportChanges(null, default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.Export("N3", null, default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest("   ", "N5"), default) },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest("123", "N5"), default) },
+        { "INVALID_DICTIONARY_EDIT", () => Controller.RenameTopic("1", new RenameTopicRequest("???"), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest(new string('a', 101), "N5"), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(new CreateTopicRequest("Gia đình", "N3"), default) },
         { "INVALID_DICTIONARY_EDIT", () => Controller.CreateTopic(null, default) },

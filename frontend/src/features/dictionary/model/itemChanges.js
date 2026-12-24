@@ -27,10 +27,12 @@ export function itemChanges(kind, values, oldExamples = []) {
   if (kind === 'WORD') {
     // Hàng i của form ứng với câu cũ thứ i (thêm một hàng trống để thêm câu). Xóa trắng câu = bỏ câu đó.
     // Câu cũ giữ nguồn của nó (Tatoeba vẫn ghi nguồn); câu mới là SELF.
+    // Hàng mới có nghĩa mà thiếu câu vẫn được gửi để backend báo lỗi, thay vì lặng lẽ bỏ nghĩa đó.
     changes.examples = [...oldExamples, null].flatMap((old, index) => {
       const sentence = values[`sentence_${index}`]?.trim()
-      if (!sentence) return []
-      return [{ sentence_ja: sentence, meaning_vi: values[`example_meaning_${index}`]?.trim() || null,
+      const meaning = values[`example_meaning_${index}`]?.trim() || null
+      if (!sentence && (old || !meaning)) return []
+      return [{ sentence_ja: sentence, meaning_vi: meaning,
         source: old?.source ?? 'SELF', source_ref: old?.source_ref ?? null }]
     })
   }
