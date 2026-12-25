@@ -26,7 +26,7 @@ export const portalNavigation = {
   ],
   learner: [
     group('Học tập', study),
-    group('Tra cứu', resources),
+    group('Tra cứu', [...resources, ['Báo lỗi của tôi', 'dictionary', 'reports']]),
     group('Thi và lớp học', [...exams, ['Lớp của tôi', 'classes', 'roster'], ['Bài được giao', 'classes', 'assignments'], ['Đơn giáo viên', 'classes', 'application']]),
     group('Tài khoản', accountLearnerTeacher),
   ],
@@ -61,8 +61,7 @@ export function parsePortalRoute(pathname) {
   const matches = portalNavigation[roleId].flatMap(({ items }) => items).filter((item) => item.flow === flow)
   const screen = requestedScreen ?? matches[0]?.screen
   const additional = roleId === 'learner' && flow === 'account' && screen === 'onboarding' ||
-    ['learner','teacher'].includes(roleId) && flow === 'exams' && screen === 'attempt' ||
-    roleId === 'learner' && flow === 'dictionary' && screen === 'reports'
+    ['learner','teacher'].includes(roleId) && flow === 'exams' && screen === 'attempt'
   return { role, flow, screen, permitted: !flow || additional || matches.some((item) => item.screen === screen) }
 }
 
