@@ -13,6 +13,8 @@ public sealed class FullExamPostgresTests(PracticeDatabase db) : IClassFixture<P
     {
         using var scope = db.Services.CreateScope();
         var bank = scope.ServiceProvider.GetRequiredService<IBankAuthoring>();
+        var topic = await bank.CreateTopicAsync("N5", "Chủ đề FULL", default);
+        var topicId = long.Parse(topic.Id);
         var actor = await db.Learner();
         var sections = new List<ExamSectionWrite>();
         foreach (var code in new[] { "VOCABULARY", "GRAMMAR_READING", "LISTENING" })
@@ -23,7 +25,7 @@ public sealed class FullExamPostgresTests(PracticeDatabase db) : IClassFixture<P
             {
                 var question = await bank.CreateQuestionAsync(new BankQuestionWrite("N5", code, "SINGLE_CHOICE",
                     $"Câu {i + 1}", null, null, code == "LISTENING" ? "audio.mp3" : null, null, null,
-                    "SELF", null, [new("A", true), new("B", false), new("C", false), new("D", false)]), actor, default);
+                    "SELF", null, [new("A", true), new("B", false), new("C", false), new("D", false)], topicId), actor, default);
                 items.Add(new("QUESTION", question.Id, null));
             }
             sections.Add(new(code, (short)minutes, items));
@@ -60,6 +62,8 @@ public sealed class ReportedCurriculumPostgresTests(PracticeDatabase db) : IClas
         var question = (long)(await db.Scalar("SELECT question_id FROM question WHERE grammar_version_id=@version ORDER BY sort_order LIMIT 1", ("version", version)))!;
         using var scope = db.Services.CreateScope();
         var bank = scope.ServiceProvider.GetRequiredService<IBankAuthoring>();
+        var topic = await bank.CreateTopicAsync("N5", "Chủ đề báo lỗi", default);
+        var topicId = long.Parse(topic.Id);
         var moderation = scope.ServiceProvider.GetRequiredService<IContentModeration>();
         await using var dictionary = new ServiceCollection().AddDictionary(db.ConnectionString).BuildServiceProvider();
         var reports = dictionary.GetRequiredService<IDictionaryReports>();
@@ -71,7 +75,7 @@ public sealed class ReportedCurriculumPostgresTests(PracticeDatabase db) : IClas
             {
                 var q = await bank.CreateQuestionAsync(new BankQuestionWrite("N5", code, "SINGLE_CHOICE", $"Câu {i + 1}",
                     null, null, code == "LISTENING" ? "audio.mp3" : null, null, null, "SELF", null,
-                    [new("A", true), new("B", false), new("C", false), new("D", false)]), admin, default);
+                    [new("A", true), new("B", false), new("C", false), new("D", false)], topicId), admin, default);
                 items.Add(new("QUESTION", q.Id, null));
             }
             sections.Add(new(code, 10, items));
@@ -118,6 +122,27 @@ public sealed class CurriculumPostgresTests(PracticeDatabase db) : IClassFixture
         Assert.Empty(await bank.ListQuestionsAsync(null, null, null, false, default));
         Assert.Empty(await bank.ListGroupsAsync(null, null, false, default));
         Assert.Empty(await bank.ListExamsAsync(null, null, null, default));
+    }
+
+    [LocalPostgresFact]
+    public async Task Topics_match_question_level_and_survive_cloning()
+    {
+        using var scope = db.Services.CreateScope();
+        var bank = scope.ServiceProvider.GetRequiredService<IBankAuthoring>();
+        var actor = await db.Learner();
+        var n5 = await bank.CreateTopicAsync("N5", "Gia đình", default);
+        var n4 = await bank.CreateTopicAsync("N4", "Công việc", default);
+        var write = new BankQuestionWrite("N5", "VOCABULARY", "SINGLE_CHOICE", "家族",
+            null, null, null, null, null, "SELF", null,
+            [new("A", true), new("B", false), new("C", false), new("D", false)], long.Parse(n5.Id));
+        await Assert.ThrowsAsync<BankAuthoringException>(() => bank.CreateQuestionAsync(write with { QuestionTopicId = long.Parse(n4.Id) }, actor, default));
+        var question = await bank.CreateQuestionAsync(write, actor, default);
+        var clone = await bank.CloneQuestionAsync(long.Parse(question.Id), null, null, actor, default);
+        Assert.Equal(n5.Id, clone!.QuestionTopicId);
+        Assert.Equal(2, (await bank.ListQuestionsAsync(null, null, null, false, default, long.Parse(n5.Id))).Count);
+        Assert.Empty(await bank.ListQuestionsAsync(null, null, null, false, default, long.Parse(n4.Id)));
+        var duplicate = await Assert.ThrowsAsync<BankAuthoringException>(() => bank.CreateTopicAsync("N5", " gia đình ", default));
+        Assert.Contains("Tên chủ đề", duplicate.Message);
     }
 
     [LocalPostgresFact]

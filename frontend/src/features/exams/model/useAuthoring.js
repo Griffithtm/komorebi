@@ -3,10 +3,10 @@ import {
   archiveExam, archiveGrammarVersion, cloneExam, cloneQuestion, cloneQuestionGroup, createExamDraft,
   createGrammarPoint, createGrammarVersion, createQuestion, createQuestionGroup, deleteExamDraft,
   deleteGrammarVersion, getGrammarPoint, listAuthoringExams, listGrammar, listQuestionGroups, listQuestions,
-  publishExam, publishGrammarVersion, updateExamDraft, updateGrammarVersion, updateQuestion, updateQuestionGroup,
+  createQuestionTopic, listQuestionTopics, renameQuestionTopic, publishExam, publishGrammarVersion, updateExamDraft, updateGrammarVersion, updateQuestion, updateQuestionGroup,
 } from '../api/authoringApi.js'
 
-const emptyData = { grammar: [], questions: [], groups: [], exams: [] }
+const emptyData = { grammar: [], questions: [], groups: [], topics: [], exams: [] }
 
 export function useAuthoring(screen) {
   const [revision, setRevision] = useState(0)
@@ -26,15 +26,15 @@ export function useAuthoring(screen) {
     const requests = screen === 'grammar-editor'
       ? listGrammar({ signal }).then((grammar) => ({ ...emptyData, grammar }))
       : screen === 'question-bank'
-        ? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal })])
-          .then(([questions, groups]) => ({ ...emptyData, questions, groups }))
+        ? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal }), listQuestionTopics({ signal })])
+          .then(([questions, groups, topics]) => ({ ...emptyData, questions, groups, topics }))
         : Promise.all([
-          examBank.current ?? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal })]),
+          examBank.current ?? Promise.all([listQuestions({ signal }), listQuestionGroups({ signal }), listQuestionTopics({ signal })]),
           listAuthoringExams({ signal }),
         ]).then(([bank, exams]) => {
           if (!signal.aborted) examBank.current = bank
-          const [questions, groups] = bank
-          return { ...emptyData, questions, groups, exams }
+          const [questions, groups, topics] = bank
+          return { ...emptyData, questions, groups, topics, exams }
         })
     requests.then(
       (value) => { if (!signal.aborted) setOutcome({ key: dataKey, value }) },
@@ -106,6 +106,8 @@ export function useAuthoring(screen) {
     archiveGrammarVersion: (versionNo) => perform(
       () => archiveGrammarVersion({ id: grammarId, versionNo }), 'Đã lưu trữ phiên bản.',
     ),
+    createQuestionTopic: (body, onSuccess) => perform(() => createQuestionTopic(body), 'Đã tạo chủ đề.', onSuccess),
+    renameQuestionTopic: (id, body, onSuccess) => perform(() => renameQuestionTopic({ id, body }), 'Đã đổi tên chủ đề.', onSuccess),
     createQuestion: (body, onSuccess) => perform(() => createQuestion(body), 'Đã tạo câu hỏi.', onSuccess),
     updateQuestion: ({ id, body }, onSuccess) => perform(() => updateQuestion({ id, body }), 'Đã cập nhật câu hỏi.', onSuccess),
     cloneQuestion: ({ id, body }, onSuccess) => perform(() => cloneQuestion({ id, body }), 'Đã nhân bản câu hỏi.', onSuccess),

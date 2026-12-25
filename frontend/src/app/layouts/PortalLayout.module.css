@@ -194,24 +194,6 @@
 }
 .group svg { flex: none; color: var(--primary); }
 
-.rolePicker {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 13px;
-}
-.rolePicker select {
-  min-height: var(--control-minimum);
-  padding: var(--space-2);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--text);
-}
-
 .workspaceBar {
   position: fixed;
   inset: 0 0 auto var(--sidebar-width);

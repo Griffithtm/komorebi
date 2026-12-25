@@ -13,7 +13,7 @@ File nguồn sự thật (DB first, không sinh bảng từ code):
 | `db/migration/V002__seed_kana.sql` | 142 kana học (46 cơ bản + 25 có dấu, mỗi bảng) + 66 âm ghép |
 | `db/roles.sql` | Tài khoản ứng dụng `jlpt_app` quyền hẹp |
 | `db/migration/V003__question_topics.sql` | Thêm chủ đề câu hỏi theo cấp và khóa ngoại ghép vào ngân hàng đề |
-| `db/test_schema.sql` | 116 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
+| `db/test_schema.sql` | 122 ca kiểm thử ràng buộc (chạy trong giao dịch, ROLLBACK) |
 | `specs/001-database/erd/` | ERD tổng quan + 4 ERD theo luồng (PNG, SVG) |
 
 ---
@@ -233,7 +233,7 @@ Các phần service phải làm (gợi ý tên lớp):
 - `erd/erd-overview.png` — bản trước V003, 25 bảng, 60 khóa ngoại, tô màu theo luồng.
 - `erd/erd-bf01.png` · `erd/erd-bf02.png` · `erd/erd-bf04.png` · `erd/erd-bf05.png` — đủ cột, kiểu, PK/FK; bảng ngoài luồng vẽ nét đứt. Cột in nghiêng là cột cho phép NULL.
 
-ERD được sinh từ CSDL thật bằng script, nên luôn khớp với `V001__init.sql`.
+Ảnh ERD hiện mô tả bản V001. Bổ sung `question_topic` và khóa ngoại từ V003 khi xuất lại ERD.
 
 ---
 

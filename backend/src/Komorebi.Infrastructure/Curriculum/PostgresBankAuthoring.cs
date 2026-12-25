@@ -6,18 +6,41 @@ namespace Komorebi.Infrastructure.Curriculum;
 
 internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAuthoring
 {
-    public Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level, string? section, long? groupId, bool includeHidden, CancellationToken ct) =>
+    public Task<IReadOnlyList<QuestionTopic>> ListTopicsAsync(string? level, CancellationToken ct) => UseAsync(async c =>
+    {
+        await using var cmd = Command(c, null, "SELECT question_topic_id,level_code,topic_name FROM question_topic WHERE (CAST(@level AS text) IS NULL OR level_code=@level) ORDER BY level_code,topic_name", ("level", level));
+        var topics = new List<QuestionTopic>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) topics.Add(new(Id(reader.GetInt64(0)), reader.GetString(1), reader.GetString(2)));
+        return (IReadOnlyList<QuestionTopic>)topics;
+    }, ct);
+
+    public Task<QuestionTopic> CreateTopicAsync(string level, string name, CancellationToken ct) => UseAsync(async c =>
+    {
+        await using var cmd = Command(c, null, "INSERT INTO question_topic(level_code,topic_name) VALUES(@level,@name) RETURNING question_topic_id", ("level", level), ("name", name));
+        return new QuestionTopic(Id((long)(await cmd.ExecuteScalarAsync(ct))!), level, name);
+    }, ct);
+
+    public Task<QuestionTopic?> RenameTopicAsync(long id, string name, CancellationToken ct) => UseAsync(async c =>
+    {
+        await using var cmd = Command(c, null, "UPDATE question_topic SET topic_name=@name WHERE question_topic_id=@id RETURNING level_code", ("id", id), ("name", name));
+        var level = await cmd.ExecuteScalarAsync(ct) as string;
+        return level is null ? null : new QuestionTopic(Id(id), level, name);
+    }, ct);
+
+    public Task<IReadOnlyList<BankQuestion>> ListQuestionsAsync(string? level, string? section, long? groupId, bool includeHidden, CancellationToken ct, long? topicId = null) =>
         UseAsync(async c =>
         {
             await using var cmd = Command(c, null, """
                 SELECT q.question_id FROM question q WHERE q.grammar_version_id IS NULL
                   AND (CAST(@level AS text) IS NULL OR q.level_code=@level) AND (CAST(@section AS text) IS NULL OR q.section_code=@section)
+                  AND (CAST(@topic AS bigint) IS NULL OR q.question_topic_id=@topic)
                   AND (CAST(@group AS bigint) IS NULL OR q.question_group_id=@group)
                   AND (@hidden OR q.taken_down_at IS NULL AND NOT EXISTS (
                     SELECT 1 FROM question_group hidden_group
                     WHERE hidden_group.question_group_id=q.question_group_id AND hidden_group.taken_down_at IS NOT NULL))
                 ORDER BY q.level_code,q.section_code,q.question_group_id NULLS FIRST,q.sort_order NULLS LAST,q.question_id
-                """, ("level", level), ("section", section), ("group", groupId), ("hidden", includeHidden));
+                """, ("level", level), ("section", section), ("group", groupId), ("hidden", includeHidden), ("topic", topicId));
             var ids = new List<long>(); await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) ids.Add(r.GetInt64(0));
             await r.CloseAsync();
@@ -29,6 +52,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
         {
             await using var tx = await c.BeginTransactionAsync(ct);
             if (x.QuestionGroupId is not null) await ValidateQuestionGroupAsync(c, tx, x.QuestionGroupId.Value, x.Level, x.Section, ct);
+            await ValidateTopicAsync(c, tx, x.QuestionTopicId, x.Level, ct);
             var id = await InsertQuestionAsync(c, tx, x, actorId, null, ct);
             await InsertOptionsAsync(c, tx, id, x.Options, ct);
             var result = await ReadQuestionAsync(c, tx, id, ct) ?? throw Conflict("Không thể tạo câu hỏi.");
@@ -51,8 +75,9 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
                 || oldGroupId is not null && await IsLockedGroupAsync(c,tx,oldGroupId.Value,ct))
                 throw Conflict("Câu hỏi hoặc nhóm đã thuộc đề PUBLISHED, HIDDEN hoặc ARCHIVED.");
             if(x.QuestionGroupId is not null) await ValidateQuestionGroupAsync(c,tx,x.QuestionGroupId.Value,x.Level,x.Section,ct);
-            await using var u=Command(c,tx,"UPDATE question SET level_code=@level,section_code=@section,question_type=@type,prompt=@prompt,question_group_id=@group,sort_order=@sort,audio_key=@audio,image_key=@image,explanation=@explanation,source=@source,source_note=@source_note WHERE question_id=@id",
-                ("level",x.Level),("section",x.Section),("type",x.Type),("prompt",x.Prompt),("group",x.QuestionGroupId),("sort",x.SortOrder),("audio",x.AudioKey),("image",x.ImageKey),("explanation",x.Explanation),("source",x.Source),("source_note",x.SourceNote),("id",id));
+            await ValidateTopicAsync(c, tx, x.QuestionTopicId, x.Level, ct);
+            await using var u=Command(c,tx,"UPDATE question SET question_topic_id=@topic,level_code=@level,section_code=@section,question_type=@type,prompt=@prompt,question_group_id=@group,sort_order=@sort,audio_key=@audio,image_key=@image,explanation=@explanation,source=@source,source_note=@source_note WHERE question_id=@id",
+                ("topic",x.QuestionTopicId),("level",x.Level),("section",x.Section),("type",x.Type),("prompt",x.Prompt),("group",x.QuestionGroupId),("sort",x.SortOrder),("audio",x.AudioKey),("image",x.ImageKey),("explanation",x.Explanation),("source",x.Source),("source_note",x.SourceNote),("id",id));
             await u.ExecuteNonQueryAsync(ct);
             await using(var d=Command(c,tx,"DELETE FROM question_option WHERE question_id=@id",("id",id))) await d.ExecuteNonQueryAsync(ct);
             await InsertOptionsAsync(c,tx,id,x.Options,ct);
@@ -61,11 +86,11 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     public Task<BankQuestion?> CloneQuestionAsync(long id,long? groupId,short? sort,long actorId,CancellationToken ct)=>UseAsync(async c=>{
         await using var tx=await c.BeginTransactionAsync(ct);
-        await using var s=Command(c,tx,"SELECT level_code,section_code,question_type,prompt,audio_key,image_key,explanation,source,source_note,taken_down_at,question_group_id FROM question WHERE question_id=@id FOR UPDATE",("id",id));
+        await using var s=Command(c,tx,"SELECT level_code,section_code,question_type,prompt,audio_key,image_key,explanation,source,source_note,taken_down_at,question_group_id,question_topic_id FROM question WHERE question_id=@id FOR UPDATE",("id",id));
         await using var r=await s.ExecuteReaderAsync(ct); if(!await r.ReadAsync(ct)) return null;
         var level=r.GetString(0);var section=r.GetString(1);var type=r.GetString(2);var prompt=r.GetString(3);
         var audio=Txt(r,4);var image=Txt(r,5);var explanation=Txt(r,6);var source=r.GetString(7);var sourceNote=Txt(r,8);
-        var sourceGroupId=NullLong(r,10);
+        var sourceGroupId=NullLong(r,10); var topicId=NullLong(r,11);
         if (!r.IsDBNull(9)) throw Conflict("Nội dung đã bị gỡ và không được nhân bản.");
         await r.CloseAsync();
         if(sourceGroupId is not null){
@@ -75,7 +100,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
                 throw Conflict("Nhóm đã bị gỡ và không được nhân bản.");
         }
         if(groupId is not null) await ValidateQuestionGroupAsync(c,tx,groupId.Value,level,section,ct);
-        var write=new BankQuestionWrite(level,section,type,prompt,groupId,sort,audio,image,explanation,source,sourceNote,[]);
+        var write=new BankQuestionWrite(level,section,type,prompt,groupId,sort,audio,image,explanation,source,sourceNote,[],topicId);
         var newId=await InsertQuestionAsync(c,tx,write,actorId,id,ct);
         var options=await ReadOptionsAsync(c,tx,id,ct); await InsertOptionsAsync(c,tx,newId,options,ct);
         var result=await ReadQuestionAsync(c,tx,newId,ct);await tx.CommitAsync(ct);return result;
@@ -127,7 +152,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
         await using var i=Command(c,tx,"INSERT INTO question_group(level_code,section_code,passage,audio_key,image_key,source,source_note,cloned_from_id,created_by) VALUES(@level,@section,@passage,@audio,@image,@source,@source_note,@clone,@actor) RETURNING question_group_id",
             ("level",level),("section",section),("passage",passage),("audio",audio),("image",image),("source",source),("source_note",sourceNote),("clone",id),("actor",actorId));
         var newId=(long)(await i.ExecuteScalarAsync(ct))!;
-        foreach(var qid in qids){var original=await ReadQuestionAsync(c,tx,qid,ct);if(original is null||original.TakenDown)continue;var write=new BankQuestionWrite(level,section,original.Type,original.Prompt,newId,original.SortOrder,original.AudioKey,original.ImageKey,original.Explanation,original.Source,original.SourceNote,[]);
+        foreach(var qid in qids){var original=await ReadQuestionAsync(c,tx,qid,ct);if(original is null||original.TakenDown)continue;var write=new BankQuestionWrite(level,section,original.Type,original.Prompt,newId,original.SortOrder,original.AudioKey,original.ImageKey,original.Explanation,original.Source,original.SourceNote,[],original.QuestionTopicId is null ? null : long.Parse(original.QuestionTopicId, CultureInfo.InvariantCulture));
             var newQ=await InsertQuestionAsync(c,tx,write,actorId,qid,ct);await InsertOptionsAsync(c,tx,newQ,await ReadOptionsAsync(c,tx,qid,ct),ct);}
         var result=await ReadGroupAsync(c,tx,newId,ct);await tx.CommitAsync(ct);return result;
     },ct);
@@ -195,8 +220,8 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     },ct);
 
     private async Task<long> InsertQuestionAsync(NpgsqlConnection c,NpgsqlTransaction tx,BankQuestionWrite x,long actor,long? clone,CancellationToken ct){
-        await using var i=Command(c,tx,"INSERT INTO question(question_group_id,level_code,section_code,sort_order,question_type,prompt,audio_key,image_key,explanation,source,source_note,cloned_from_id,created_by) VALUES(@group,@level,@section,@sort,@type,@prompt,@audio,@image,@explanation,@source,@source_note,@clone,@actor) RETURNING question_id",
-            ("group",x.QuestionGroupId),("level",x.Level),("section",x.Section),("sort",x.SortOrder),("type",x.Type),("prompt",x.Prompt),("audio",x.AudioKey),("image",x.ImageKey),("explanation",x.Explanation),("source",x.Source),("source_note",x.SourceNote),("clone",clone),("actor",actor));
+        await using var i=Command(c,tx,"INSERT INTO question(question_topic_id,question_group_id,level_code,section_code,sort_order,question_type,prompt,audio_key,image_key,explanation,source,source_note,cloned_from_id,created_by) VALUES(@topic,@group,@level,@section,@sort,@type,@prompt,@audio,@image,@explanation,@source,@source_note,@clone,@actor) RETURNING question_id",
+            ("topic",x.QuestionTopicId),("group",x.QuestionGroupId),("level",x.Level),("section",x.Section),("sort",x.SortOrder),("type",x.Type),("prompt",x.Prompt),("audio",x.AudioKey),("image",x.ImageKey),("explanation",x.Explanation),("source",x.Source),("source_note",x.SourceNote),("clone",clone),("actor",actor));
         return (long)(await i.ExecuteScalarAsync(ct))!;
     }
     private static async Task InsertOptionsAsync(NpgsqlConnection c,NpgsqlTransaction tx,long id,IReadOnlyList<BankOptionWrite> options,CancellationToken ct){for(short n=1;n<=4;n++){var o=options[n-1];await using var i=Command(c,tx,"INSERT INTO question_option(question_id,option_no,content,is_correct) VALUES(@id,@no,@content,@correct)",("id",id),("no",n),("content",o.Content),("correct",o.IsCorrect));await i.ExecuteNonQueryAsync(ct);}}
@@ -210,7 +235,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
                    q.sort_order,q.audio_key,q.image_key,q.explanation,q.source,q.source_note,q.cloned_from_id,
                    q.taken_down_at IS NOT NULL,EXISTS(SELECT 1 FROM exam_question eq JOIN exam e ON e.exam_id=eq.exam_id
                      WHERE eq.question_id=q.question_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')),
-                   o.option_no,o.content,o.is_correct
+                   o.option_no,o.content,o.is_correct,q.question_topic_id
             FROM question q LEFT JOIN question_option o ON o.question_id=q.question_id
             WHERE q.question_id=ANY(@ids) ORDER BY q.question_id,o.option_no
             """, ("ids", ids.ToArray()));
@@ -226,7 +251,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
                 options.Add(id, choices);
                 questions.Add(id, new BankQuestion(Id(id), r.GetString(1), r.GetString(2), r.GetString(3),
                     r.GetString(4), NullLong(r, 5), NullShort(r, 6), Txt(r, 7), Txt(r, 8), Txt(r, 9),
-                    r.GetString(10), Txt(r, 11), choices, r.GetBoolean(13), r.GetBoolean(14), NullId(r, 12)));
+                    r.GetString(10), Txt(r, 11), choices, r.GetBoolean(13), r.GetBoolean(14), NullId(r, 12), NullId(r, 18)));
             }
             if (!r.IsDBNull(15)) options[id].Add(new BankOption(r.GetInt16(15), r.GetString(16), r.GetBoolean(17)));
         }
@@ -235,6 +260,13 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
 
     private static async Task<BankQuestion?> ReadQuestionAsync(NpgsqlConnection c, NpgsqlTransaction? tx, long id, CancellationToken ct) =>
         (await ReadQuestionsAsync(c, tx, [id], ct)).FirstOrDefault();
+
+    private static async Task ValidateTopicAsync(NpgsqlConnection c, NpgsqlTransaction tx, long? id, string level, CancellationToken ct)
+    {
+        if (id is null) throw Conflict("Chọn chủ đề cho câu hỏi.");
+        await using var cmd = Command(c, tx, "SELECT 1 FROM question_topic WHERE question_topic_id=@id AND level_code=@level FOR KEY SHARE", ("id", id.Value), ("level", level));
+        if (await cmd.ExecuteScalarAsync(ct) is null) throw Conflict("Chủ đề không tồn tại hoặc khác cấp câu hỏi.");
+    }
 
     private async Task ValidateQuestionGroupAsync(NpgsqlConnection c,NpgsqlTransaction tx,long id,string level,string section,CancellationToken ct,bool allowLocked=false){
         await using var cmd=Command(c,tx,"SELECT g.level_code,g.section_code,g.taken_down_at,EXISTS(SELECT 1 FROM question q JOIN exam_question eq ON eq.question_id=q.question_id JOIN exam e ON e.exam_id=eq.exam_id WHERE q.question_group_id=g.question_group_id AND e.status IN ('PUBLISHED','HIDDEN','ARCHIVED')) FROM question_group g WHERE g.question_group_id=@id FOR UPDATE",("id",id));
@@ -346,6 +378,7 @@ internal sealed class PostgresBankAuthoring(string? connectionString) : IBankAut
     private async Task<T> UseAsync<T>(Func<NpgsqlConnection,Task<T>> operation,CancellationToken ct){
         if(string.IsNullOrWhiteSpace(connectionString))throw new CurriculumUnavailableException();
         try{await using var c=new NpgsqlConnection(connectionString);await c.OpenAsync(ct);return await operation(c);}
+        catch(PostgresException e) when(e.SqlState=="23505" && e.ConstraintName=="ux_question_topic_name"){ct.ThrowIfCancellationRequested();throw Conflict("Tên chủ đề đã tồn tại trong cấp này.");}
         catch(PostgresException e) when(e.SqlState=="23505"){ct.ThrowIfCancellationRequested();throw Conflict("Nội dung đã tồn tại hoặc trạng thái không cho phép thao tác.");}
         catch(Exception e) when(e is NpgsqlException or TimeoutException or ArgumentException){ct.ThrowIfCancellationRequested();throw new CurriculumUnavailableException(e);}
     }

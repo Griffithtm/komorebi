@@ -65,6 +65,7 @@ function ExamAttempt({ id, href }) {
           </ol>}
           <div className={styles.questionNumbers} aria-label="Chuyển câu">
             {questions.map((item, itemIndex) => <Button key={item.id} variant={itemIndex === index ? 'primary' : 'secondary'}
+              className={item.selected_option != null ? styles.answered : undefined}
               aria-current={itemIndex === index ? 'step' : undefined} disabled={busy}
               aria-label={'Câu ' + (itemIndex + 1) + (item.selected_option != null ? ', đã trả lời' : '')}
               onClick={() => goTo(itemIndex)}>{itemIndex + 1}</Button>)}
