@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isPortalItemCurrent, parsePortalRoute } from '../src/app/portalRoutes.js'
 import { cancelDeletion, getUnreadNotificationCount, login, loginGoogle, readAllNotifications, resendVerificationOtp, verifyEmailOtp } from '../src/features/account/api/accountApi.js'
-import { createStaffAccount, deactivateAccount } from '../src/features/account/api/adminApi.js'
+import { createStaffAccount, deactivateAccount, getAdminAccountDetail } from '../src/features/account/api/adminApi.js'
 import { collectAllPages } from '../src/features/account/model/csvExport.js'
 import { buildCsvTextFromRows, groupCsvImportBatches, parseCsvContent } from '../src/features/account/model/csvImportHelpers.js'
 import { getAllowedNotificationEvents, matchesNotificationSearch, safeNotificationLink } from '../src/features/account/model/notificationGuards.js'
-import { getDeletionCountdown } from '../src/features/account/model/useAdminAccounts.js'
+import { buildAccountQueryParams, getDeletionCountdown, readInitialAccountFilters, summarizeSelection } from '../src/features/account/model/useAdminAccounts.js'
 import { buildAdminDeepLink } from '../src/features/account/model/useAdminDashboard.js'
 import { notificationPath } from '../src/features/account/model/useLiveAccount.js'
 import { listTeacherApplicationsForReview } from '../src/features/classes/api/teacherApplicationsApi.js'
@@ -180,4 +181,70 @@ test('gom trang CSV nhiều trang, đếm ngược xóa 30 ngày và dựng deep
 
   const url = buildAdminDeepLink((_, screen, role) => `/${role}/account/${screen}`, 'admin', { locked_only: true, status: '' })
   assert.equal(url, '/admin/account/admin?locked_only=true')
+})
+
+test('1 bộ lọc duy nhất map deep-link, tạo query và bỏ qua DELETED khi chọn hàng loạt', () => {
+  assert.deepEqual(readInitialAccountFilters('?tab=locked'), {
+    query: '', accountType: '', status: '', lockedOnly: true,
+  })
+  assert.deepEqual(readInitialAccountFilters('?tab=first-login'), {
+    query: '', accountType: '', status: 'FIRST_LOGIN', lockedOnly: false,
+  })
+  assert.deepEqual(readInitialAccountFilters('?tab=pending-deletion'), {
+    query: '', accountType: '', status: 'PENDING_DELETION', lockedOnly: false,
+  })
+
+  assert.deepEqual(buildAccountQueryParams({ query: 'an', status: 'FIRST_LOGIN', page: 2 }), {
+    q: 'an', account_type: undefined, locked_only: undefined, status: 'ACTIVE', page: 1, page_size: 50,
+  })
+  assert.deepEqual(buildAccountQueryParams({ status: 'DELETED', page: 1 }), {
+    q: undefined, account_type: undefined, locked_only: undefined, status: 'DELETED', page: 1, page_size: 10,
+  })
+
+  const futureLock = new Date(Date.now() + 600_000).toISOString()
+  const items = [
+    { user_id: '1', status: 'ACTIVE', locked_until: futureLock },
+    { user_id: '2', status: 'INACTIVE', locked_until: null },
+    { user_id: '3', status: 'DELETED', locked_until: null },
+  ]
+  const summary = summarizeSelection(items, new Set(['1', '2', '3']))
+  assert.deepEqual(summary.selected.map((u) => u.user_id), ['1', '2'])
+  assert.deepEqual(summary.unlockable.map((u) => u.user_id), ['1'])
+  assert.deepEqual(summary.reactivatable.map((u) => u.user_id), ['2'])
+  assert.deepEqual(summary.deactivatable.map((u) => u.user_id), ['1'])
+})
+
+test('getAdminAccountDetail xử lý đúng tài khoản trang 2+ và tài khoản DELETED ẩn danh', async (t) => {
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = originalFetch })
+  const seenUrls = []
+
+  globalThis.fetch = async (url) => {
+    const path = String(url)
+    seenUrls.push(path)
+    if (path.includes('/api/v1/admin/accounts?')) {
+      return jsonResponse(200, { items: [{ user_id: '99', email: 'page2@komorebi.test', full_name: 'Page 2' }], total: 1 })
+    }
+    if (path.includes('/api/v1/admin/audit-logs?')) {
+      return jsonResponse(200, { items: [{ audit_log_id: 'a1', action: 'UNLOCK' }], total: 1 })
+    }
+    throw new Error('Unexpected ' + path)
+  }
+
+  const resPage2 = await getAdminAccountDetail('99', undefined, { user_id: '99', email: 'page2@komorebi.test' })
+  assert.equal(resPage2.account.user_id, '99')
+  assert.ok(seenUrls.some((u) => u.includes('q=page2%40komorebi.test')))
+
+  seenUrls.length = 0
+  const resDeleted = await getAdminAccountDetail('88', undefined, { user_id: '88', status: 'DELETED', email: null })
+  assert.equal(resDeleted.account.status, 'DELETED')
+  assert.equal(seenUrls.some((u) => u.includes('/api/v1/admin/accounts?')), false)
+})
+
+test('route /admin/account/import là màn hình riêng và tự highlight đúng mục trên sidebar', () => {
+  const route = parsePortalRoute('/admin/account/import')
+  assert.equal(route.permitted, true)
+  assert.equal(route.screen, 'import')
+  assert.equal(isPortalItemCurrent({ flow: 'account', screen: 'import' }, 'account', 'import'), true)
+  assert.equal(isPortalItemCurrent({ flow: 'account', screen: 'admin' }, 'account', 'import'), false)
 })

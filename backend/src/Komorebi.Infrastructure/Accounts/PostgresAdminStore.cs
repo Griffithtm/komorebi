@@ -115,7 +115,7 @@ public sealed class PostgresAdminStore(NpgsqlDataSource? dataSource, IAuditLogWr
             WHERE (@q IS NULL OR public.f_unaccent(lower(COALESCE(a.full_name, ''))) LIKE '%' || public.f_unaccent(lower(@q)) || '%'
                               OR lower(COALESCE(a.email, '')) LIKE '%' || lower(@q) || '%')
               AND (@type IS NULL OR a.account_type = @type)
-              AND (@status IS NULL OR a.status = @status)
+              AND ((@status IS NULL AND a.status <> 'DELETED') OR a.status = @status)
               AND (NOT @lockedOnly OR a.locked_until > now())
             """;
 

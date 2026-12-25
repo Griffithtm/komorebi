@@ -110,7 +110,7 @@ public sealed class AccountController(
             AuthOutcome.StaffGoogleForbidden => throw new ApiFailureException(403, "GOOGLE_LOGIN_FORBIDDEN",
                 "Tài khoản quản trị và kiểm duyệt chỉ đăng nhập bằng mật khẩu."),
             _ => throw new ApiFailureException(401, "INVALID_CREDENTIALS",
-                "Email hoặc mật khẩu không đúng, hoặc tài khoản hiện không thể đăng nhập."),
+                "Email hoặc mật khẩu không đúng, hoặc tài khoản đang bị khóa tạm 15 phút (do sai quá 5 lần) hoặc đã bị vô hiệu hóa."),
         };
     }
 

@@ -13,7 +13,7 @@ const routes = [
   { id: 'notifications', label: 'Thông báo', roles: members },
   { id: 'dashboard', label: 'Dashboard Admin', roles: ['admin'] },
   { id: 'admin', label: 'Quản lý tài khoản', roles: ['admin'] },
-  { id: 'import', label: 'Nhập Biên tập viên (.csv)', roles: ['admin'] },
+  { id: 'import', label: 'Nhập Biên tập viên', roles: ['admin'] },
   { id: 'teacher-requests', label: 'Đơn giáo viên', roles: ['admin'] },
   { id: 'audit', label: 'Nhật ký thao tác', roles: ['admin'] },
 ]

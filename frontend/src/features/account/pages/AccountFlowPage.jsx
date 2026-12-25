@@ -17,8 +17,8 @@ const accountHeadings = {
   privacy: ['Dữ liệu & Quyền riêng tư', 'Xem thống kê dữ liệu học tập, sao lưu JSON/CSV và quản lý yêu cầu xóa tài khoản 30 ngày.'],
   'change-password': ['Đổi mật khẩu', 'Cập nhật hoặc thiết lập mật khẩu cho tài khoản Komorebi.'],
   notifications: ['Thông báo', 'Theo dõi thông báo hệ thống, lọc theo sự kiện của vai trò và đánh dấu đã đọc.'],
-  admin: ['Quản lý tài khoản', 'Tìm kiếm, lọc 5 nhóm bảo mật, thao tác hàng loạt và quản lý trạng thái tài khoản.'],
-  import: ['Nhập Biên tập viên từ Excel/CSV', 'Tải tệp .csv, chỉnh sửa trực tiếp từng dòng, kiểm tra trùng email rồi xác nhận tạo hàng loạt.'],
+  admin: ['Quản lý tài khoản', ''],
+  import: ['Nhập Biên tập viên', ''],
   audit: ['Nhật ký thao tác', 'Tra cứu lịch sử thao tác quản trị chỉ đọc theo BR-34 (lưu 180 ngày).'],
 }
 
@@ -39,7 +39,7 @@ export function AccountFlowPage(props) {
 
   const [title, description] = accountHeadings[screen] ?? [route.label, 'Quản lý thông tin tài khoản.']
   return <div className={styles.flow}>
-    <header className={styles.heading}><h1>{title}</h1><p>{description}</p></header>
+    <header className={styles.heading}><h1>{title}</h1>{description && <p>{description}</p>}</header>
     <Page {...props} />
   </div>
 }
